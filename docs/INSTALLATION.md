@@ -27,7 +27,7 @@ compte rendu d'une étude le signale.
 Dans un terminal, depuis le dossier où ranger le code :
 
 ```bash
-git clone <adresse du dépôt> rayflect
+git clone https://github.com/kelveen-hq/rayflect.git rayflect
 ```
 
 ```bash
