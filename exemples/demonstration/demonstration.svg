@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 470" width="860" height="470" role="img" aria-labelledby="titre description" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
 <title id="titre">Degrés-heures d'inconfort par scénario et par climat</title>
-<desc id="description">année type : tel quel 1 081 °C.h, BSO pilotés 669 °C.h, fenêtres jour et nuit 356 °C.h ; l'été le plus chaud (2022) : tel quel 2 500 °C.h, BSO pilotés 1 803 °C.h, fenêtres jour et nuit 1 072 °C.h ; l'été 2022 en 2040-2049 : tel quel 3 582 °C.h, BSO pilotés 2 731 °C.h, fenêtres jour et nuit 1 682 °C.h</desc>
+<desc id="description">année type : tel quel 1 081 °C.h, BSO pilotés 669 °C.h, fenêtres jour et nuit 356 °C.h ; l'été le plus chaud (2022) : tel quel 2 362 °C.h, BSO pilotés 1 694 °C.h, fenêtres jour et nuit 1 019 °C.h ; l'été 2022 en 2040-2049 : tel quel 3 429 °C.h, BSO pilotés 2 596 °C.h, fenêtres jour et nuit 1 596 °C.h</desc>
 <rect width="860" height="470" fill="#fcfcfb"/>
 <text x="64" y="30" font-size="17" font-weight="600" fill="#0b0b0b">Le même bâtiment, 3 scénarios, 3 climats</text>
 <text x="64" y="50" font-size="12.5" fill="#52514e">Degrés-heures d'inconfort d'été de la pièce la plus chaude, en °C.h par an. Bureaux de 1975 à 1988, à Bordeaux.</text>
@@ -27,19 +27,19 @@
 <path d="M206.7,384.0 V362.4 Q206.7,358.4 210.7,358.4 H226.7 Q230.7,358.4 230.7,362.4 V384.0 Z" fill="#1baf7a"><title>année type, fenêtres jour et nuit : 356 °C.h</title></path>
 <text x="218.7" y="352.4" font-size="10.5" text-anchor="middle" fill="#52514e">356</text>
 <text x="192.7" y="406" font-size="12.5" text-anchor="middle" fill="#0b0b0b">année type</text>
-<path d="M412.0,384.0 V208.0 Q412.0,204.0 416.0,204.0 H432.0 Q436.0,204.0 436.0,208.0 V384.0 Z" fill="#2a78d6"><title>l'été le plus chaud (2022), tel quel : 2 500 °C.h</title></path>
-<text x="424.0" y="198.0" font-size="10.5" text-anchor="middle" fill="#52514e">2 500</text>
-<path d="M438.0,384.0 V258.2 Q438.0,254.2 442.0,254.2 H458.0 Q462.0,254.2 462.0,258.2 V384.0 Z" fill="#eb6834"><title>l'été le plus chaud (2022), BSO pilotés : 1 803 °C.h</title></path>
-<text x="450.0" y="248.2" font-size="10.5" text-anchor="middle" fill="#52514e">1 803</text>
-<path d="M464.0,384.0 V310.8 Q464.0,306.8 468.0,306.8 H484.0 Q488.0,306.8 488.0,310.8 V384.0 Z" fill="#1baf7a"><title>l'été le plus chaud (2022), fenêtres jour et nuit : 1 072 °C.h</title></path>
-<text x="476.0" y="300.8" font-size="10.5" text-anchor="middle" fill="#52514e">1 072</text>
+<path d="M412.0,384.0 V217.9 Q412.0,213.9 416.0,213.9 H432.0 Q436.0,213.9 436.0,217.9 V384.0 Z" fill="#2a78d6"><title>l'été le plus chaud (2022), tel quel : 2 362 °C.h</title></path>
+<text x="424.0" y="207.9" font-size="10.5" text-anchor="middle" fill="#52514e">2 362</text>
+<path d="M438.0,384.0 V266.0 Q438.0,262.0 442.0,262.0 H458.0 Q462.0,262.0 462.0,266.0 V384.0 Z" fill="#eb6834"><title>l'été le plus chaud (2022), BSO pilotés : 1 694 °C.h</title></path>
+<text x="450.0" y="256.0" font-size="10.5" text-anchor="middle" fill="#52514e">1 694</text>
+<path d="M464.0,384.0 V314.6 Q464.0,310.6 468.0,310.6 H484.0 Q488.0,310.6 488.0,314.6 V384.0 Z" fill="#1baf7a"><title>l'été le plus chaud (2022), fenêtres jour et nuit : 1 019 °C.h</title></path>
+<text x="476.0" y="304.6" font-size="10.5" text-anchor="middle" fill="#52514e">1 019</text>
 <text x="450.0" y="406" font-size="12.5" text-anchor="middle" fill="#0b0b0b">l'été le plus chaud (2022)</text>
-<path d="M669.3,384.0 V130.1 Q669.3,126.1 673.3,126.1 H689.3 Q693.3,126.1 693.3,130.1 V384.0 Z" fill="#2a78d6"><title>l'été 2022 en 2040-2049, tel quel : 3 582 °C.h</title></path>
-<text x="681.3" y="120.1" font-size="10.5" text-anchor="middle" fill="#52514e">3 582</text>
-<path d="M695.3,384.0 V191.4 Q695.3,187.4 699.3,187.4 H715.3 Q719.3,187.4 719.3,191.4 V384.0 Z" fill="#eb6834"><title>l'été 2022 en 2040-2049, BSO pilotés : 2 731 °C.h</title></path>
-<text x="707.3" y="181.4" font-size="10.5" text-anchor="middle" fill="#52514e">2 731</text>
-<path d="M721.3,384.0 V266.9 Q721.3,262.9 725.3,262.9 H741.3 Q745.3,262.9 745.3,266.9 V384.0 Z" fill="#1baf7a"><title>l'été 2022 en 2040-2049, fenêtres jour et nuit : 1 682 °C.h</title></path>
-<text x="733.3" y="256.9" font-size="10.5" text-anchor="middle" fill="#52514e">1 682</text>
+<path d="M669.3,384.0 V141.1 Q669.3,137.1 673.3,137.1 H689.3 Q693.3,137.1 693.3,141.1 V384.0 Z" fill="#2a78d6"><title>l'été 2022 en 2040-2049, tel quel : 3 429 °C.h</title></path>
+<text x="681.3" y="131.1" font-size="10.5" text-anchor="middle" fill="#52514e">3 429</text>
+<path d="M695.3,384.0 V201.1 Q695.3,197.1 699.3,197.1 H715.3 Q719.3,197.1 719.3,201.1 V384.0 Z" fill="#eb6834"><title>l'été 2022 en 2040-2049, BSO pilotés : 2 596 °C.h</title></path>
+<text x="707.3" y="191.1" font-size="10.5" text-anchor="middle" fill="#52514e">2 596</text>
+<path d="M721.3,384.0 V273.1 Q721.3,269.1 725.3,269.1 H741.3 Q745.3,269.1 745.3,273.1 V384.0 Z" fill="#1baf7a"><title>l'été 2022 en 2040-2049, fenêtres jour et nuit : 1 596 °C.h</title></path>
+<text x="733.3" y="263.1" font-size="10.5" text-anchor="middle" fill="#52514e">1 596</text>
 <text x="707.3" y="406" font-size="12.5" text-anchor="middle" fill="#0b0b0b">l'été 2022 en 2040-2049</text>
 <line x1="64" x2="836" y1="358.8" y2="358.8" stroke="#0b0b0b" stroke-width="1.5"/>
 <text x="321.3" y="352.8" font-size="11.5" text-anchor="middle" fill="#0b0b0b">seuil bas RE2020 : 350</text>

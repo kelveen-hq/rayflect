@@ -81,8 +81,15 @@ d'Open-Meteo sont gratuites pour un usage non commercial seulement, et limitées
 occupants vivent à l'heure légale, heure d'été comprise, et ferment les 11 jours fériés du code du travail (bureau,
 enseignement). Ce qui reste : l'heure d'été d'EnergyPlus passe à minuit, pas à 2 h ; elle ne se déduit seule qu'en
 France métropolitaine (ailleurs, `[lieu] fuseau`) ; les jours fériés ne sont connus que pour la France, sans ceux de
-l'outre-mer ; les vacances scolaires ne sont pas modélisées (`config.calendrier` les sait, la zone A seule) ; l'année de
-calcul est la convention de Honeybee, 2017, et Pâques en dépend.
+l'outre-mer ; les vacances scolaires ne sont pas modélisées (`config.calendrier` les sait, la zone A seule).
+
+**L'année du calendrier (fait le 29/11/2026, `horloge`).** Les week-ends, les jours fériés et l'heure d'été suivent
+l'année de la météo quand elle en a une seule (année réelle, été le plus chaud, ce même été vers 2040-2049), sinon la
+convention de Honeybee, 2017 ; `[lieu] annee_du_calendrier` la donne. EnergyPlus joue cette année (une année
+ordinaire au 1er mars au même jour pour une année bissextile, janvier et février rattrapés dans les plannings). Ce
+qui reste : une année bissextile garde 365 jours, le 29 février retiré comme de la météo ; l'année type reste à 2017,
+faute de calendrier réel ; un fichier `meteo` donné n'a son année que si toutes ses heures et son en-tête la disent ;
+la constante `horloge.CALENDRIER_DE_LA_METEO` revient à « toujours 2017 ».
 
 ## Le mur végétalisé (fait le 23/11/2026, `vegetation.MurVegetal`)
 

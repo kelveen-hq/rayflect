@@ -71,7 +71,6 @@ PART_MINIMALE_DU_NOYAU = 0.10   # [H] en dessous, le plateau est trop étroit po
 ECART_AU_MUR_MAX_M = 1.0        # une baie à plus d'un mètre de tout mur du volume n'est pas reposée
 ACCORD_DES_NORMALES_MIN = 0.90  # cosinus : le mur et la baie regardent à moins de 26° l'un de l'autre
 MARGE_M = 0.05                  # une baie ne touche pas le bord de son mur
-HAUTEUR_MAX_SANS_REPERE_M = 4.5
 TOLERANCE_MITOYENNE_M = 0.15    # un mur suit un mur mitoyen s'il en reste à moins de 15 cm...
 PART_MITOYENNE_MIN = 0.80       # ...sur au moins 80 % de sa longueur
 
@@ -108,7 +107,7 @@ def _hauteur(niveau, altitudes) -> float:
     """La hauteur du volume : jusqu'au plafond des locaux, ou jusqu'au prochain repère de niveau s'il est plus bas."""
     au_dessus = [a for a in altitudes if a > niveau.plancher_m + 2.0]
     plafond = min([niveau.plafond_m] + ([min(au_dessus)] if au_dessus else []))
-    return min(plafond - niveau.plancher_m, HAUTEUR_MAX_SANS_REPERE_M if not au_dessus else 99.0)
+    return plafond - niveau.plancher_m
 
 
 def _decouper(sol: Face3D, profondeur_m):

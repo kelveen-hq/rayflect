@@ -79,3 +79,36 @@ def test_une_serie_qui_suit_la_meteo_reste_a_l_heure_normale(calcul):
     _horloge, _usage, sql = calcul
     lues = _serie(sql, "METEO_K")
     assert sum(1 for k, v in enumerate(lues) if v != k) <= 1    # le jour du retour, 1 heure
+
+
+@pytest.fixture(scope="module", params=[2019, 2024])
+def calcul_d_une_annee(request, tmp_path_factory):
+    """La même salle de bureaux, au calendrier d'une autre année que 2017 : 2019 (qui commence un mardi), et 2024,
+    bissextile, dont la météo de 365 jours n'a pas de 29 février."""
+    annee = request.param
+    dossier = tmp_path_factory.mktemp(f"calendrier_{annee}")
+    horloge = horloges.Horloge("legale", "America/Denver", horloges.jours_d_ete("America/Denver", annee),
+                               tuple(sorted(calendrier.jours_feries(annee))), annee=annee)
+    piece = Room.from_box("salle", 8, 6, 3)
+    modele = Model("calendrier", rooms=[piece])
+    choix = hyp.Hypotheses("bureau", "1975_1988", fenetres_ouvrables=False, feries=horloge.feries_du_planning(),
+                           jours_ouvres_avant_mars=horloge.jours_ouvres_avant_mars())
+    hyp.appliquer(modele, choix)
+    idf = dossier / "in.idf"
+    idf.write_text(horloge.au_calendrier(etude._reglages(EPW(str(DENVER)), False, horloge=horloge).to_idf()) + "\n\n"
+                   + modele.to.idf(modele, schedule_directory=str(dossier / "plannings"))
+                   + "\nOutput:Variable, PRESENCE, Schedule Value, Hourly;\n", encoding="utf-8")
+    sql = run_idf(str(idf), str(DENVER), silent=True)[0]
+    assert sql is not None, "EnergyPlus n'a rien rendu"
+    return horloge, choix.l_usage(), sql
+
+
+def test_la_presence_jouee_est_celle_du_calendrier_d_une_autre_annee(calcul_d_une_annee):
+    horloge, usage, sql = calcul_d_une_annee
+    jouees = [v > 0.5 for v in _serie(sql, "PRESENCE")]
+    assert len(jouees) == 8760
+    attendues = horloges.occupees(usage, horloge)
+    assert sum(attendues) == 2510                                 # 251 jours ouvrés de 10 heures en 2019 comme en 2024
+    assert jouees == attendues
+    with sqlite3.connect(str(sql)) as base:                        # l'année jouée : 2019 elle-même, 2019 pour 2024
+        assert base.execute("select distinct Year from Time where Year > 0").fetchall() == [(2019,)]

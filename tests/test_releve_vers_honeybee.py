@@ -196,3 +196,22 @@ def test_sans_baie_la_profondeur_retombe_sur_la_valeur_americaine():
 def test_la_profondeur_vient_des_linteaux_de_la_maquette(converti):
     releve, _modele, _rendu = converti
     assert conversion.profondeur_du_releve(releve) == pytest.approx(3.0, abs=0.01)   # linteaux à 2,0 m
+
+
+@pytest.mark.parametrize("niveaux, hauteur_m", [(1, 5.0), (1, 6.5), (2, 3.0), (2, 5.0)])
+def test_un_batiment_par_chiffres_garde_sa_hauteur_son_volume_et_ses_murs(niveaux, hauteur_m):
+    from rayflect.io import releve_par_chiffres
+
+    longueur, largeur = 30.0, 12.0
+    releve = releve_par_chiffres.lire(longueur_m=longueur, largeur_m=largeur, niveaux=niveaux,
+                                      hauteur_d_etage_m=hauteur_m)
+    modele, _rendu = conversion.convertir(releve, "p")
+    assert len(modele.rooms) == niveaux
+    for piece in modele.rooms:
+        altitudes = [v.z for face in piece.faces for v in face.geometry.vertices]
+        assert max(altitudes) - min(altitudes) == pytest.approx(hauteur_m, abs=1e-6)
+        assert piece.volume == pytest.approx(longueur * largeur * hauteur_m, rel=1e-6)
+        murs = sum(face.area for face in piece.faces if face.type.name == "Wall")
+        assert murs == pytest.approx(2 * (longueur + largeur) * hauteur_m, rel=1e-6)
+    assert max(v.z for piece in modele.rooms for face in piece.faces for v in face.geometry.vertices) == \
+        pytest.approx(niveaux * hauteur_m, abs=1e-6)

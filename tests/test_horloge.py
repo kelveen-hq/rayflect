@@ -1,6 +1,6 @@
 """L'heure des horaires humains (rayflect.horloge) : heure d'été et jours fériés, sans EnergyPlus."""
 
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 
@@ -113,3 +113,128 @@ def test_les_defauts_tiennent_en_une_constante_chacun():
         etude.Etude(batiment={"longueur_m": 10.0}, heure_des_horaires="ete")
     with pytest.raises(etude.EtudeInvalide, match="fuseau"):
         etude.Etude(batiment={"longueur_m": 10.0}, fuseau="Europe/Nulle_part")
+
+
+# L'ANNÉE DU CALENDRIER (rayflect.horloge, en-tête).
+
+def _annee(annee, usage=BUREAU):
+    return horloges.de_l_etude("legale", True, None, "33", 1.0, usage, annee, "essai")
+
+
+def _ouvertes_en(horloge, jour: date, usage=BUREAU):
+    masque = horloges.occupees(usage, horloge)
+    rang = (jour - date(jour.year, 1, 1)).days - (1 if jour.month > 2 and jour.year % 4 == 0 else 0)
+    return [h for h in range(24) if masque[rang * 24 + h]]
+
+
+def test_2019_commence_un_mardi_ferie_et_le_premier_lundi_ouvre():
+    h = _annee(2019)
+    assert h.annee == 2019 and date(2019, 1, 1).weekday() == 1
+    assert _ouvertes_en(h, date(2019, 1, 1)) == []                      # le 1er janvier, mardi férié
+    assert _ouvertes_en(h, date(2019, 1, 2)) == list(range(8, 18))      # mercredi
+    assert _ouvertes_en(h, date(2019, 1, 5)) == [] and _ouvertes_en(h, date(2019, 1, 6)) == []
+    assert _ouvertes_en(h, date(2019, 1, 7)) == list(range(8, 18))      # le premier lundi
+    assert "qui commence un mardi" in h.dits[-1] and "2019" in h.dits[-1]
+
+
+def test_les_heures_occupees_de_2019_et_ses_10_feries_en_semaine():
+    h = _annee(2019)
+    en_semaine = [j for j in h.feries if j.weekday() < 5]
+    assert len(h.feries) == 11 and len(en_semaine) == 10                # le 14 juillet 2019 est un dimanche
+    assert sum(horloges.occupees(BUREAU, h)) == (261 - 10) * 10 == 2510
+
+
+@pytest.mark.parametrize("annee, lundi_de_paques", [(2019, date(2019, 4, 22)), (2022, date(2022, 4, 18))])
+def test_paques_ferme_le_bon_lundi(annee, lundi_de_paques):
+    h = _annee(annee)
+    assert lundi_de_paques in h.feries and lundi_de_paques.weekday() == 0
+    assert _ouvertes_en(h, lundi_de_paques) == []
+    assert _ouvertes_en(h, lundi_de_paques + timedelta(days=1)) == list(range(7, 17))   # le mardi, à l'heure d'été
+
+
+@pytest.mark.parametrize("annee, ete", [(2019, (date(2019, 3, 31), date(2019, 10, 26))),
+                                        (2022, (date(2022, 3, 27), date(2022, 10, 29)))])
+def test_les_passages_a_l_heure_d_ete_suivent_l_annee(annee, ete):
+    # [S] base IANA : dernier dimanche de mars et dernier dimanche d'octobre ; le dernier jour d'été entier est la veille.
+    h = _annee(annee)
+    assert h.ete == ete and ete[0].weekday() == 6 and (ete[1] + timedelta(days=1)).weekday() == 6
+    assert f"{annee}" in " ".join(h.dits)
+
+
+@pytest.mark.parametrize("annee", [2020, 2024])
+def test_une_annee_bissextile_garde_ses_jours_de_la_semaine_en_mars(annee):
+    h = _annee(annee)
+    assert h._jour(58 * 24) == date(annee, 2, 28) and h._jour(59 * 24) == date(annee, 3, 1)     # le 29 février retiré
+    assert h._jour(364 * 24) == date(annee, 12, 31)
+    for jour in (date(annee, 3, 2), date(annee, 3, 3), date(annee, 3, 4), date(annee, 3, 5)):
+        assert bool(_ouvertes_en(h, jour)) is (jour.weekday() < 5)
+    for jour in (date(annee, 1, 6), date(annee, 1, 7), date(annee, 1, 8), date(annee, 2, 28)):
+        assert bool(_ouvertes_en(h, jour)) is (jour.weekday() < 5)
+    # EnergyPlus joue une année ordinaire dont le 1er mars tombe le même jour ; janvier et février se rattrapent.
+    jouee = horloges.annee_jouee(annee)
+    assert jouee % 4 != 0 and date(jouee, 3, 1).weekday() == date(annee, 3, 1).weekday()
+    assert h.jours_ouvres_avant_mars() == (1, 2, 3, 4, 5) and _annee(2019).jours_ouvres_avant_mars() == ()
+    assert "bissextile" in h.dits[-1]
+
+
+def test_le_runperiod_prend_l_annee_jouee_et_reste_tel_quel_en_2017():
+    from honeybee_energy.simulation.parameter import SimulationParameter
+
+    texte = SimulationParameter().to_idf()
+    assert _annee(2017).au_calendrier(texte) == texte
+    for annee, jouee, jour in ((2019, 2019, "Tuesday"), (2022, 2022, "Saturday"), (2024, 2019, "Tuesday")):
+        parametres = SimulationParameter()
+        _annee(annee).regler(parametres)
+        bloc = _annee(annee).au_calendrier(parametres.to_idf()).split("RunPeriod,", 1)[1].split(";")[0]
+        assert bloc.count(f" {jouee},") == 2 and f" {jour}," in bloc and "2017" not in bloc
+
+
+def test_le_defaut_est_la_convention_sur_l_annee_type_et_l_annee_de_la_meteo_sinon(monkeypatch):
+    assert horloges.annee_par_defaut(None, None, "l'année type mêle 12 mois de 12 années")[0] == 2017
+    annee, origine = horloges.annee_par_defaut(None, 2022, "année 2022")
+    assert annee == 2022 and "[D]" in origine
+    assert horloges.annee_par_defaut(2019, 2022, "année 2022") == (2019, "donnée dans l'étude, [lieu] "
+                                                                         "annee_du_calendrier [D]")
+    monkeypatch.setattr(horloges, "CALENDRIER_DE_LA_METEO", False)
+    assert horloges.annee_par_defaut(None, 2022, "année 2022")[0] == horloges.ANNEE_DE_CONVENTION == 2017
+    assert "convention" in _paris().dits[-1] and "dimanche" in _paris().dits[-1]
+
+
+def test_l_annee_d_un_fichier_meteo_donne(tmp_path):
+    def fichier(annees, jour):
+        en_tete = ["LOCATION,x,,,,,44.8,-0.6,1.0,10"] + ["X"] * 6 + [f"DATA PERIODS,1,1,Data,{jour}, 1/ 1,12/31"]
+        chemin = tmp_path / f"m_{len(annees)}_{jour}.epw"
+        chemin.write_text("\n".join(en_tete + [f"{a},1,1,1,0,x" for a in annees]) + "\n", encoding="utf-8")
+        return chemin
+
+    assert horloges.annee_d_un_fichier(fichier([2022] * 3, "Saturday"))[0] == 2022
+    assert horloges.annee_d_un_fichier(fichier([2022] * 3, "Thursday"))[0] is None       # l'en-tête d'une autre année
+    assert horloges.annee_d_un_fichier(fichier([2005, 2012, 2009], "Thursday"))[0] is None    # une année type
+
+
+def test_l_annee_du_calendrier_se_lit_et_se_controle(tmp_path):
+    from rayflect import etude
+
+    assert etude.Etude(batiment={"longueur_m": 10.0}).annee_du_calendrier is None
+    fichier = tmp_path / "etude.toml"
+    fichier.write_text('[batiment]\nlongueur_m = 20.0\n[lieu]\nlatitude = 44.8\nlongitude = -0.6\n'
+                       'annee_du_calendrier = 2019\n', encoding="utf-8")
+    assert etude.lire(fichier).annee_du_calendrier == 2019
+    for faux in (1800, 2019.5, True, "2019"):
+        with pytest.raises(etude.EtudeInvalide, match="annee_du_calendrier"):
+            etude.Etude(batiment={"longueur_m": 10.0}, annee_du_calendrier=faux)
+
+
+def test_le_defaut_d_une_etude_sous_climat_2022_est_2022_et_sous_l_annee_type_la_convention(tmp_path):
+    from rayflect import etude
+    from rayflect.io import climats
+
+    def annee(meteo_donnee, autre, donnee=None):
+        return horloges.annee_par_defaut(donnee, *etude.annee_de_la_meteo(meteo_donnee, autre))
+
+    assert annee(None, None) == (2017, "la convention de Honeybee : l'année type mêle 12 mois de 12 années, aucun "
+                                       "calendrier réel ne lui correspond [H]")
+    assert annee(None, climats.Climat(tmp_path / "x.epw", "année 2022", [], 2022))[0] == 2022
+    assert annee(None, climats.Climat(tmp_path / "x.epw", "l'été 2022 en 2040-2049", [], 2022))[0] == 2022
+    assert annee(None, climats.Climat(tmp_path / "x.epw", "climat 2040-2049"))[0] == 2017      # l'année type déformée
+    assert annee(None, climats.Climat(tmp_path / "x.epw", "année 2022", [], 2022), donnee=2019)[0] == 2019

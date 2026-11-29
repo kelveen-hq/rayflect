@@ -97,8 +97,10 @@ consigne d'air égale, une part de 0,3 ajoute environ 7 % au chauffage d'un souf
 
 Les occupants, eux, vivent à l'heure légale : un bureau ouvert de 8 h à 18 h l'est à 8 h légales, soit 7 h en heure
 normale l'été, et ferme les 11 jours fériés du code du travail (art. L3133-1). Le fuseau se déduit du lieu en France
-(base IANA), se donne ailleurs par `[lieu] fuseau` ; l'année de calcul est 2017, celle de Honeybee. `[lieu]
-heure_des_horaires = "normale"` et `jours_feries = false` redonnent l'ancien calcul (`horloge`).
+(base IANA), se donne ailleurs par `[lieu] fuseau`. Les week-ends, les jours fériés et l'heure d'été sont ceux de
+l'année de la météo quand elle en a une seule (une année réelle, l'été le plus chaud, ce même été vers 2040-2049), et
+ceux de 2017, la convention de Honeybee, sous l'année type, qui mêle 12 années ; `[lieu] annee_du_calendrier = 2019`
+les donne. `[lieu] heure_des_horaires = "normale"` et `jours_feries = false` redonnent l'ancien calcul (`horloge`).
 
 Le climat se choisit aussi, sous la table `[lieu]` : `climat = 2022` (une année réelle), `"ete_le_plus_chaud"`
 (l'été le plus chaud depuis 2000), `"futur"` (l'année type déformée vers 2040-2049 par la méthode de Belcher, 2005 :

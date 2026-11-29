@@ -10,7 +10,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "verification"))
 import reference  # noqa: E402
 
-from rayflect import etude  # noqa: E402
+from rayflect import etude, horloge  # noqa: E402
 from rayflect.io import climats, meteo  # noqa: E402
 
 try:
@@ -50,6 +50,8 @@ def test_une_annee_reelle_prend_l_heure_locale_de_l_annee_type(tmp_path):
     # La 1re ligne finit à 1 h locale ; en temps universel : 1 h − fuseau.
     assert premiere[0] == "2021" and float(premiere[climats.C_TEMPERATURE]) == (1 - _fuseau()) % 24
     assert any("année réelle 2021" in r for r in climat.remarques)
+    # Le calendrier des occupants : l'année 2021, et un en-tête qui fait commencer l'année un vendredi, comme elle.
+    assert climat.annee == 2021 and horloge.annee_d_un_fichier(climat.chemin)[0] == 2021
 
 
 def test_une_annee_bissextile_perd_son_29_fevrier(tmp_path):
@@ -62,6 +64,7 @@ def test_une_annee_bissextile_perd_son_29_fevrier(tmp_path):
     # temps universel, la veille au soir : |fuseau| + 1 au plus (minuit compris).
     restes = sum(1 for ligne in lignes if float(ligne.split(",")[climats.C_TEMPERATURE]) == marque)
     assert restes <= abs(_fuseau()) + 1
+    assert climat.annee == 2020
 
 
 def test_une_annee_hors_d_era5_est_refusee(tmp_path):
@@ -80,7 +83,7 @@ def test_l_ete_le_plus_chaud(tmp_path):
     assert max(moyennes, key=moyennes.get) == 2003 and moyennes[2003] == pytest.approx(25.0)
     _archive(tmp_path, 2003)
     climat = climats.ete_le_plus_chaud(LAT, LON, DENVER, tmp_path)
-    assert climat.nom == "l'été le plus chaud (2003)"
+    assert climat.nom == "l'été le plus chaud (2003)" and climat.annee == 2003
     assert climat.remarques[0].startswith("l'été le plus chaud depuis 2000 : 2003 (25.0 °C)")
 
 
@@ -142,7 +145,7 @@ def test_le_climat_futur_decale_l_ete_des_modeles(tmp_path):
     assert sum(colonne(lignes, climats.C_GLOBAL, juillet)) == pytest.approx(
         1.1 * sum(colonne(donnees, climats.C_GLOBAL, juillet)), rel=0.01)
     assert sum(colonne(lignes, climats.C_HUMIDITE, juillet)) / 744 < sum(colonne(donnees, climats.C_HUMIDITE, juillet)) / 744 - 4
-    assert meteo.controler(climat.chemin).bon
+    assert meteo.controler(climat.chemin).bon and climat.annee is None     # l'année type déformée mêle les années
     assert any("+2.0 °C en moyenne des modèles" in r and "soleil +10 %" in r for r in climat.remarques)
 
 
@@ -158,6 +161,7 @@ def test_le_futur_chaud_decale_l_ete_le_plus_chaud(tmp_path):
     _cmip6(tmp_path, (2003 - climats.FENETRE_AUTOUR, 2003 + climats.FENETRE_AUTOUR), 1.5)
     climat = climats.futur_chaud(LAT, LON, DENVER, tmp_path)
     assert climat.nom == f"l'été 2003 en {climats.FUTUR[0]}-{climats.FUTUR[1]}"
+    assert climat.annee == 2003                         # l'été décalé garde les jours de l'année réelle d'où il vient
     lignes = [ligne.split(",") for ligne in climat.chemin.read_text(encoding="utf-8").splitlines()[meteo.LIGNES_D_EN_TETE:]]
     juillet = slice(climats.JOURS_AVANT[6] * 24, climats.JOURS_AVANT[7] * 24)
     assert sum(float(d[climats.C_TEMPERATURE]) for d in lignes[juillet]) / 744 == pytest.approx(21.5, abs=0.06)

@@ -47,6 +47,9 @@ class Usage:
     part_ouvrante: float = 0.4             # part de l'aire des baies que les occupants ouvrent
     source_ouvrante: str = ""
     feries: Tuple[Tuple[int, int], ...] = ()   # (mois, jour) fermés, pour un usage aux jours ouvrés (rayflect.horloge)
+    # Les jours de la semaine d'EnergyPlus (0 = lundi) ouvrés du 1er janvier au 28 février, quand ce ne sont pas ceux
+    # de lundi à vendredi : une année bissextile (rayflect.horloge.Horloge.jours_ouvres_avant_mars). Vide : aucun écart.
+    jours_ouvres_avant_mars: Tuple[int, ...] = ()
 
 
 # LES USAGES, d'après les scénarios conventionnels de la RE2020 : annexe III de l'arrêté du 4 août 2021, méthode
@@ -442,11 +445,13 @@ class Hypotheses:
     feries: tuple = ()                  # les jours fériés fermés, en (mois, jour) : voir rayflect.horloge
     emetteur: Optional[str] = None      # l'émetteur de chauffage (rayflect.emetteur) ; None : celui de l'usage
     part_rayonnante: Optional[float] = None     # sa part rayonnante, si l'étude la donne
+    jours_ouvres_avant_mars: tuple = ()     # une année bissextile : voir Usage et rayflect.horloge
 
     def l_usage(self) -> Usage:
         from dataclasses import replace
 
-        return replace(usage_regle(self.usage, dict(self.reglages_d_usage)), feries=tuple(self.feries))
+        return replace(usage_regle(self.usage, dict(self.reglages_d_usage)), feries=tuple(self.feries),
+                       jours_ouvres_avant_mars=tuple(self.jours_ouvres_avant_mars))
 
     def l_emetteur(self) -> "emetteurs.Emetteur":
         """L'émetteur de chauffage : celui que l'étude donne, sinon l'émetteur type de l'usage. Lève ValueError."""
@@ -525,12 +530,17 @@ class Hypotheses:
         return lignes
 
 
+_JOURS_DE_HONEYBEE = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+
+
 def _occupation(u: Usage, plein: float, vide: float, nom: str, au_jour_de_base: float = 0.0,
                 limite=limites.fractional) -> ScheduleRuleset:
     """Un planning : `plein` aux heures d'occupation, `vide` le reste du temps.
 
     `au_jour_de_base` : sa valeur le jour où se dimensionne le chauffage (voir rayflect.puissance).
-    Un usage aux jours ouvrés ferme ses jours fériés (`u.feries`) : une règle par jour, en tête, la plus forte.
+    Un usage aux jours ouvrés ferme ses jours fériés (`u.feries`) : une règle par jour, en tête, la plus forte. Une
+    année bissextile, il ouvre du 1er janvier au 28 février les jours `u.jours_ouvres_avant_mars` d'EnergyPlus, qui y a
+    1 jour d'avance sur l'année réelle (rayflect.horloge), et ferme les autres.
     """
     ouvre = ScheduleDay.from_values_at_timestep(
         f"{nom}_ouvre", [plein if u.heures[0] <= h < u.heures[1] else vide for h in range(24)])
@@ -540,6 +550,13 @@ def _occupation(u: Usage, plein: float, vide: float, nom: str, au_jour_de_base: 
         ferie = ScheduleRule(ferme, start_date=Date(mois, jour), end_date=Date(mois, jour))
         ferie.apply_all = True
         regles.append(ferie)
+    if u.jours_ouvres_seuls and u.jours_ouvres_avant_mars:
+        avant_mars = ScheduleRule(ouvre, start_date=Date(1, 1), end_date=Date(2, 28))
+        for j in u.jours_ouvres_avant_mars:
+            avant_mars.apply_day_by_name(_JOURS_DE_HONEYBEE[j])
+        hors = ScheduleRule(ferme, start_date=Date(1, 1), end_date=Date(2, 28))
+        hors.apply_all = True
+        regles += [avant_mars, hors]
     if u.ferme_l_ete:
         ete = ScheduleRule(ferme, start_date=Date(7, 7), end_date=Date(8, 31))
         ete.apply_all = True

@@ -63,6 +63,10 @@ Le sol, le vent sur les parois et la météo se règlent aussi :
                                             # restent à l'heure normale (rayflect.horloge)
     jours_feries = true                     # les 11 jours fériés fermés, en France, pour un usage aux jours ouvrés
     fuseau = "Europe/Berlin"                # hors de France, pour avoir l'heure d'été : le fuseau IANA du lieu
+    annee_du_calendrier = 2019              # l'année des week-ends, des jours fériés et de l'heure d'été ; par
+                                            # défaut celle de la météo quand elle en a une seule (une année
+                                            # réelle, ete_le_plus_chaud, futur_chaud), sinon 2017, la convention
+                                            # (rayflect.horloge)
 
 Le carbone des matériaux ajoutés se règle (rayflect.carbone) :
 
@@ -296,6 +300,7 @@ class Etude:
     heure_des_horaires: str = horloges.HEURE_PAR_DEFAUT
     jours_feries: bool = horloges.FERIES_PAR_DEFAUT
     fuseau: Optional[str] = None                            # None : déduit du lieu (la France, par l'IGN)
+    annee_du_calendrier: Optional[int] = None               # None : celle de la météo, sinon la convention
     # L'émetteur de chauffage et sa part rayonnante (rayflect.emetteur) ; None : l'émetteur type de l'usage.
     emetteur: Optional[str] = None
     part_rayonnante: Optional[float] = None
@@ -349,6 +354,9 @@ class Etude:
             except Exception as erreur:         # zoneinfo lève plusieurs sortes d'erreurs pour un nom inconnu
                 raise EtudeInvalide(f"[lieu] fuseau : « {self.fuseau} » n'est pas un fuseau de la base IANA, par "
                                     f"exemple « Europe/Paris »") from erreur
+        if self.annee_du_calendrier is not None and not horloges.annee_valide(self.annee_du_calendrier):
+            raise EtudeInvalide(f"[lieu] annee_du_calendrier = {self.annee_du_calendrier!r} : une année entière, de "
+                                f"{horloges.ANNEES_DU_CALENDRIER[0]} à {horloges.ANNEES_DU_CALENDRIER[1]}")
         try:
             emetteurs.retenu(self.usage, self.climatisation, self.emetteur, self.part_rayonnante)
         except ValueError as erreur:
@@ -500,7 +508,7 @@ def lire(chemin) -> Etude:
         calculs_en_meme_temps=donnees.get("calculs_en_meme_temps"),
         heure_des_horaires=str(ou.get("heure_des_horaires", horloges.HEURE_PAR_DEFAUT)),
         jours_feries=ou.get("jours_feries", horloges.FERIES_PAR_DEFAUT),
-        fuseau=str(ou["fuseau"]) if "fuseau" in ou else None,
+        fuseau=str(ou["fuseau"]) if "fuseau" in ou else None, annee_du_calendrier=ou.get("annee_du_calendrier"),
         emetteur=donnees.get("emetteur"), part_rayonnante=donnees.get("part_rayonnante"))
 
 
@@ -932,6 +940,7 @@ def _cadrer(etude: Etude, sortie, dire: Callable[[str], None],
         raise EtudeInvalide("météo inutilisable : " + " ; ".join(controle.defauts))
     if isinstance(etude.climat, list):
         raise EtudeInvalide("plusieurs climats : les jouer par calculer_par_climat")
+    autre = None
     if etude.climat != "type":
         try:
             autre = climats.preparer(etude.climat, lieu.latitude, lieu.longitude, chemin_epw, cache.dossier("meteo"))
@@ -946,10 +955,11 @@ def _cadrer(etude: Etude, sortie, dire: Callable[[str], None],
         dire(f"météo, à savoir : {remarque}")
 
     epw = EPW(str(chemin_epw))
+    annee, origine = horloges.annee_par_defaut(etude.annee_du_calendrier, *annee_de_la_meteo(etude.meteo, autre))
     try:
         horloge = horloges.de_l_etude(etude.heure_des_horaires, etude.jours_feries, etude.fuseau, lieu.departement,
                                       float(epw.location.time_zone),
-                                      hyp.usage_regle(etude.usage, etude.reglages_d_usage))
+                                      hyp.usage_regle(etude.usage, etude.reglages_d_usage), annee, origine)
     except ValueError as erreur:
         raise EtudeInvalide(f"[lieu] : {erreur}") from erreur
     for ligne in horloge.dits:
@@ -958,7 +968,8 @@ def _cadrer(etude: Etude, sortie, dire: Callable[[str], None],
                            etude.climatisation, etude.parois, tuple(sorted(
                                (c, tuple(v) if isinstance(v, list) else v) for c, v in etude.reglages_d_usage.items())),
                            zone=climat.zone(lieu.departement), feries=horloge.feries_du_planning(),
-                           emetteur=etude.emetteur, part_rayonnante=etude.part_rayonnante)
+                           emetteur=etude.emetteur, part_rayonnante=etude.part_rayonnante,
+                           jours_ouvres_avant_mars=horloge.jours_ouvres_avant_mars())
     vmc = ventilation.VMC("choisie", ventilation.RENDEMENT_DOUBLE_FLUX if etude.double_flux else 0.0,
                           ventilation.SURVENTILATION_VOL_H if etude.surventilation else 0.0)
     carte = _carte_des_voisins(lieu.latitude, lieu.longitude, 200.0) if etude.voisins else None
@@ -981,6 +992,19 @@ def _cadrer(etude: Etude, sortie, dire: Callable[[str], None],
     occupe = hyp.heures_occupees(choix.l_usage(), horloge=horloge)
     return _Cadre(etude, sortie, releve, lieu, chemin_epw, controle, epw, choix, occupe, vmc, base, le_sol, carte,
                   feuillage_quelque_part, horloge)
+
+
+def annee_de_la_meteo(meteo_donnee: Optional[Path], autre: Optional[climats.Climat]) -> Tuple[Optional[int], str]:
+    """L'année de la météo d'une étude quand elle en a une seule, sinon None ; et ce qui en décide (rayflect.horloge).
+
+    `autre` : le climat préparé quand ce n'est pas l'année type ; `meteo_donnee` : le fichier de [lieu] meteo."""
+    if autre is not None:
+        if autre.annee is not None:
+            return autre.annee, f"{autre.nom}, dont les jours sont ceux de {autre.annee}"
+        return None, f"{autre.nom} mêle 12 mois de 12 années, aucun calendrier réel ne lui correspond"
+    if meteo_donnee is not None:
+        return horloges.annee_d_un_fichier(meteo_donnee)
+    return None, "l'année type mêle 12 mois de 12 années, aucun calendrier réel ne lui correspond"
 
 
 def _construire(cadre: _Cadre, scenario: Scenario, contexte: Dict[str, Any]):
@@ -1179,7 +1203,9 @@ def _ecrire(cadre: _Cadre, scenario: Scenario, contexte: Dict[str, Any]) -> _Pre
     mesures = contexte.pop("mesures_carbone", [])
     dossier = contexte["dossier"]
     part_rayonnante = cadre.choix.l_emetteur().part_rayonnante
-    texte = (reglages.to_idf() + "\n\n"
+    # L'année du calendrier : Honeybee écrit toujours 2017 dans le RunPeriod (rayflect.horloge).
+    du_calcul = reglages.to_idf()
+    texte = ((cadre.horloge.au_calendrier(du_calcul) if cadre.horloge is not None else du_calcul) + "\n\n"
              + modele.to.idf(modele, schedule_directory=str(dossier / "plannings"))
              + puissance.consigne_ressentie(modele, etude.consigne == "ressentie")
              + exterieur.texte_du_sol(cadre.le_sol)

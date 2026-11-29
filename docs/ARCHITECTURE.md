@@ -105,7 +105,7 @@ des niveaux, une aire de vitrage par orientation.
 | `[dimensionnement]` | La température extérieure de base | `puissance` |
 | `[objectifs]`, `[propositions]` | Les objectifs que `rayflect proposer` cherche à tenir, la palette et ses combinaisons | `propositions` |
 | `[carbone]`, `[scenario.carbone]`, `carbone_kg` | Les facteurs, masses et matériaux du carbone construit ; le total d'une FDES | `carbone` |
-| `[lieu] heure_des_horaires`, `jours_feries`, `fuseau` | L'heure des occupants (légale par défaut, ou normale) et leurs jours fériés ; la météo reste à l'heure normale | `horloge` |
+| `[lieu] heure_des_horaires`, `jours_feries`, `fuseau`, `annee_du_calendrier` | L'heure des occupants (légale par défaut, ou normale), leurs jours fériés et l'année de leur calendrier (celle de la météo, sinon 2017) ; la météo reste à l'heure normale | `horloge` |
 | `[lieu] climat` | L'année type, une année réelle, l'été le plus chaud depuis 2000, le climat 2040-2049 ; une liste les compare | `io.climats`, `etude.calculer_par_climat` |
 | `[sol]`, `convection_exterieure`, `[lieu] meteo` | Le sol sous le plancher, le vent sur les parois, un fichier météo donné | `exterieur` |
 | `ombres_tous_les_n_jours` | L'espacement du calcul des ombres : 1 jour par défaut, à espacer si le calcul est trop long | `moteur` |
@@ -199,7 +199,7 @@ Par scénario, dans `resultats.json` et dans le compte rendu :
 | Déclarer un type depuis un autre paquet, retoucher le fichier d'EnergyPlus, lire une sortie de plus | `extensions.py` |
 | Changer une hypothèse d'usage | `hypotheses.py`, ou `[usage_regle]` dans l'étude |
 | Changer l'émetteur de chauffage, sa part rayonnante, ou revenir au seul soufflage par défaut | `emetteur.py` (`EMETTEUR_TYPE`, `EMETTEUR_TYPE_PAR_DEFAUT`), ou `emetteur` et `part_rayonnante` dans l'étude |
-| Changer l'heure ou les jours fériés des occupants | `horloge.py` (`HEURE_PAR_DEFAUT`, `FERIES_PAR_DEFAUT`), ou `[lieu]` dans l'étude |
+| Changer l'heure, les jours fériés ou l'année du calendrier des occupants | `horloge.py` (`HEURE_PAR_DEFAUT`, `FERIES_PAR_DEFAUT`, `CALENDRIER_DE_LA_METEO`), ou `[lieu]` dans l'étude |
 | Comprendre pourquoi une étude est refusée | `moteur.py`, et le journal `eplusout.err` du scénario |
 | Comprendre un chiffre du compte rendu | `etude.calculer`, qui assemble tout |
 | Lire `resultats.json` depuis un autre logiciel, ou y ajouter une clé | `resultats.schema.json`, puis `resultats.py` |

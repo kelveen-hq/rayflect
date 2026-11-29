@@ -35,8 +35,9 @@ CE QUI SUIT QUELLE HEURE :
     nuit du logement (rayflect.confort) par `heures_legales`. Le bilan de chaleur (rayflect.bilan) et les propositions
     (rayflect.propositions) font des sommes sur l'année, sans heure.
 
-LES JOURS D'ÉTÉ sont les jours entiers dont midi est à l'heure d'été dans la base IANA (`zoneinfo`) : du 26 mars au
-28 octobre 2017 à Paris. Le vrai passage se fait à 2 h et à 3 h ; EnergyPlus ne connaît que des jours entiers [D].
+LES JOURS D'ÉTÉ sont les jours entiers dont midi est à l'heure d'été dans la base IANA (`zoneinfo`), dans l'année du
+calendrier : du 26 mars au 28 octobre 2017 à Paris, du 27 mars au 29 octobre 2022. Le vrai passage se fait à 2 h et à
+3 h ; EnergyPlus ne connaît que des jours entiers [D].
 
 LES JOURS FÉRIÉS sont fermés dans les plannings de l'usage qui ne travaille que les jours ouvrés (bureau,
 enseignement) : une règle « fermé » par jour, en tête du planning (rayflect.hypotheses). Pas par
@@ -44,8 +45,28 @@ enseignement) : une règle « fermé » par jour, en tête du planning (rayflect
 saisons (feuillage, lames saisonnières) y prendraient leur valeur d'hiver. Les 11 jours du code du travail,
 art. L3133-1, viennent de `rayflect.config.calendrier`, pour la France seule. Le logement ne ferme pas.
 
-L'ANNÉE DE CALCUL est celle de Honeybee, 2017, qui commence un dimanche [H : une convention ; l'année type mêle 12 mois
-de 12 années]. Pâques, donc 3 jours fériés, et les jours d'été en dépendent.
+L'ANNÉE DU CALENDRIER fait les week-ends, les jours fériés (Pâques en fixe 3) et les jours d'heure d'été. Par défaut
+(`annee_par_defaut`) :
+  - l'année de la météo quand elle en a une seule : un climat d'année réelle (`[lieu] climat = 2022`), l'été le plus
+    chaud, et ce même été décalé vers 2040-2049 (`futur_chaud`), qui garde les jours de l'année réelle dont il vient
+    (rayflect.io.climats) ; un fichier `meteo` donné dont toutes les heures portent la même année ET dont l'en-tête
+    (ligne DATA PERIODS) commence le 1er janvier par le jour de la semaine de cette année (`annee_d_un_fichier`) ;
+  - sinon l'année de convention, 2017, celle de Honeybee, qui commence un dimanche [H] : l'année type mêle 12 mois de
+    12 années, aucun calendrier réel ne lui correspond ; un fichier donné dont l'année n'est pas sûre non plus.
+`[lieu] annee_du_calendrier` la donne ; `CALENDRIER_DE_LA_METEO = False` revient à « toujours la convention ».
+
+CE QU'ENERGYPLUS FAIT DE L'ANNÉE, mesuré le 29/11/2026 sur EnergyPlus 25.2, une météo ERA5 de 365 jours :
+  - le RunPeriod de Honeybee porte toujours l'année 2017 (2016 si bissextile) ; quand l'année est écrite, EnergyPlus
+    corrige le jour de départ donné pour celui de l'année (« start weekday (SATURDAY) does not match the start year
+    (2017), corrected to SUNDAY ») : changer le jour de départ ne suffit pas, `au_calendrier` récrit l'année ;
+  - sur une année bissextile écrite (2024) avec une météo sans 29 février, il joue 8 760 heures, saute le 29 février,
+    et compte les jours de la semaine sans trou : le 1er mars 2024 y est un jeudi, au lieu d'un vendredi. Les jours
+    de la semaine glissent de 1 jour après le 28 février.
+D'où, pour une année bissextile : le calcul garde 365 jours, comme la météo qui retire le 29 février ; EnergyPlus
+joue une année ordinaire (`annee_jouee`) dont le 1er mars tombe le jour du 1er mars réel. Du 1er mars au 31 décembre,
+ses jours de la semaine sont donc ceux de l'année réelle ; du 1er janvier au 28 février, ils ont 1 jour d'avance, et
+les plannings aux jours ouvrés le rattrapent par une règle de ces 2 mois (`jours_ouvres_avant_mars`,
+rayflect.hypotheses) : les jours occupés sont ceux de l'année réelle toute l'année, le 29 février en moins [D].
 
 Ce module ne se sert pas de `config.calendrier.calendrier_horaire` : son heure d'été passe à l'heure exacte, pas à
 la journée comme EnergyPlus, et il ramène l'horaire à une série en temps universel. Il en reprend les jours fériés.
@@ -53,8 +74,11 @@ la journée comme EnergyPlus, et il ramène l'horaire à une série en temps uni
 
 from __future__ import annotations
 
+import calendar
+import re
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
+from pathlib import Path
 from typing import List, Optional, Sequence, Tuple
 
 from rayflect.config import calendrier
@@ -65,6 +89,12 @@ FERIES_PAR_DEFAUT = True                    # False : l'ancien comportement, san
 ANNEE_DE_CONVENTION = 2017                  # [H] l'année de calcul de Honeybee (RunPeriod), qui commence un dimanche
 FUSEAU_DE_LA_FRANCE = calendrier.FUSEAU_DEFAUT
 HEURES_DE_L_ANNEE = 8760
+# [H] Le calendrier d'une étude sous une météo d'une seule année : celui de cette année. False : toujours l'année de
+# convention, l'ancien comportement.
+CALENDRIER_DE_LA_METEO = True
+ANNEES_DU_CALENDRIER = (1940, 2100)         # [H] de la première année d'ERA5 à la fin du siècle
+_JOURS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+_JOURS_FR = ("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")
 SOURCE_FERIES = "code du travail, art. L3133-1 [S]"
 
 
@@ -74,11 +104,16 @@ class Horloge:
     heure: str = "normale"
     fuseau: Optional[str] = None                        # le fuseau IANA, s'il est connu
     ete: Optional[Tuple[date, date]] = None             # le premier et le dernier jour entier à l'heure d'été
-    feries: Tuple[date, ...] = ()                       # les jours fériés fermés, de l'année de convention
+    feries: Tuple[date, ...] = ()                       # les jours fériés fermés, de l'année du calendrier
     dits: Tuple[str, ...] = field(default=(), compare=False)    # ce que le compte rendu en dit
+    annee: int = ANNEE_DE_CONVENTION                    # l'année du calendrier
 
     def _jour(self, k: int) -> date:
-        return date(ANNEE_DE_CONVENTION, 1, 1) + timedelta(days=k // 24)
+        """Le jour réel de l'heure k : 365 jours, le 29 février d'une année bissextile retiré comme de la météo."""
+        jour = k // 24
+        if calendar.isleap(self.annee) and jour >= 59:
+            jour += 1
+        return date(self.annee, 1, 1) + timedelta(days=jour)
 
     def en_ete(self, k: int) -> bool:
         """L'heure k (de 0 à 8 759, en heure normale) tombe-t-elle un jour d'été ?"""
@@ -106,7 +141,11 @@ class Horloge:
         return rendu
 
     def regler(self, parametres) -> None:
-        """Pose l'heure d'été sur les réglages du calcul (SimulationParameter de Honeybee)."""
+        """Pose l'heure d'été et le jour de départ sur les réglages du calcul (SimulationParameter de Honeybee).
+
+        L'année, Honeybee l'écrit toujours 2017 : `au_calendrier` la récrit dans le texte du fichier."""
+        if self.annee != ANNEE_DE_CONVENTION:
+            parametres.run_period.start_day_of_week = _JOURS[date(annee_jouee(self.annee), 1, 1).weekday()]
         if self.ete is None:
             return
         from honeybee_energy.simulation.daylightsaving import DaylightSavingTime
@@ -118,6 +157,36 @@ class Horloge:
     def feries_du_planning(self) -> Tuple[Tuple[int, int], ...]:
         """Les jours fériés, en (mois, jour), pour les plannings de rayflect.hypotheses."""
         return tuple((j.month, j.day) for j in self.feries)
+
+    def jours_ouvres_avant_mars(self) -> Tuple[int, ...]:
+        """Les jours de la semaine d'EnergyPlus (0 = lundi) qui sont des jours ouvrés réels du 1er janvier au
+        28 février, quand ils diffèrent de lundi à vendredi : une année bissextile, où EnergyPlus a 1 jour d'avance
+        sur ces 2 mois (voir l'en-tête). Vide sinon."""
+        if not calendar.isleap(self.annee):
+            return ()
+        return tuple((j + 1) % 7 for j in range(5))
+
+    def au_calendrier(self, texte: str) -> str:
+        """Le texte des réglages (SimulationParameter.to_idf), son RunPeriod à l'année jouée et à son jour de départ.
+
+        À l'année de convention, le texte ne change pas."""
+        if self.annee == ANNEE_DE_CONVENTION:
+            return texte
+        jouee = annee_jouee(self.annee)
+        objet = re.search(r"^RunPeriod,", texte, flags=re.M)
+        if objet is None:
+            raise ValueError("réglages du calcul : pas de RunPeriod où poser l'année du calendrier")
+        debut = objet.start()
+        fin = texte.find(";", debut)
+        bloc = texte[debut:fin + 1]
+        nouveau, annees = re.subn(r"^(\s*)\d{4}(,\s*!- (?:start|end) year)$",
+                                  lambda m: f"{m.group(1)}{jouee}{m.group(2)}", bloc, flags=re.M)
+        nouveau, jours = re.subn(r"^(\s*)[A-Za-z]+(,\s*!- start day of week)$",
+                                 lambda m: f"{m.group(1)}{_JOURS[date(jouee, 1, 1).weekday()]}{m.group(2)}", nouveau,
+                                 flags=re.M)
+        if annees != 2 or jours != 1:
+            raise ValueError("réglages du calcul : l'année ou le jour de départ du RunPeriod n'a pas été trouvé")
+        return texte[:debut] + nouveau + texte[fin + 1:]
 
 
 def occupees(usage, horloge: Optional[Horloge] = None) -> List[bool]:
@@ -137,13 +206,66 @@ def occupees(usage, horloge: Optional[Horloge] = None) -> List[bool]:
     return masque
 
 
+def annee_jouee(annee: int) -> int:
+    """L'année qu'EnergyPlus joue pour le calendrier de `annee` : elle-même si elle est ordinaire ; pour une année
+    bissextile, la dernière année ordinaire d'avant dont le 1er mars tombe le même jour de la semaine (voir l'en-tête)."""
+    if not calendar.isleap(annee):
+        return annee
+    mars = date(annee, 3, 1).weekday()
+    autre = annee - 1
+    while calendar.isleap(autre) or date(autre, 3, 1).weekday() != mars:
+        autre -= 1
+    return autre
+
+
+def annee_par_defaut(annee_donnee: Optional[int], annee_de_la_meteo: Optional[int],
+                     dit_de_la_meteo: str) -> Tuple[int, str]:
+    """L'année du calendrier d'une étude et son origine, dite avec sa source.
+
+    `annee_donnee` : [lieu] annee_du_calendrier ; `annee_de_la_meteo` : l'année de la météo quand elle en a une seule,
+    sinon None ; `dit_de_la_meteo` dit d'où elle vient, ou pourquoi il n'y en a pas."""
+    if annee_donnee is not None:
+        return int(annee_donnee), "donnée dans l'étude, [lieu] annee_du_calendrier [D]"
+    if not CALENDRIER_DE_LA_METEO:
+        return ANNEE_DE_CONVENTION, "la convention de Honeybee, toujours prise (rayflect.horloge.CALENDRIER_DE_LA_METEO) [H]"
+    if annee_de_la_meteo is not None:
+        return int(annee_de_la_meteo), f"l'année de la météo, {dit_de_la_meteo} [D]"
+    return ANNEE_DE_CONVENTION, f"la convention de Honeybee : {dit_de_la_meteo} [H]"
+
+
+def annee_d_un_fichier(chemin) -> Tuple[Optional[int], str]:
+    """L'année d'un fichier météo donné, si elle est sûre, et ce qui en décide.
+
+    Sûre : toutes les heures portent la même année, et l'en-tête (DATA PERIODS) fait commencer le 1er janvier le jour
+    de la semaine de cette année. Une année type mêle les années ; un fichier fabriqué porte souvent une année sans
+    rapport avec son en-tête : dans le doute, None."""
+    from rayflect.io import meteo
+
+    lignes = Path(chemin).read_text(encoding="utf-8", errors="replace").splitlines()
+    periodes = next((ligne for ligne in lignes[:meteo.LIGNES_D_EN_TETE] if ligne.startswith("DATA PERIODS")), "")
+    annees = {ligne.split(",", 1)[0].strip() for ligne in lignes[meteo.LIGNES_D_EN_TETE:] if ligne.strip()}
+    nom = Path(chemin).name
+    if len(annees) != 1 or not next(iter(annees)).isdigit():
+        return None, f"le fichier {nom} mêle {len(annees)} années, aucun calendrier réel ne lui correspond"
+    annee = int(next(iter(annees)))
+    if not ANNEES_DU_CALENDRIER[0] <= annee <= ANNEES_DU_CALENDRIER[1]:
+        return None, (f"le fichier {nom} porte l'année {annee}, hors de {ANNEES_DU_CALENDRIER[0]} à "
+                      f"{ANNEES_DU_CALENDRIER[1]}")
+    champs = [c.strip() for c in periodes.split(",")]
+    jour = champs[4] if len(champs) > 5 else ""
+    if jour != _JOURS[date(annee, 1, 1).weekday()]:
+        return None, (f"le fichier {nom} porte l'année {annee}, mais son en-tête fait commencer l'année un "
+                      f"« {jour or 'jour non dit'} » : l'année n'est pas sûre, à donner par [lieu] annee_du_calendrier")
+    return annee, f"le fichier {nom}, dont toutes les heures et l'en-tête sont de {annee}"
+
+
 def jours_d_ete(fuseau: str, annee: int = ANNEE_DE_CONVENTION) -> Optional[Tuple[date, date]]:
     """Le premier et le dernier jour de l'année dont midi est à l'heure d'été, ou None si le fuseau n'en a pas."""
     from zoneinfo import ZoneInfo
 
     zone = ZoneInfo(fuseau)
     normale = datetime(annee, 1, 15, 12, tzinfo=zone).utcoffset()
-    jours = (date(annee, 1, 1) + timedelta(days=j) for j in range(365))
+    jours = (date(annee, 1, 1) + timedelta(days=j) for j in range(366 if calendar.isleap(annee) else 365))
     ete = [j for j in jours if datetime(j.year, j.month, j.day, 12, tzinfo=zone).utcoffset() != normale]
     return (ete[0], ete[-1]) if ete else None
 
@@ -156,10 +278,15 @@ def decalage_normal_h(fuseau: str, annee: int = ANNEE_DE_CONVENTION) -> float:
 
 
 def de_l_etude(heure: str, feries: bool, fuseau_donne: Optional[str], departement: Optional[str],
-               fuseau_de_la_meteo: float, usage) -> Horloge:
-    """L'horloge d'une étude : son réglage, le lieu (le département que l'IGN a trouvé, en France) et la météo."""
+               fuseau_de_la_meteo: float, usage, annee: int = ANNEE_DE_CONVENTION,
+               origine_de_l_annee: str = "la convention de Honeybee [H]") -> Horloge:
+    """L'horloge d'une étude : son réglage, le lieu (le département que l'IGN a trouvé, en France), la météo, et
+    l'année du calendrier (`annee_par_defaut`)."""
     if heure not in HEURES:
         raise ValueError(f"heure des horaires : « {heure} » n'est pas dans {', '.join(HEURES)}")
+    if not annee_valide(annee):
+        raise ValueError(f"année du calendrier : « {annee} » n'est pas une année de {ANNEES_DU_CALENDRIER[0]} à "
+                         f"{ANNEES_DU_CALENDRIER[1]}")
     en_france = bool(departement)
     outre_mer = en_france and str(departement).startswith("97")
     dits: List[str] = []
@@ -179,7 +306,7 @@ def de_l_etude(heure: str, feries: bool, fuseau_donne: Optional[str], departemen
         dits.append(f"horaires des occupants : à l'heure normale de la météo, sans heure d'été ; {origine}")
     else:
         try:
-            normal = decalage_normal_h(fuseau)
+            normal = decalage_normal_h(fuseau, annee)
         except (KeyError, ValueError, OSError) as erreur:
             raise ValueError(f"fuseau inconnu de la base IANA : « {fuseau} » ({erreur})") from erreur
         if abs(normal - fuseau_de_la_meteo) > 1e-6:
@@ -187,13 +314,13 @@ def de_l_etude(heure: str, feries: bool, fuseau_donne: Optional[str], departemen
                         f"{fuseau} ({origine}) est à {normal:+g} h en hiver, la météo à {fuseau_de_la_meteo:+g} h : "
                         f"la déduction est douteuse [H]")
         else:
-            ete = jours_d_ete(fuseau)
+            ete = jours_d_ete(fuseau, annee)
             if ete is None:
                 dits.append(f"horaires des occupants : heure légale du fuseau {fuseau} ({origine}), qui n'a pas "
                             f"d'heure d'été")
             else:
                 dits.append(f"horaires des occupants : heure légale du fuseau {fuseau} ({origine}) ; heure d'été du "
-                            f"{_date(ete[0])} au {_date(ete[1])} {ANNEE_DE_CONVENTION}, en jours entiers comme EnergyPlus "
+                            f"{_date(ete[0])} au {_date(ete[1])} {annee}, en jours entiers comme EnergyPlus "
                             f"la compte [D : base IANA] ; la météo et le soleil restent à l'heure normale")
     jours: Tuple[date, ...] = ()
     if not feries:
@@ -203,13 +330,28 @@ def de_l_etude(heure: str, feries: bool, fuseau_donne: Optional[str], departemen
     elif not usage.jours_ouvres_seuls:
         dits.append(f"jours fériés : sans effet, l'usage {usage.nom} est occupé tous les jours")
     else:
-        jours = tuple(sorted(calendrier.jours_feries(ANNEE_DE_CONVENTION)))
-        dits.append(f"jours fériés fermés : les {len(jours)} du {SOURCE_FERIES}, en {ANNEE_DE_CONVENTION} : "
+        jours = tuple(sorted(calendrier.jours_feries(annee)))
+        dits.append(f"jours fériés fermés : les {len(jours)} du {SOURCE_FERIES}, en {annee} : "
                     + ", ".join(_date(j) for j in jours)
                     + (" ; ceux propres à l'outre-mer ne sont pas comptés [H]" if outre_mer else ""))
-    dits.append(f"année de calcul : {ANNEE_DE_CONVENTION}, qui commence un dimanche, la convention de Honeybee [H] ; les "
-                f"week-ends, Pâques et les jours d'été en dépendent")
-    return Horloge(heure, fuseau, ete, jours, tuple(dits))
+    dits.append(dire_l_annee(annee, origine_de_l_annee))
+    return Horloge(heure, fuseau, ete, jours, tuple(dits), annee)
+
+
+def annee_valide(annee) -> bool:
+    return (not isinstance(annee, bool) and isinstance(annee, int)
+            and ANNEES_DU_CALENDRIER[0] <= annee <= ANNEES_DU_CALENDRIER[1])
+
+
+def dire_l_annee(annee: int, origine: str) -> str:
+    """Ce que le compte rendu dit de l'année du calendrier."""
+    texte = (f"année du calendrier : {annee}, qui commence un {_JOURS_FR[date(annee, 1, 1).weekday()]} ; {origine} ; "
+             f"les week-ends, les jours fériés et les jours d'heure d'été sont ceux de {annee}")
+    if calendar.isleap(annee):
+        texte += (f" ; année bissextile : le 29 février est retiré comme de la météo, 365 jours, et les jours de la "
+                  f"semaine restent ceux de {annee} (EnergyPlus joue {annee_jouee(annee)}, dont le 1er mars tombe le "
+                  f"même jour, et les plannings rattrapent janvier et février) [D]")
+    return texte
 
 
 _MOIS = ("janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre",

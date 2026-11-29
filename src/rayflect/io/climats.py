@@ -10,7 +10,8 @@ le vent et le soleil d'ERA5 (0,25°, environ 25 km) [S : open-meteo.com/en/docs/
 23/11/2026]. Heure par heure : température, rosée, humidité, pression, vent, soleil global, direct et diffus,
 nébulosité. Le rayonnement du ciel n'y est pas : il est recalculé comme pour un fichier de PVGIS défectueux
 (`meteo.reparer_le_ciel`, 4 % près sur 6 fichiers sains). Le 29 février d'une année bissextile est retiré : le
-calcul prend 365 jours.
+calcul prend 365 jours. Chaque heure porte l'année réelle, et l'en-tête (DATA PERIODS) le jour de la semaine de son
+1er janvier : `Climat.annee` la donne au calendrier des occupants (rayflect.horloge).
 
 LE CLIMAT DE 2045 se fabrique par la méthode de Belcher, Hacker et Powell [S : « Constructing design weather data
 for future climates », Building Services Engineering Research and Technology 26(1), 2005, p. 49-61], celle des
@@ -86,6 +87,10 @@ class Climat:
     chemin: Path
     nom: str
     remarques: List[str] = field(default_factory=list)
+    # L'année réelle dont viennent les jours de la météo, s'il y en a une seule : une année réelle, l'été le plus chaud,
+    # et ce même été décalé vers 2040-2049, qui garde ses jours. None : l'année type, et l'année type déformée, qui
+    # mêlent 12 mois de 12 années.
+    annee: Optional[int] = None
 
 
 def _demander(url: str, parametres: Dict[str, str], fichier: Path, delai_s: float = 180.0) -> dict:
@@ -139,6 +144,7 @@ def annee_reelle(latitude: float, longitude: float, annee: int, chemin_type: Pat
     if not PREMIERE_ANNEE <= annee <= derniere:
         raise ClimatIndisponible(f"année {annee} : ERA5 couvre de {PREMIERE_ANNEE} à {derniere} en années entières")
     en_tete, donnees = _type(chemin_type)
+    en_tete[7] = _du_premier_janvier(en_tete[7], annee)
     reponse = _demander(ARCHIVE, {
         "latitude": f"{latitude:.4f}", "longitude": f"{longitude:.4f}", "start_date": f"{annee - 1}-12-31",
         "end_date": f"{annee + 1}-01-01", "hourly": ",".join(HORAIRES), "wind_speed_unit": "ms", "timezone": "GMT",
@@ -190,7 +196,20 @@ def annee_reelle(latitude: float, longitude: float, annee: int, chemin_type: Pat
         f"été {annee} (juin à août) : {ete:.1f} °C en moyenne, contre {type_ete:.1f} °C dans l'année type ; "
         f"{chaleur([float(d[C_TEMPERATURE]) for d in sortie_lignes])}, contre "
         f"{chaleur([float(d[C_TEMPERATURE]) for d in donnees])} dans l'année type",
-        "données Open-Meteo sous licence CC BY 4.0, gratuites pour un usage non commercial"])
+        "données Open-Meteo sous licence CC BY 4.0, gratuites pour un usage non commercial"], annee)
+
+
+_JOURS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+
+
+def _du_premier_janvier(periodes: str, annee: int) -> str:
+    """La ligne DATA PERIODS de l'en-tête, au jour de la semaine du 1er janvier de `annee` (celle de l'année type porte
+    celui d'une autre année). EnergyPlus ne la lit pas quand le RunPeriod porte une année [D : mesuré le 29/11/2026]."""
+    champs = periodes.split(",")
+    if not periodes.startswith("DATA PERIODS") or len(champs) < 6:
+        return periodes
+    champs[4] = _JOURS[datetime.date(annee, 1, 1).weekday()]
+    return ",".join(champs)
 
 
 # Les seuils des indicateurs de Météo-France [S : Météo-France, glossaire : « jour de forte chaleur » au-delà de 30 °C,
@@ -396,7 +415,7 @@ def futur_chaud(latitude: float, longitude: float, chemin_type: Path, dossier: P
                          f"par Open-Meteo")
     return Climat(chemin, f"l'été {annee} en {horizon[0]}-{horizon[1]}", [
         f"l'été {annee}, le plus chaud depuis 2000, dans le climat {horizon[0]}-{horizon[1]} : sa canicule, décalée de "
-        f"ce que le climat gagne d'ici là"] + chaud.remarques[:1] + dits)
+        f"ce que le climat gagne d'ici là"] + chaud.remarques[:1] + dits, annee)
 
 
 CLIMATS = ("type", "ete_le_plus_chaud", "futur", "futur_chaud")
