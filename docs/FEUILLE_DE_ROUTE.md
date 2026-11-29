@@ -29,6 +29,8 @@ connu mais que personne ne l'a encore fait tourner ici.
   que celle demandée est signalée.
 - Puissance à installer : chauffage au jour de base (température à donner, consigne tenue sur la température
   ressentie), pointes de chauffage et de froid de l'année type, par scénario.
+- Émetteur de chauffage : part rayonnante de l'émetteur type de l'usage, ou donnée ; le rayonnement réchauffe les
+  parois et compte dans le besoin de chauffage.
 - Variantes de conception : un scénario change le vitrage d'une façade (baies agrandies, bandeau, tout vitré,
   mur plein) ou les parois, et se compare à la maquette.
 - Toiture : couleur du toit, photovoltaïque.
@@ -53,6 +55,11 @@ connu mais que personne ne l'a encore fait tourner ici.
   Marseille, contre 30,1 °C à Aix-en-Provence.
 - Un fichier sur 7 était défectueux : rayonnement du ciel de 13 W/m² au lieu d'environ 320. Le contrôle et la
   réparation sont faits (`io/meteo`).
+- Son horloge n'était pas celle qu'EnergyPlus lit (mesuré le 29/11/2026) : le rayonnement est un relevé du satellite
+  à HH:10 en temps universel, placé 0,65 h après le milieu de l'heure qu'EnergyPlus lui prête à Bordeaux ; les autres
+  grandeurs suivent un décalage d'heures entières propre au point, juste à Bordeaux et à Lisbonne, en retard d'1 heure à
+  Athènes. L'année type est réécrite en heure normale du lieu (`io/meteo.en_heure_normale`) : le rayonnement tombe
+  désormais à moins de 0,1 h du soleil d'EnergyPlus, comme celui des années réelles d'ERA5.
 
 **Ce que la branche doit faire.** Calculer sur des années réelles, dont un été chaud, et dire sur quelle
 année porte chaque résultat. Une année type reste bonne pour comparer des protections entre elles.
@@ -69,6 +76,13 @@ plus chaud depuis 2000 vers 2040-2049 : une canicule réelle dans le climat qui 
 **Ce qui reste.** L'API climatique s'arrête au 1er janvier 2050 : rien pour 2070 ou 2100. L'îlot de chaleur urbain
 n'est pas compté : une réanalyse de 11 km voit la campagne autour de la ville autant que la ville. Les données
 d'Open-Meteo sont gratuites pour un usage non commercial seulement, et limitées en volume par heure.
+
+**L'heure des occupants (fait le 29/11/2026, `horloge`).** La météo et le soleil sont à l'heure normale ; les
+occupants vivent à l'heure légale, heure d'été comprise, et ferment les 11 jours fériés du code du travail (bureau,
+enseignement). Ce qui reste : l'heure d'été d'EnergyPlus passe à minuit, pas à 2 h ; elle ne se déduit seule qu'en
+France métropolitaine (ailleurs, `[lieu] fuseau`) ; les jours fériés ne sont connus que pour la France, sans ceux de
+l'outre-mer ; les vacances scolaires ne sont pas modélisées (`config.calendrier` les sait, la zone A seule) ; l'année de
+calcul est la convention de Honeybee, 2017, et Pâques en dépend.
 
 ## Le mur végétalisé (fait le 23/11/2026, `vegetation.MurVegetal`)
 
@@ -206,7 +220,15 @@ Ce qui manque, avec le moyen connu :
 - La lumière point par point et l'éblouissement de la norme (DGP), qui demandent Radiance. L'indice DGI
   d'EnergyPlus baisse devant une très grande baie : il ne compare pas des parts de vitrage.
 - Le thermostat réel, qui sent un peu l'air et un peu les parois selon l'émetteur : l'étude choisit entre
-  les 2 bornes, `consigne = "air"` ou `"ressentie"`. Le type d'émetteur n'est pas une entrée.
+  les 2 bornes, `consigne = "air"` ou `"ressentie"`.
+- L'émetteur de chauffage (fait le 29/11/2026, `emetteur`) : sa part rayonnante est une entrée, avec l'émetteur type
+  de l'usage par défaut. Restent : les parts de la norme EN 15316-2 ou de l'ISO 52016-1, non lues (celles du dépôt
+  sont de niveau guide) ; une répartition du parc par usage, qui manque (l'émetteur type est un jugement) ; la
+  place de l'émetteur dans la pièce (le rayonnement est réparti au prorata des aires, sous la baie il chaufferait
+  surtout l'allège et la vitre) ; l'inertie propre d'un radiateur à eau ou d'un plancher chauffant, et sa
+  régulation (le radiateur du modèle répond à la demande sans retard, le système idéal reprenant ce que le
+  rayonnement n'a pas encore rendu à l'air) ; un usage d'activité ou de santé, dont l'émetteur type est choisi
+  (aérothermes, radiateurs à eau) mais qui n'est pas un usage de `hypotheses.USAGES`.
 - La puissance de froid un jour de canicule : la pointe rendue est celle d'un été ordinaire. Un jour de base
   d'été demande que les plannings des protections et des feuillages y soient réglés un par un.
 - La température du sol sous la dalle par le calcul (préprocesseur de dalle d'EnergyPlus, ou ISO 13370) : elle

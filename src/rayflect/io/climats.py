@@ -114,9 +114,7 @@ def _demander(url: str, parametres: Dict[str, str], fichier: Path, delai_s: floa
     return donnees
 
 
-def _fuseau(lignes: Sequence[str]) -> float:
-    """Le fuseau du fichier, en heures (champ 9 de la ligne LOCATION) : ses heures sont en heure normale locale."""
-    return float(lignes[0].split(",")[8])
+_fuseau = meteo.fuseau      # le fuseau du fichier (champ 9 de la ligne LOCATION), lu au même endroit
 
 
 def _ecrire(lignes_d_en_tete: Sequence[str], donnees: List[List[str]], commentaire: str, sortie: Path) -> Path:

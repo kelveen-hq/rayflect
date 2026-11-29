@@ -4,7 +4,7 @@
   "title": "Les résultats d'une étude Rayflect (resultats.json), version 1",
   "description": "Ce que la commande « rayflect etude » écrit dans resultats.json. Les grandeurs par scénario sont des objets dont les clés sont les noms des scénarios, dans l'ordre de la clé « scenarios ». Les grandeurs par pièce ont pour clé « rang | niveau | côté » ; la clé « pieces » donne les mêmes pièces en clair. Une valeur inconnue est null, jamais 0. Unités dans le nom de la clé : _kwh par an, _kw, _c en °C, _m2, _s.",
   "x-version": 1,
-  "x-empreinte": "ae5faebb53e2e3af",
+  "x-empreinte": "5910cbc7df3d4b6d",
   "type": "object",
   "required": ["format", "maquette", "lieu", "lieu_fiche", "meteo", "meteo_a_savoir", "hypotheses", "heures_d_occupation",
                "scenarios", "pieces", "repris", "voisins", "bso_manuels", "a_demander", "heures_au_dessus_de_26",
@@ -48,7 +48,15 @@
     "a_demander": {"$ref": "#/$defs/textes", "description": "Ce qui manque ou reste à confirmer : à montrer avant les chiffres."},
     "heures_au_dessus_de_26": {"$ref": "#/$defs/par_piece", "description": "Heures d'occupation au-dessus de 26 °C ressentis, par an."},
     "autonomie_300_lux": {"$ref": "#/$defs/par_piece", "description": "Part des heures d'occupation avec au moins 300 lux de lumière du jour, de 0 à 1."},
-    "chauffage_kwh": {"$ref": "#/$defs/par_scenario_nombre"},
+    "chauffage_kwh": {"$ref": "#/$defs/par_scenario_nombre", "description": "Le système idéal et le radiateur rayonnant ensemble."},
+    "emetteur": {
+      "type": "object", "description": "L'émetteur de chauffage retenu (rayflect.emetteur) ; absent des fichiers d'avant le 29/11/2026.",
+      "required": ["nom", "part_rayonnante", "origine"], "additionalProperties": false,
+      "properties": {"nom": {"type": "string"}, "part_rayonnante": {"type": "number", "minimum": 0, "maximum": 1},
+                     "origine": {"type": "string"},
+                     "radiateur_kwh": {"$ref": "#/$defs/par_scenario_nombre",
+                                       "description": "La part du chauffage émise par le radiateur ; seulement s'il rayonne."}}
+    },
     "froid_kwh": {"$ref": "#/$defs/par_scenario_nombre", "description": "Froid sensible ; vide sans climatisation."},
     "froid_avec_vapeur_kwh": {"$ref": "#/$defs/par_scenario_nombre", "description": "Froid avec la vapeur condensée ; vide sans climatisation."},
     "energie": {

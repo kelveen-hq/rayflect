@@ -28,6 +28,7 @@ from honeybee_energy.ventcool.opening import VentilationOpening
 import honeybee_energy.lib.scheduletypelimits as limites
 from ladybug.dt import Date
 
+from . import emetteur as emetteurs
 from .config.consignes import CONSIGNES_PAR_USAGE
 
 
@@ -45,6 +46,7 @@ class Usage:
     source_air_neuf: str
     part_ouvrante: float = 0.4             # part de l'aire des baies que les occupants ouvrent
     source_ouvrante: str = ""
+    feries: Tuple[Tuple[int, int], ...] = ()   # (mois, jour) fermés, pour un usage aux jours ouvrés (rayflect.horloge)
 
 
 # LES USAGES, d'après les scénarios conventionnels de la RE2020 : annexe III de l'arrêté du 4 août 2021, méthode
@@ -256,8 +258,9 @@ class Parois:
                 raise ValueError(f"{nom} : {valeur} n'est pas une valeur possible")
         for nom in ("absorption_des_murs", "absorption_du_toit"):
             valeur = getattr(self, nom)
-            if valeur is not None and (isinstance(valeur, bool) or not 0.0 < valeur <= 1.0):
-                raise ValueError(f"{nom} : {valeur} ; une absorption solaire est comprise entre 0 et 1")
+            if valeur is not None and (isinstance(valeur, bool) or not 0.0 <= valeur <= 1.0):
+                raise ValueError(f"{nom} : {valeur} ; une absorption solaire est comprise entre 0 et 1 "
+                                 f"(0 : une paroi qui ne reçoit aucun soleil, un cas de banc d'essai)")
         if self.g_vitrage is not None and self.g_vitrage >= 1.0:
             raise ValueError(f"g_vitrage : {self.g_vitrage} ; un facteur solaire est compris entre 0 et 1")
         if self.isolation_des_murs == "aucune" and self.isolant_des_murs_cm:
@@ -436,9 +439,18 @@ class Hypotheses:
     parois: Parois = field(default_factory=Parois)
     reglages_d_usage: tuple = ()        # ce que l'étude change à l'usage : des paires (réglage, valeur)
     zone: Optional[str] = None          # la zone climatique du lieu (H1a...H3), pour les parois par défaut
+    feries: tuple = ()                  # les jours fériés fermés, en (mois, jour) : voir rayflect.horloge
+    emetteur: Optional[str] = None      # l'émetteur de chauffage (rayflect.emetteur) ; None : celui de l'usage
+    part_rayonnante: Optional[float] = None     # sa part rayonnante, si l'étude la donne
 
     def l_usage(self) -> Usage:
-        return usage_regle(self.usage, dict(self.reglages_d_usage))
+        from dataclasses import replace
+
+        return replace(usage_regle(self.usage, dict(self.reglages_d_usage)), feries=tuple(self.feries))
+
+    def l_emetteur(self) -> "emetteurs.Emetteur":
+        """L'émetteur de chauffage : celui que l'étude donne, sinon l'émetteur type de l'usage. Lève ValueError."""
+        return emetteurs.retenu(self.usage, self.climatisation, self.emetteur, self.part_rayonnante)
 
     def les_consignes(self) -> tuple:
         return consignes_retenues(self.l_usage(), dict(self.reglages_d_usage))
@@ -484,6 +496,7 @@ class Hypotheses:
             + (f", climatisation à {froid} °C, à toute heure [H]" if self.climatisation else "")
             + f" : {source}" + ("" if self.climatisation else " ; pas de climatisation"),
         ]
+        lignes.append(self.l_emetteur().en_clair())
         noms = {"u_mur": "mur", "u_toit": "toit", "u_plancher": "plancher", "u_vitrage": "vitrage"}
         lignes += [f"{nom} : U = {p[cle][0]:g} W/m².K, {p[cle][1]}" for cle, nom in noms.items()]
         for nom, valeur in (("murs", self.parois.absorption_des_murs), ("toit", self.parois.absorption_du_toit)):
@@ -517,11 +530,16 @@ def _occupation(u: Usage, plein: float, vide: float, nom: str, au_jour_de_base: 
     """Un planning : `plein` aux heures d'occupation, `vide` le reste du temps.
 
     `au_jour_de_base` : sa valeur le jour où se dimensionne le chauffage (voir rayflect.puissance).
+    Un usage aux jours ouvrés ferme ses jours fériés (`u.feries`) : une règle par jour, en tête, la plus forte.
     """
     ouvre = ScheduleDay.from_values_at_timestep(
         f"{nom}_ouvre", [plein if u.heures[0] <= h < u.heures[1] else vide for h in range(24)])
     ferme = ScheduleDay(f"{nom}_ferme", [vide])
     regles = []
+    for mois, jour in (u.feries if u.jours_ouvres_seuls else ()):
+        ferie = ScheduleRule(ferme, start_date=Date(mois, jour), end_date=Date(mois, jour))
+        ferie.apply_all = True
+        regles.append(ferie)
     if u.ferme_l_ete:
         ete = ScheduleRule(ferme, start_date=Date(7, 7), end_date=Date(8, 31))
         ete.apply_all = True
@@ -536,8 +554,14 @@ def _occupation(u: Usage, plein: float, vide: float, nom: str, au_jour_de_base: 
         f"{nom}_au_jour_de_base", [au_jour_de_base]))
 
 
-def heures_occupees(u: Usage, premier_jour_lundi_0: int = 6) -> List[bool]:
-    """Les 8 760 heures de l'année, vraies en occupation. L'année de calcul de Honeybee commence un dimanche."""
+def heures_occupees(u: Usage, premier_jour_lundi_0: int = 6, horloge=None) -> List[bool]:
+    """Les 8 760 heures de l'année, vraies en occupation. L'année de calcul de Honeybee commence un dimanche.
+
+    Avec une horloge (rayflect.horloge) : les heures que le calcul joue, heure d'été et jours fériés compris."""
+    if horloge is not None:
+        from rayflect import horloge as horloges
+
+        return horloges.occupees(u, horloge)
     masque = []
     for heure in range(8760):
         jour = heure // 24

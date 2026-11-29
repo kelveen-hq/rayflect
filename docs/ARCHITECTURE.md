@@ -20,7 +20,7 @@ flowchart TD
     D --> R
     C --> R
     R --> M[LE MODÈLE<br/>io/releve_vers_honeybee<br/>un volume par niveau, les baies sur leurs murs]
-    L[Lieu<br/>lieu : adresse ou coordonnées] --> W[Météo<br/>io/meteo : année type PVGIS, contrôlée]
+    L[Lieu<br/>lieu : adresse ou coordonnées] --> W[Météo<br/>io/meteo : année type PVGIS, en heure normale, contrôlée]
     M --> S[UN SCÉNARIO<br/>voir le schéma 2]
     W --> S
     S --> F[LE FICHIER DE CALCUL<br/>in.idf, un par scénario]
@@ -46,8 +46,14 @@ flowchart TD
     T --> U[6. Capteurs de lumière<br/>lumiere.poser_les_capteurs]
     U --> K[7. Voisins, si demandés<br/>environnement.entourer]
     K --> Z[8. Réglages du calcul et jour de base<br/>etude._reglages, puissance]
-    Z --> Y[Écriture du fichier, calcul, lecture]
+    Z --> Y[Écriture du fichier, retouches des éléments étendus<br/>puis l'émetteur rayonnant, en dernier : emetteur.retoucher]
+    Y --> W[Calcul, lecture]
 ```
+
+L'émetteur rayonnant (`emetteur`) est la dernière retouche du fichier : quand sa part n'est pas nulle, le système
+idéal de chaque pièce chauffée, écrit par Honeybee en objet modèle, est réécrit en objets développés, avec un radiateur
+devant lui. Tout ce qui lit le chauffage lit les 2 sorties ensemble (`etude.CHAUFFAGES`, `bilan.RADIATEUR`,
+`sondes.CHAUFFAGES`).
 
 Le premier scénario sans aucun changement est la référence : c'est à lui que les autres se comparent, et ses
 températures servent aux protections manœuvrées par les occupants.
@@ -99,6 +105,7 @@ des niveaux, une aire de vitrage par orientation.
 | `[dimensionnement]` | La température extérieure de base | `puissance` |
 | `[objectifs]`, `[propositions]` | Les objectifs que `rayflect proposer` cherche à tenir, la palette et ses combinaisons | `propositions` |
 | `[carbone]`, `[scenario.carbone]`, `carbone_kg` | Les facteurs, masses et matériaux du carbone construit ; le total d'une FDES | `carbone` |
+| `[lieu] heure_des_horaires`, `jours_feries`, `fuseau` | L'heure des occupants (légale par défaut, ou normale) et leurs jours fériés ; la météo reste à l'heure normale | `horloge` |
 | `[lieu] climat` | L'année type, une année réelle, l'été le plus chaud depuis 2000, le climat 2040-2049 ; une liste les compare | `io.climats`, `etude.calculer_par_climat` |
 | `[sol]`, `convection_exterieure`, `[lieu] meteo` | Le sol sous le plancher, le vent sur les parois, un fichier météo donné | `exterieur` |
 | `ombres_tous_les_n_jours` | L'espacement du calcul des ombres : 1 jour par défaut, à espacer si le calcul est trop long | `moteur` |
@@ -126,7 +133,7 @@ Par scénario, dans `resultats.json` et dans le compte rendu :
 | Heures au-dessus de 26 °C, par niveau et par côté | heures d'occupation | Température ressentie d'EnergyPlus |
 | Lumière du jour suffisante | part des heures d'occupation à 300 lux | `lumiere` |
 | Trop de lumière et éblouissement, à 1 m de la baie | part des heures au-dessus de 2 000 et 3 000 lux, et d'un indice DGI de 22 | `lumiere` |
-| Besoin de chauffage, besoin de froid sensible, froid avec la vapeur condensée | kWh par an | Charges idéales d'EnergyPlus |
+| Besoin de chauffage, besoin de froid sensible, froid avec la vapeur condensée | kWh par an | Charges idéales d'EnergyPlus, et radiateur rayonnant pour le chauffage (`emetteur`) |
 | Énergie achetée, CO2, dépense | kWh, kg, euros | `energie` |
 | Chauffage au jour de base, pointes de chauffage et de froid | kW | `puissance` |
 | Une plantation dans le temps (`annees`) : taille, ombre végétale mois par mois, degrés-heures, chauffage, lumière, âge par âge | m, part du soleil des baies, °C.h, kWh | `trajectoire` |
@@ -172,6 +179,11 @@ Par scénario, dans `resultats.json` et dans le compte rendu :
   défaut change.
 - **Un résultat suit son format.** Ajouter une clé facultative à `resultats.json` change l'empreinte du schéma ;
   retirer, renommer ou rendre obligatoire une clé change sa version (`resultats.py`).
+- **Une seule heure pour tout ce qui lit l'heure.** La météo, le soleil et les sorties d'EnergyPlus sont à l'heure
+  normale ; les plannings des occupants, à l'heure légale. EnergyPlus décale tous les plannings à l'heure d'été,
+  fichiers horaires compris (mesuré) : ceux qui suivent la météo (convection, mur végétal, apport horaire, BSO
+  manœuvrés) sont écrits par `horloge.pour_energyplus`, et ce qui relit les sorties (heures occupées, nuit du
+  logement) les relit par `horloge.occupees` et `heures_legales`, qu'un essai tient égales à ce que le calcul joue.
 - **Rien de téléchargé n'entre dans le dépôt.** La météo et les cartes vont dans un cache hors dépôt (`cache`).
 
 ## 7. Où regarder pour...
@@ -186,6 +198,8 @@ Par scénario, dans `resultats.json` et dans le compte rendu :
 | Brancher un calcul fait ailleurs | `apports.py` |
 | Déclarer un type depuis un autre paquet, retoucher le fichier d'EnergyPlus, lire une sortie de plus | `extensions.py` |
 | Changer une hypothèse d'usage | `hypotheses.py`, ou `[usage_regle]` dans l'étude |
+| Changer l'émetteur de chauffage, sa part rayonnante, ou revenir au seul soufflage par défaut | `emetteur.py` (`EMETTEUR_TYPE`, `EMETTEUR_TYPE_PAR_DEFAUT`), ou `emetteur` et `part_rayonnante` dans l'étude |
+| Changer l'heure ou les jours fériés des occupants | `horloge.py` (`HEURE_PAR_DEFAUT`, `FERIES_PAR_DEFAUT`), ou `[lieu]` dans l'étude |
 | Comprendre pourquoi une étude est refusée | `moteur.py`, et le journal `eplusout.err` du scénario |
 | Comprendre un chiffre du compte rendu | `etude.calculer`, qui assemble tout |
 | Lire `resultats.json` depuis un autre logiciel, ou y ajouter une clé | `resultats.schema.json`, puis `resultats.py` |

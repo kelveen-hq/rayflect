@@ -26,9 +26,12 @@ ETUDE = f'''usage = "bureau"
 periode = "1975_1988"
 ombres_tous_les_n_jours = 30
 calculs_en_meme_temps = 1
+emetteur = "soufflage"              # les poids ont été mesurés ainsi, avant l'émetteur type de l'usage (rayflect.emetteur)
 [lieu]
 latitude = 44.841
 longitude = -0.570
+heure_des_horaires = "normale"     # les poids ont été mesurés ainsi, avant l'heure légale (rayflect.horloge)
+jours_feries = false
 [batiment]
 longueur_m = {LONGUEUR}
 largeur_m = {LARGEUR}

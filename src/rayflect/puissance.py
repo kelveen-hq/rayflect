@@ -159,19 +159,25 @@ def _pointe(series: Sequence, epw) -> Optional[dict]:
             "dehors_c": round(epw.dry_bulb_temperature.values[heure], 1)}
 
 
-def lire(annee: Annee, epw, base: Optional[Base], chauffage: str, froid: str, aire_m2: float) -> dict:
+def _series(lire, noms) -> list:
+    """Les séries d'une sortie, ou de plusieurs ensemble : le chauffage idéal et le radiateur (rayflect.emetteur)."""
+    return [s for nom in ((noms,) if isinstance(noms, str) else noms) for s in lire(nom)]
+
+
+def lire(annee: Annee, epw, base: Optional[Base], chauffage, froid: str, aire_m2: float) -> dict:
     """Les puissances d'un scénario. Une valeur absente est None : rien n'est appelé, ou rien n'a été joué.
 
+    `chauffage` : le nom d'une sortie, ou plusieurs, sommées heure par heure (le système idéal et le radiateur).
     Les séries d'EnergyPlus sont des kWh par heure : une heure à 3 kWh est une heure à 3 kW en moyenne.
     """
-    de_base = _ensemble(annee.du_jour_de_base(chauffage))
+    de_base = _ensemble(_series(annee.du_jour_de_base, chauffage))
     chauffage_de_base = round(max(de_base), 2) if de_base else None
     return {
         "chauffage_au_jour_de_base_kw": chauffage_de_base,
         "chauffage_au_jour_de_base_w_m2": (round(1000.0 * chauffage_de_base / aire_m2)
                                            if chauffage_de_base is not None and aire_m2 > 0 else None),
         "temperature_de_base_c": base.temperature_c if base is not None else None,
-        "pointe_de_chauffage": _pointe(annee.data_collections_by_output_name(chauffage), epw),
+        "pointe_de_chauffage": _pointe(_series(annee.data_collections_by_output_name, chauffage), epw),
         "pointe_de_froid": _pointe(annee.data_collections_by_output_name(froid), epw),
     }
 

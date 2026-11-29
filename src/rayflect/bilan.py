@@ -16,7 +16,9 @@ et Zone Outputs ; la même découpe que honeybee_energy.result.loadbalance] :
     Infiltration et Zone Ventilation, Sensible Heat Gain et Loss Energy). La ventilation simple flux et les
     fenêtres ouvertes passent toutes 2 par Zone Ventilation : EnergyPlus ne les sépare pas ;
   - le chauffage et le froid : ce que la machine fournit (Zone Ideal Loads Supply Air Sensible Heating et Cooling
-    Energy), celui que compte le besoin de chauffage ;
+    Energy), celui que compte le besoin de chauffage ; avec un émetteur rayonnant (rayflect.emetteur), le chauffage
+    compte aussi toute la chaleur qu'émet le radiateur (Baseboard Electricity Energy, à rendement 1), sa part
+    rayonnante comprise : elle arrive sur les faces intérieures des parois, à l'intérieur du volume compté ;
   - l'air neuf de la double flux : la machine le chauffe ou le rafraîchit avant qu'il entre. C'est l'écart entre ce
     qu'elle fournit et ce que la pièce reçoit (Zone Ideal Loads Zone Sensible Heating et Cooling Energy) : le
     chauffage de l'air neuf, compté dans le chauffage, est rendu ici en perte ;
@@ -58,8 +60,12 @@ CHAUFFAGE_RECU = "Zone Ideal Loads Zone Sensible Heating Energy"
 FROID_FOURNI = "Zone Ideal Loads Supply Air Sensible Cooling Energy"
 FROID_RECU = "Zone Ideal Loads Zone Sensible Cooling Energy"
 
+RADIATEUR = "Baseboard Electricity Energy"      # rayflect.emetteur.SORTIE
+
 SORTIES = (CONDUCTION, BAIE_GAIN, BAIE_PERTE, BAIE_SOLEIL) + INFILTRATION + VENTILATION + (OCCUPANTS, ECLAIRAGE) \
     + APPAREILS + (CHAUFFAGE_FOURNI, CHAUFFAGE_RECU, FROID_FOURNI, FROID_RECU)
+# Le radiateur n'est demandé que s'il est écrit : une sortie demandée sans objet ajouterait un avertissement au journal.
+SORTIES_AVEC_RADIATEUR = SORTIES + (RADIATEUR,)
 
 # Les postes, dans l'ordre du compte rendu. Ceux d'une façade portent son côté.
 MURS = "murs"
@@ -90,15 +96,16 @@ MOIS = ("JANUARY", "FEBRUARY", "MARCH", "APRIL", "MAY", "JUNE", "JULY", "AUGUST"
 TABLEAU = "RAYFLECT_BILAN_"
 
 
-def texte_des_sorties() -> str:
+def texte_des_sorties(avec_radiateur: bool = False) -> str:
     """Les sorties à demander à EnergyPlus, sommées par mois : à ajouter au fichier du calcul.
 
     PAR SES TABLEAUX MENSUELS (Output:Table:Monthly), PAS PAR Output:Variable : une sortie par mois écrit ses lignes
     dans la table du temps, au milieu des heures, et la lecture des séries horaires (ladybug) ne s'y retrouve plus.
-    Les tableaux ne comptent que l'année sur la météo, pas le jour de base.
+    Les tableaux ne comptent que l'année sur la météo, pas le jour de base. `avec_radiateur` : l'étude a un émetteur
+    rayonnant (rayflect.emetteur), dont la chaleur se compte dans le chauffage.
     """
     return "".join(f"\nOutput:Table:Monthly,\n  {TABLEAU}{k},\n  2,\n  {nom},\n  SumOrAverage;\n"
-                   for k, nom in enumerate(SORTIES))
+                   for k, nom in enumerate(SORTIES_AVEC_RADIATEUR if avec_radiateur else SORTIES))
 
 
 def secteur(azimut: float) -> str:
@@ -143,7 +150,7 @@ def lire(sql, pieces_chauffees: Iterable[str], prefixe_trombe: str = "TROMBE") -
         parois = connexion.execute(
             "SELECT SurfaceIndex, SurfaceName, ClassName, Azimuth, ZoneIndex, ExtBoundCond FROM Surfaces "
             "WHERE HeatTransferSurf = 1").fetchall()
-        lu = _par_mois(connexion, SORTIES)
+        lu = _par_mois(connexion, SORTIES_AVEC_RADIATEUR)
     finally:
         connexion.close()
     if not any(nom == CONDUCTION for _cle, nom in lu):
@@ -202,9 +209,11 @@ def lire(sql, pieces_chauffees: Iterable[str], prefixe_trombe: str = "TROMBE") -
     # Le chauffage et le froid : la machine d'une pièce porte son nom de zone dans le sien. Ce qu'elle fournit est le
     # besoin compté ; ce qu'elle fournit de plus que la pièce ne reçoit a servi à l'air neuf de la double flux.
     for cle, nom in list(lu):
-        if nom not in (CHAUFFAGE_RECU, FROID_RECU) or not any(cle.startswith(z) for z in chauffees):
+        if nom not in (CHAUFFAGE_RECU, FROID_RECU, RADIATEUR) or not any(cle.startswith(z) for z in chauffees):
             continue
-        if nom == CHAUFFAGE_RECU:
+        if nom == RADIATEUR:                # toute la chaleur émise : convection et rayonnement
+            _ajouter(postes, CHAUFFAGE, None, serie(cle, RADIATEUR))
+        elif nom == CHAUFFAGE_RECU:
             recu, fourni = serie(cle, CHAUFFAGE_RECU), serie(cle, CHAUFFAGE_FOURNI)
             _ajouter(postes, CHAUFFAGE, None, fourni)
             _ajouter(postes, DOUBLE_FLUX, None, [r - f for r, f in zip(recu, fourni)])

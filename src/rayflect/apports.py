@@ -105,6 +105,10 @@ def poser(modele, apport: ApportHoraire, contexte: dict) -> str:
         f"{-sum(v for v in valeurs if v < 0) / 1000.0:.0f} kWh retirés dans l'année")
     dossier = Path(contexte["dossier"])
     dossier.mkdir(parents=True, exist_ok=True)
+    # Le fichier donné se lit à l'heure de la météo, l'heure normale, comme les sorties d'EnergyPlus qui l'ont souvent
+    # produit : il est écrit pour qu'EnergyPlus ne le décale pas à l'heure d'été (rayflect.horloge).
+    if contexte.get("horloge") is not None:
+        valeurs = contexte["horloge"].pour_energyplus(valeurs)
     planning = dossier / f"apport_horaire_{numero}.csv"
     with open(planning, "w", newline="", encoding="utf-8") as flux:
         ecrit = csv.writer(flux)

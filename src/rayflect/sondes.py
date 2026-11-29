@@ -35,13 +35,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, List, Optional, Sequence, Tuple
 
-from rayflect import extensions, moteur
+from rayflect import emetteur, extensions, moteur
 from rayflect.aeration import combien
 
 NOM = "sondes"
 HEURES = 8760
 FROIDS = ("geocooling", "machine", "aucun")
 CHAUFFAGE = "Zone Ideal Loads Supply Air Total Heating Energy"
+CHAUFFAGES = (CHAUFFAGE, emetteur.SORTIE)      # le système idéal et le radiateur rayonnant, s'il y en a un
 FROID = "Zone Ideal Loads Supply Air Total Cooling Energy"
 SORTIE_DU_SOL = "Ground Heat Exchanger Outlet Temperature"
 ENTREE_DU_SOL = "Ground Heat Exchanger Inlet Temperature"
@@ -299,8 +300,8 @@ def _poser(modele, sondes: Sondes, contexte: dict) -> None:
 
 
 def _lire(annee, sondes: Sondes, contexte: dict) -> Dict[str, object]:
-    def du_batiment(nom: str) -> List[float]:
-        series = annee.data_collections_by_output_name(nom)
+    def du_batiment(*noms: str) -> List[float]:
+        series = [s for nom in noms for s in annee.data_collections_by_output_name(nom)]
         if not series:
             return [0.0] * HEURES
         if any(len(s.values) != HEURES for s in series):
@@ -308,7 +309,7 @@ def _lire(annee, sondes: Sondes, contexte: dict) -> Dict[str, object]:
                              f"compte {len(series[0].values)} (année bissextile ?)")
         return [1000.0 * sum(valeurs) for valeurs in zip(*(s.values for s in series))]     # kWh par h -> W
 
-    chauffage, froid = du_batiment(CHAUFFAGE), du_batiment(FROID)
+    chauffage, froid = du_batiment(*CHAUFFAGES), du_batiment(FROID)
     dossier = Path(contexte["dossier"]) / "sondes"
     contexte.get("dire", lambda _texte: None)(
         f"sondes de « {contexte.get('scenario', '?')} » : la boucle de sol se calcule sur {sondes.annees} ans")

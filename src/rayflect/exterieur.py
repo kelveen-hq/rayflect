@@ -124,13 +124,18 @@ def echange_iso_6946(vent_m_s: float) -> float:
     return H_SANS_VENT + H_PAR_M_S * max(0.0, vent_m_s)
 
 
-def texte_de_la_convection(modele, epw, dossier, terrain: str = "City") -> str:
-    """Le texte d'EnergyPlus qui impose h = 4 + 4 v aux parois extérieures. Écrit le planning dans `dossier`."""
+def texte_de_la_convection(modele, epw, dossier, terrain: str = "City", horloge=None) -> str:
+    """Le texte d'EnergyPlus qui impose h = 4 + 4 v aux parois extérieures. Écrit le planning dans `dossier`.
+
+    Le planning suit le vent du fichier météo, à l'heure normale : `horloge` (rayflect.horloge) le protège du décalage
+    qu'EnergyPlus applique à tous les plannings à l'heure d'été."""
     if terrain not in TERRAINS:
         raise ValueError(f"terrain inconnu : « {terrain} ». Connus : {', '.join(TERRAINS)}")
     bas = min(piece.geometry.min.z for piece in modele.rooms)
     haut = max(piece.geometry.max.z for piece in modele.rooms)
     vents = list(epw.wind_speed.values)
+    if horloge is not None:
+        vents = horloge.pour_energyplus(vents)
     dossier = Path(dossier)
     dossier.mkdir(parents=True, exist_ok=True)
     planning = dossier / "echange_exterieur.csv"

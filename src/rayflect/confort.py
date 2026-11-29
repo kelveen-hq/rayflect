@@ -68,8 +68,12 @@ def est_la_nuit(heure: int) -> bool:
     return not (NUIT[1] < legale <= NUIT[0])
 
 
-def seuils(dehors: Sequence[float], froid_c: float, habitation: bool) -> List[Optional[float]]:
-    """Le seuil d'inconfort de chaque heure de l'année, None hors de la période de confort adaptatif."""
+def seuils(dehors: Sequence[float], froid_c: float, habitation: bool,
+           heures_legales: Optional[Sequence[int]] = None) -> List[Optional[float]]:
+    """Le seuil d'inconfort de chaque heure de l'année, None hors de la période de confort adaptatif.
+
+    `heures_legales` : l'heure légale (de 0 à 23) de chaque heure de la série, qui est en heure normale ; la nuit du
+    logement s'y lit (rayflect.horloge). Sans elle, l'heure de la série sert d'heure légale."""
     rm = moyennes_glissantes(dehors)
     bornes = periode(rm)
     rendu: List[Optional[float]] = []
@@ -77,7 +81,7 @@ def seuils(dehors: Sequence[float], froid_c: float, habitation: bool) -> List[Op
         j = h // HEURES_PAR_JOUR
         if bornes is None or not bornes[0] <= j <= bornes[1]:
             rendu.append(None)
-        elif habitation and est_la_nuit(h % HEURES_PAR_JOUR):
+        elif habitation and est_la_nuit(_heure(h, heures_legales)):
             rendu.append(froid_c)
         else:
             adaptatif = max(froid_c, PENTE * rm[j] + ORDONNEE_C + ECART_CATEGORIE_1_K)
@@ -85,8 +89,12 @@ def seuils(dehors: Sequence[float], froid_c: float, habitation: bool) -> List[Op
     return rendu
 
 
+def _heure(h: int, heures_legales: Optional[Sequence[int]]) -> int:
+    return h % HEURES_PAR_JOUR if heures_legales is None else heures_legales[h]
+
+
 def indicateurs(ressentie: Sequence[float], seuils_: Sequence[Optional[float]], occupe: Sequence[bool],
-                habitation: bool) -> Dict[str, Optional[int]]:
+                habitation: bool, heures_legales: Optional[Sequence[int]] = None) -> Dict[str, Optional[int]]:
     """Le DH d'une pièce et ses compagnons, sur les heures occupées de la période de confort adaptatif."""
     dh = dh_nuit = 0.0
     heures = [0, 0, 0]
@@ -96,7 +104,7 @@ def indicateurs(ressentie: Sequence[float], seuils_: Sequence[Optional[float]], 
         depasse = t - seuil
         if depasse > 0:
             dh += depasse
-            if habitation and est_la_nuit(h % HEURES_PAR_JOUR):
+            if habitation and est_la_nuit(_heure(h, heures_legales)):
                 dh_nuit += depasse
         for k in range(3):
             if depasse >= k:        # la méthode compte le seuil atteint, à 0, 1 et 2 °C près

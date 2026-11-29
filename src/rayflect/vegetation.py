@@ -534,16 +534,19 @@ def _modules_par_facade(modele, epw) -> dict:
     return rendu
 
 
-def texte_des_murs_vegetaux(modele, epw, dossier) -> str:
+def texte_des_murs_vegetaux(modele, epw, dossier, horloge=None) -> str:
     """Pour EnergyPlus : chaque mur couvert de modules voit leur dos, à leur température, heure par heure.
 
     La température des modules (rayflect.evaporation) est écrite dans `dossier`, un fichier .csv par façade : EnergyPlus ne
-    lit un calendrier que dans un fichier .csv. Rien si aucun mur n'est couvert."""
+    lit un calendrier que dans un fichier .csv. Rien si aucun mur n'est couvert. Elle suit la météo, à l'heure normale :
+    `horloge` (rayflect.horloge) la protège du décalage qu'EnergyPlus applique à tous les plannings à l'heure d'été."""
     par_facade = _modules_par_facade(modele, epw)
     if not par_facade:
         return ""
     texte, calendriers = "", {}
     for n, (cle, (temperatures, _eau)) in enumerate(par_facade.items()):
+        if horloge is not None:
+            temperatures = horloge.pour_energyplus(temperatures)
         fichier = Path(dossier) / f"modules_{n}.csv"
         fichier.write_text("\n".join(f"{t:.2f}" for t in temperatures) + "\n", encoding="ascii")
         calendriers[cle] = f"{AIR_DEHORS}_{n}"

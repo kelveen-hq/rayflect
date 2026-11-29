@@ -73,7 +73,7 @@ un cache hors du dépôt (`rayflect cache` dit où).
 
 | Donnée | Service | Module |
 |---|---|---|
-| Météo d'une année type, heure par heure, partout en Europe | [PVGIS](https://re.jrc.ec.europa.eu/pvg_tools/fr/) de la Commission européenne, par son interface de programmation | `io/meteo` |
+| Météo d'une année type, heure par heure, partout en Europe, réécrite en heure normale du lieu | [PVGIS](https://re.jrc.ec.europa.eu/pvg_tools/fr/) de la Commission européenne, par son interface de programmation | `io/meteo` |
 | Position d'une adresse, commune, altitude | Géocodeur et altimétrie de l'[IGN](https://geoservices.ign.fr), France | `lieu` |
 | Bâtiments voisins et leur hauteur | BD TOPO de l'IGN, France | `environnement` |
 | Prix de l'électricité et du gaz | [Eurostat](https://ec.europa.eu/eurostat) | `energie` |
@@ -81,8 +81,24 @@ un cache hors du dépôt (`rayflect cache` dit où).
 | Une année réelle heure par heure, depuis 1950 | Réanalyses ERA5-Land et ERA5 de [Copernicus](https://climate.copernicus.eu), par l'API d'archives d'[Open-Meteo](https://open-meteo.com) | `io/climats` |
 | Le climat de 2040 à 2049 | 7 modèles CMIP6 HighResMIP, par l'API climatique d'[Open-Meteo](https://open-meteo.com) | `io/climats` |
 
-Un fichier météo donné (`meteo = "fichier.epw"`) remplace celui de PVGIS : une station proche, un fichier de bureau
-d'études. Les limites d'une année type sont écrites dans la feuille de route, branche 0.
+L'année type de PVGIS est réécrite en heure normale du lieu avant le calcul, comme EnergyPlus lit un fichier EPW :
+le fichier de PVGIS se déclare à l'heure normale, mais à Bordeaux son rayonnement avait été relevé 40 minutes après
+l'heure où EnergyPlus le place, et à Athènes sa température était celle de l'heure d'avant (mesuré le 29/11/2026,
+voir l'en-tête de `io/meteo`). Le fichier réécrit garde le brut à côté de lui dans le cache, et porte une marque dans son
+en-tête. Un fichier météo donné (`meteo = "fichier.epw"`) remplace celui de PVGIS : une station proche, un fichier de
+bureau d'études. Il est cru tel qu'il se déclare, sans réécriture. Les limites d'une année type sont écrites dans la
+feuille de route, branche 0.
+
+Le chauffage d'une étude n'est pas seulement de l'air soufflé : un radiateur cède une part de sa chaleur en
+rayonnement, qui arrive sur les parois et les fait perdre davantage. L'émetteur type de l'usage est pris par défaut
+(radiateurs à eau à 0,3 de part rayonnante dans des bureaux non climatisés, une école, un logement ; soufflage dans des
+bureaux climatisés), et se change par `emetteur = "plancher_chauffant"` ou `part_rayonnante = 0.5` (`emetteur`). À
+consigne d'air égale, une part de 0,3 ajoute environ 7 % au chauffage d'un soufflage.
+
+Les occupants, eux, vivent à l'heure légale : un bureau ouvert de 8 h à 18 h l'est à 8 h légales, soit 7 h en heure
+normale l'été, et ferme les 11 jours fériés du code du travail (art. L3133-1). Le fuseau se déduit du lieu en France
+(base IANA), se donne ailleurs par `[lieu] fuseau` ; l'année de calcul est 2017, celle de Honeybee. `[lieu]
+heure_des_horaires = "normale"` et `jours_feries = false` redonnent l'ancien calcul (`horloge`).
 
 Le climat se choisit aussi, sous la table `[lieu]` : `climat = 2022` (une année réelle), `"ete_le_plus_chaud"`
 (l'été le plus chaud depuis 2000), `"futur"` (l'année type déformée vers 2040-2049 par la méthode de Belcher, 2005 :
@@ -129,6 +145,7 @@ Une étude tient dans un fichier TOML, qu'on peut rejouer et partager. Son forma
 | `io/lecture_dxf` | Le même relevé depuis des plans DXF, un par niveau ; hauteurs et nord à donner |
 | `io/releve_vers_honeybee` | Du relevé à un bâtiment calculable : un volume par niveau, les baies reposées sur leurs murs |
 | `hypotheses` | Usage, aération, chauffage, climatisation et parois (isolant, vitrage, inertie), chaque valeur avec son origine |
+| `horloge` | L'heure des occupants : heure légale (heure d'été comprise) et jours fériés français, la météo et le soleil restant à l'heure normale |
 | `energie` | Des besoins à l'énergie achetée, au CO2 et aux euros ; prix moyens d'Eurostat, ou ceux qu'on donne |
 | `protections_solaires` | Casquette, joues, lames horizontales et verticales, lames à 2 positions, lames pilotées, BSO |
 | `bso_occupants` | Des BSO manœuvrés par une population d'occupants tirée de la littérature |
@@ -146,6 +163,7 @@ Une étude tient dans un fichier TOML, qu'on peut rejouer et partager. Son forma
 | `apports` | Un apport de chaleur donné heure par heure dans un fichier : un procédé, ou l'effet d'un dispositif calculé ailleurs |
 | `extensions` | Le point d'extension : un autre paquet déclare son propre type d'élément de scénario |
 | `puissance` | La puissance à installer : chauffage au jour de base, pointes de chauffage et de froid de l'année |
+| `emetteur` | L'émetteur de chauffage et sa part rayonnante : radiateurs, plancher chauffant ou soufflage, l'émetteur type de chaque usage |
 | `bilan` | D'où vient la chaleur et où elle part, poste par poste et façade par façade, par mois ; ce que chaque scénario change |
 | `evaporation` | L'eau qu'un mur végétalisé évapore heure par heure (Penman-Monteith verticalisé, Hoffmann et al. 2023) et la température de ses modules |
 | `trajectoire` | Une plantation dans le temps : sa taille, l'ombre qu'elle fait mois par mois, ce qu'elle change, âge par âge |

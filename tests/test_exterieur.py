@@ -98,6 +98,22 @@ def test_la_teinte_des_murs_et_du_toit_se_donne_et_se_lit_dans_les_hypotheses():
         hyp.Parois(absorption_du_toit=1.4)
 
 
+def test_une_absorption_solaire_de_0_est_acceptee_et_ni_negative_ni_au_dessus_de_1():
+    from honeybee.model import Model
+    from honeybee.room import Room
+
+    assert hyp.Parois(absorption_du_toit=0.0).absorption_du_toit == 0.0
+    assert hyp.Parois(absorption_des_murs=1.0).absorption_des_murs == 1.0
+    for valeur in (-0.1, 1.01):
+        with pytest.raises(ValueError, match="absorption_des_murs"):
+            hyp.Parois(absorption_des_murs=valeur)
+    modele = Model("m", rooms=[Room.from_box("salle", 8, 6, 3)])
+    hyp.appliquer(modele, hyp.Hypotheses(parois=hyp.Parois(absorption_du_toit=0.0)))
+    toit = {f.type.name: f for f in modele.rooms[0].faces}["RoofCeiling"]
+    assert toit.properties.energy.construction.materials[0].solar_absorptance == 0.0
+    assert "absorption solaire du toit : 0, donnée" in hyp.Hypotheses(parois=hyp.Parois(absorption_du_toit=0.0)).justification()
+
+
 def test_l_air_neuf_peut_demarrer_avant_l_occupation_et_ne_pas_se_couper():
     pytest.importorskip("honeybee_energy")
     from honeybee.model import Model
