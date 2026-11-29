@@ -11,3 +11,6 @@ verification/sorties/
 prototype/ifc_exemples/
 prototype/voisins/
 verification/meteo/
+exemples/**/sorties/
+exemples/**/*.ifc
+sorties/

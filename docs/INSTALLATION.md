@@ -1,7 +1,8 @@
 # Installer Rayflect et jouer une première étude
 
 Ce guide part d'un poste vierge et finit sur un tableau de résultats. Compter 20 minutes, dont l'essentiel en
-téléchargements.
+téléchargements. Il a été rejoué depuis un dossier neuf le 28/11/2026, sur un poste où Python, Git et EnergyPlus étaient
+déjà là : 13 secondes pour récupérer le code, 6 minutes pour l'installer, 75 secondes pour la première étude.
 
 Rayflect se lance en ligne de commande : il n'a pas encore de fenêtre ni de boutons. Il a été joué sous
 Windows 11 avec Python 3.13 et EnergyPlus 25.2. Les commandes pour Linux et macOS sont données quand elles
@@ -15,8 +16,9 @@ diffèrent ; elles n'ont pas été essayées sur ces systèmes.
 | EnergyPlus | 25.2 | [energyplus.net](https://energyplus.net/downloads) | Le calcul thermique et lumineux |
 | Git | toute version récente | [git-scm.com](https://git-scm.com) | Récupérer le code |
 
-Sous Windows, prendre le Python de python.org plutôt que celui du Microsoft Store : ce dernier range ses
-fichiers dans un dossier à lui, qu'EnergyPlus ne sait pas lire.
+Sous Windows, prendre de préférence le Python de python.org. Celui du Microsoft Store fonctionne aussi (c'est avec
+lui que ce guide a été rejoué), mais il range le cache dans un dossier à lui : le chemin que rend `rayflect cache`
+n'est alors pas le vrai, qui est sous `AppData\Local\Packages\PythonSoftwareFoundation...\LocalCache\Local\rayflect`.
 
 EnergyPlus s'installe à son emplacement par défaut (`C:\EnergyPlusV25-2-0` sous Windows). Rayflect le trouve
 là sans réglage. Une autre version peut marcher, mais les résultats ne sont vérifiés qu'avec la 25.2 : le
@@ -73,8 +75,13 @@ installé.
 .venv\Scripts\python -m pytest
 ```
 
-rejoue les essais du dépôt, en 4 minutes environ. Sans EnergyPlus, ceux qui en dépendent sont sautés : un grand
-nombre d'essais « skipped » veut dire qu'EnergyPlus n'a pas été trouvé.
+rejoue les essais du dépôt, en 8 minutes environ ; le premier passage prend sur le réseau la météo de référence des
+cas d'épreuve. Une trentaine d'essais « skipped » est normale : ils lisent des maquettes d'essai qui ne sont pas dans
+le dépôt. Sans EnergyPlus, ceux qui en dépendent sont sautés aussi : plusieurs centaines d'essais « skipped » veulent
+dire qu'EnergyPlus n'a pas été trouvé.
+
+Si presque tous les essais finissent en erreur avec `PermissionError` sur un dossier `pytest-of-...`, pytest n'a pas le
+droit d'écrire dans son dossier temporaire : lui en donner un autre par `--basetemp un_dossier_a_vous`.
 
 ## 4. Une première étude, sans maquette
 
@@ -134,7 +141,7 @@ rayflect etude essai.toml
 
 Le premier lancement demande le réseau : la météo du lieu est prise à PVGIS, le service de la Commission
 européenne, puis gardée dans le cache. La commande annonce ses étapes, puis un pourcentage et le temps restant.
-Sur le poste d'essai, cette étude prend moins d'une minute.
+Sur le poste d'essai, cette étude prend un peu plus d'une minute.
 
 À la fin s'affichent : ce qui a été supposé et d'où vient chaque valeur, ce qui reste à demander, puis les
 tableaux. Les mêmes résultats sont écrits dans `sorties/essai/resultats.json`, à côté du fichier d'étude.
@@ -154,7 +161,13 @@ rayflect modele mon_etude.toml
 écrit un fichier d'étude commenté, à remplir : la maquette, l'adresse, l'usage, les scénarios. Tout ce qu'une
 étude peut régler est décrit en tête de `src/rayflect/etude.py`.
 
-## 6. Quand ça ne marche pas
+## 6. L'étude de démonstration
+
+Le dépôt porte une étude complète à rejouer : un bâtiment de bureaux réel, 3 scénarios, 3 climats, et la figure du
+README. Elle demande de télécharger une maquette publique, et son calcul prend 4 minutes sur le poste d'essai :
+[exemples/demonstration](../exemples/demonstration/LISEZMOI.md).
+
+## 7. Quand ça ne marche pas
 
 | Ce qui s'affiche | Ce que ça veut dire | Quoi faire |
 |---|---|---|
@@ -163,9 +176,10 @@ rayflect modele mon_etude.toml
 | `météo inutilisable` | Le fichier rendu par PVGIS a un défaut que le contrôle n'a pas pu réparer | Donner un fichier météo par `meteo = "fichier.epw"` dans `[lieu]` |
 | `lieu à demander` | L'adresse n'a pas été trouvée | Donner `latitude` et `longitude` |
 | `EnergyPlus a rendu un calcul fautif` | EnergyPlus a signalé une erreur grave | Lire le fichier `eplusout.err` du scénario, dont le chemin est donné |
+| `Open-Meteo refuse` | Le volume gratuit de l'heure est épuisé (climats réels et futurs) | Attendre une heure ; ce qui est déjà reçu est gardé dans le cache |
 | Un calcul très long | Les ombres sont recalculées chaque jour, et le bâtiment a beaucoup de masques | `ombres_tous_les_n_jours = 7` dans le fichier d'étude |
 
-## 7. Ce que Rayflect va chercher sur le réseau
+## 8. Ce que Rayflect va chercher sur le réseau
 
 Rien n'est envoyé d'autre que la position du bâtiment ou l'adresse tapée. Tout ce qui est reçu est gardé dans
 le cache et n'est pas redemandé.
@@ -177,5 +191,6 @@ le cache et n'est pas redemandé.
 | Commune, altitude | Services de l'IGN | Pour compléter le lieu ; sans réponse, le calcul continue |
 | Bâtiments voisins | BD TOPO de l'IGN, France | Si l'étude demande `voisins = true` |
 | Prix de l'énergie | Eurostat | Si l'étude porte une table `[energie]` sans prix |
+| Une année réelle, le climat de 2040 à 2049 | [Open-Meteo](https://open-meteo.com) (ERA5, CMIP6) | Si l'étude demande un `climat` autre que l'année type ; gratuit pour un usage non commercial seulement |
 
 Sans réseau, une étude se joue avec des coordonnées, un fichier météo donné et `voisins = false`.

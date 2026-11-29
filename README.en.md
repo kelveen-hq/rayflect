@@ -29,6 +29,16 @@ Base Empreinte and from ICE, are written in the code with their source.
 **Language.** The code, the commands and the documentation are in French. This page, the contribution guide and the
 issue templates are also in English; questions and contributions are welcome in either language.
 
+## In one figure
+
+![The same building, 3 scenarios, 3 climates: discomfort degree-hours](exemples/demonstration/demonstration.svg)
+
+A real office building placed in Bordeaux, played as it is, with adjustable external blinds, then with the windows
+open day and night; under the typical year, under the summer of 2022, then under that same summer shifted towards the
+climate of the 2040s. Opening the windows does better than the blinds under all 3 climates, and nothing is enough on
+its own under the heatwave to come. The study replays in 3 commands:
+[exemples/demonstration](exemples/demonstration/LISEZMOI.md) (in French, as are the labels of the figure).
+
 ## In more detail
 
 **The carbon of what you build counts too.** Each scenario states the carbon of the materials it adds (an aluminium,

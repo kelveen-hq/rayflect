@@ -26,6 +26,15 @@ champ). Un programme extérieur peut lui donner l'effet d'un produit, heure par 
 services publics (PVGIS, IGN et BD TOPO, Eurostat, Open-Meteo) et les garde dans un cache hors du dépôt ; ses
 facteurs de carbone, lus dans la Base Empreinte de l'ADEME et dans ICE, sont écrits dans le code avec leur source.
 
+## En une figure
+
+![Le même bâtiment, 3 scénarios, 3 climats : degrés-heures d'inconfort](exemples/demonstration/demonstration.svg)
+
+Des bureaux réels posés à Bordeaux, joués tels quels, avec des brise-soleil orientables, puis avec les fenêtres
+ouvertes jour et nuit ; sous l'année type, sous l'été 2022, puis sous ce même été décalé vers le climat des années
+2040. Ouvrir les fenêtres fait mieux que les brise-soleil sous les 3 climats, et rien ne suffit seul sous la canicule
+qui vient. L'étude se rejoue en 3 commandes : [exemples/demonstration](exemples/demonstration/LISEZMOI.md).
+
 ## Le détail
 
 **Le carbone de ce qu'on construit compte aussi.** Chaque scénario dit le carbone des matériaux qu'il ajoute
