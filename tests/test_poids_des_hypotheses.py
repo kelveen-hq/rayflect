@@ -11,9 +11,9 @@ def test_tout_par_defaut_cite_les_5_hypotheses_lourdes():
     lignes = _lourdes()
     assert len(lignes) == 5
     assert lignes[0].startswith("hypothèse prise par défaut, faute d'être donnée : l'étanchéité à l'air. Elle pèse lourd "
-                                "(divisée par 2 ou doublée : chauffage de -18 à +38 %")
+                                "(divisée par 2 ou doublée : chauffage de -19 à +41 %")
     assert all("[D : verification/poids_des_hypotheses.py" in ligne for ligne in lignes)
-    assert any("l'inertie. Elle pèse lourd (légère plutôt que lourde : chauffage +15 %, degrés-heures +91 %" in ligne
+    assert any("l'inertie. Elle pèse lourd (légère plutôt que lourde : chauffage +15 %, degrés-heures +115 %" in ligne
                for ligne in lignes)
 
 

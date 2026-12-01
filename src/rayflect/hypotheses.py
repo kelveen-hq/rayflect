@@ -383,16 +383,17 @@ def parois_retenues(periode: str, parois: Parois, zone: Optional[str] = None) ->
 
 # LE POIDS DES HYPOTHÈSES LOURDES, quand l'étude ne les donne pas : de combien le chauffage et les degrés-heures bougent
 # si on divise l'hypothèse par 2 puis qu'on la double (l'inertie : lourde puis légère) [D : verification/
-# poids_des_hypotheses.py, bureaux de 1975 à 1988 à Bordeaux, 24/11/2026]. Le compte rendu les cite pour que le poids
-# d'un défaut se voie, pas seulement sa source. Ceux qui pèsent moins de 15 % (le plancher : 3 % au plus) ne sont pas
-# cités. Sur un autre usage ou un autre climat, les poids changent ; leur ordre de grandeur reste.
+# poids_des_hypotheses.py, bureaux de 1975 à 1988 à Bordeaux, remesuré sous PVGIS 5.3 le 01/12/2026, après PVGIS 5.2 le
+# 24/11/2026]. Le compte rendu les cite pour que le poids d'un défaut se voie, pas seulement sa source. Ceux qui pèsent
+# moins de 15 % (le plancher : 3 % au plus) ne sont pas cités.
+# Sur un autre usage ou un autre climat, les poids changent ; leur ordre de grandeur reste.
 # clé : (en clair, chauffage (÷2, ×2), degrés-heures (÷2, ×2), comment le donner)
 POIDS_DES_HYPOTHESES = {
-    "etancheite": ("l'étanchéité à l'air", (-0.18, 0.38), (0.14, -0.20), "[parois] n50"),
-    "apports": ("les apports intérieurs", (0.30, -0.44), (-0.36, 0.91), "[usage_regle] apports_w_m2"),
-    "inertie": ("l'inertie", (0.15, 0.15), (0.91, 0.91), "[parois] inertie (lourde ou legere)"),
-    "u_mur": ("le U des murs", (-0.25, 0.44), (0.11, -0.10), "[parois] u_mur ou isolant_des_murs_cm"),
-    "u_toit": ("le U du toit", (-0.17, 0.30), (-0.06, 0.14), "[parois] u_toit ou isolant_du_toit_cm"),
+    "etancheite": ("l'étanchéité à l'air", (-0.19, 0.41), (0.14, -0.21), "[parois] n50"),
+    "apports": ("les apports intérieurs", (0.34, -0.48), (-0.38, 1.02), "[usage_regle] apports_w_m2"),
+    "inertie": ("l'inertie", (0.15, 0.15), (1.15, 1.15), "[parois] inertie (lourde ou legere)"),
+    "u_mur": ("le U des murs", (-0.27, 0.47), (0.11, -0.07), "[parois] u_mur ou isolant_des_murs_cm"),
+    "u_toit": ("le U du toit", (-0.18, 0.32), (-0.05, 0.14), "[parois] u_toit ou isolant_du_toit_cm"),
 }
 POIDS_SOURCE = "verification/poids_des_hypotheses.py, bureaux à Bordeaux"
 

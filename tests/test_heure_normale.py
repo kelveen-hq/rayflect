@@ -8,6 +8,7 @@ est l'heure ronde j du temps universel, et son rayonnement est relevé à j + «
 import datetime
 import json
 import math
+from pathlib import Path
 
 import pytest
 
@@ -44,8 +45,8 @@ def _json(chemin, latitude, longitude, temperature=None, decalage=DECALAGE):
     chemin.write_text(json.dumps({
         "inputs": {"location": {"latitude": latitude, "longitude": longitude, "elevation": 11.0,
                                 "irradiance_time_offset": decalage},
-                   "meteo_data": {"radiation_db": "PVGIS-SARAH2", "meteo_db": "ERA5", "year_min": 2005,
-                                  "year_max": 2020}},
+                   "meteo_data": {"radiation_db": "PVGIS-SARAH3", "meteo_db": "ERA5", "year_min": 2005,
+                                  "year_max": 2023}},
         "outputs": {"months_selected": [{"month": m + 1, "year": a} for m, a in enumerate(MOIS)],
                     "tmy_hourly": heures}}), encoding="utf-8")
     return chemin
@@ -89,7 +90,8 @@ def test_la_ligne_location_est_gardee_et_le_fichier_marque(tmp_path):
     lignes = ecrit.read_text(encoding="utf-8").splitlines()
     assert lignes[:6] == en_tete[:6] and lignes[7] == en_tete[7] and meteo.fuseau(lignes) == 1.0
     assert meteo.MARQUE_HEURE_NORMALE in lignes[6] and "Irradiance Time Offset" not in lignes[6]
-    assert "PVGIS-SARAH2" in lignes[6] and "," not in lignes[6].split(",", 1)[1]
+    assert "PVGIS-SARAH3" in lignes[6] and "," not in lignes[6].split(",", 1)[1]
+    assert f"PVGIS {meteo.VERSION_PVGIS} (" in lignes[6] and "2005-2023" in lignes[6]
     ligne = lignes[8].split(",")
     assert ligne[meteo.COLONNE_ROSEE] == f"{meteo._rosee(10.0, 80.0):.2f}"
     assert ligne[9] == "101300" and ligne[12] == "300.00" and ligne[20] == "250" and ligne[21] == "3.25"
@@ -122,8 +124,8 @@ def test_une_reponse_a_l_horloge_inattendue_est_refusee(tmp_path):
 
 
 def test_un_ancien_fichier_du_cache_n_est_pas_repris(tmp_path, monkeypatch):
-    js = _json(tmp_path / "pvgis_tmy_44.841_-0.570.json", 44.841, -0.57)
-    epw = tmp_path / "pvgis_44.841_-0.570.epw"
+    js = _json(tmp_path / "pvgis_tmy53_44.841_-0.570.json", 44.841, -0.57)
+    epw = tmp_path / "pvgis53_44.841_-0.570.epw"
     epw.write_text("\n".join(_en_tete(44.841, -0.57, 1)) + "\n", encoding="utf-8")
     monkeypatch.setattr(meteo, "telecharger_pvgis_json", lambda latitude, longitude, dossier: js)
     monkeypatch.setattr(meteo, "telecharger_pvgis", lambda latitude, longitude, dossier: epw)
@@ -131,7 +133,7 @@ def test_un_ancien_fichier_du_cache_n_est_pas_repris(tmp_path, monkeypatch):
     ancien = tmp_path / "pvgis_44.841_-0.570_heure_normale.epw"
     ancien.write_text("Rayflect heure normale v1\n", encoding="utf-8")
     neuf = meteo.annee_type_de_pvgis(44.841, -0.57, tmp_path)
-    assert neuf.name == "pvgis_tmy_44.841_-0.570.epw" and ancien.read_text(encoding="utf-8") == "Rayflect heure normale v1\n"
+    assert neuf.name == "pvgis_tmy53_44.841_-0.570.epw" and ancien.read_text(encoding="utf-8") == "Rayflect heure normale v1\n"
     # Avec la marque, il est repris tel quel, sans être réécrit : une trace laissée dedans y reste.
     lignes = neuf.read_text(encoding="utf-8").splitlines()
     lignes[5] = "COMMENTS 1,trace"
@@ -145,14 +147,40 @@ def test_un_ancien_fichier_du_cache_n_est_pas_repris(tmp_path, monkeypatch):
     assert neuf.read_text(encoding="utf-8").splitlines()[5] == "COMMENTS 1,essai"
 
 
+def test_les_fichiers_de_pvgis_5_2_du_cache_ne_sont_pas_pris_pour_ceux_de_la_5_3(tmp_path, monkeypatch):
+    # Un utilisateur qui a déjà une année type de la 5.2 dans son cache (noms sans étiquette, marque v2) : ni son JSON, ni
+    # son EPW d'en-tête, ni son année écrite ne sont repris. Les demandes partent à l'adresse de la 5.3.
+    assert "/api/v5_3/" in meteo.API_PVGIS and meteo.VERSION_PVGIS == "5.3"
+    ancien_json = _json(tmp_path / "pvgis_tmy_44.841_-0.570.json", 44.841, -0.57)
+    ancien_epw = tmp_path / "pvgis_tmy_44.841_-0.570.epw"
+    ancien_epw.write_text("Rayflect heure normale v2\n", encoding="utf-8")
+    demandes = []
+
+    def demander(latitude, longitude, dossier, delai_s=120.0):
+        demandes.append(("json", Path(dossier) / f"pvgis_tmy53_{latitude:.3f}_{longitude:.3f}.json"))
+        return _json(demandes[-1][1], latitude, longitude)
+
+    def demander_l_en_tete(latitude, longitude, dossier, delai_s=120.0):
+        demandes.append(("epw", Path(dossier) / f"pvgis53_{latitude:.3f}_{longitude:.3f}.epw"))
+        demandes[-1][1].write_text("\n".join(_en_tete(latitude, longitude, 1)) + "\n", encoding="utf-8")
+        return demandes[-1][1]
+
+    monkeypatch.setattr(meteo, "telecharger_pvgis_json", demander)
+    monkeypatch.setattr(meteo, "telecharger_pvgis", demander_l_en_tete)
+    neuf = meteo.annee_type_de_pvgis(44.841, -0.57, tmp_path)
+    assert [nom for nom, _ in demandes] == ["json", "epw"] and neuf != ancien_epw
+    assert ancien_epw.read_text(encoding="utf-8") == "Rayflect heure normale v2\n" and ancien_json.exists()
+    assert meteo.MARQUE_HEURE_NORMALE.endswith("v3") and meteo.MARQUE_HEURE_NORMALE in neuf.read_text(encoding="utf-8")
+
+
 def test_preparer_ecrit_l_annee_type_et_le_dit(tmp_path, monkeypatch):
-    js = _json(tmp_path / "pvgis_tmy_44.841_-0.570.json", 44.841, -0.57)
-    epw = tmp_path / "pvgis_44.841_-0.570.epw"
+    js = _json(tmp_path / "pvgis_tmy53_44.841_-0.570.json", 44.841, -0.57)
+    epw = tmp_path / "pvgis53_44.841_-0.570.epw"
     epw.write_text("\n".join(_en_tete(44.841, -0.57, 1)) + "\n", encoding="utf-8")
     monkeypatch.setattr(meteo, "telecharger_pvgis_json", lambda latitude, longitude, dossier: js)
     monkeypatch.setattr(meteo, "telecharger_pvgis", lambda latitude, longitude, dossier: epw)
     chemin, controle = meteo.preparer(44.841, -0.57, tmp_path)
-    assert chemin.name == "pvgis_tmy_44.841_-0.570.epw" and controle.bon
+    assert chemin.name == "pvgis_tmy53_44.841_-0.570.epw" and controle.bon
     assert meteo.REMARQUE_HEURE_NORMALE in controle.remarques
 
 

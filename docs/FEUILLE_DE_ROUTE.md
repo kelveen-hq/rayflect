@@ -63,8 +63,17 @@ connu mais que personne ne l'a encore fait tourner ici.
   course du soleil. Le rayonnement tombe à moins de 0,1 h du soleil d'EnergyPlus, comme celui des années réelles
   d'ERA5. À Bordeaux et à Athènes, l'année écrite coïncide avec l'ancienne réécriture aux arrondis près, la rosée des
   changements de mois mise à part ; l'étude du guide bouge d'1 heure au-dessus de 26 °C au plus (le vent du JSON a 1
-  décimale de plus). Le fuseau vient encore de la ligne LOCATION du fichier EPW de PVGIS. PVGIS 5.3 (SARAH3, 2005 à
-  2023) rend d'autres mois que PVGIS 5.2 : passer à 5.3 est une décision à part.
+  décimale de plus ; mesuré avec PVGIS 5.2 le 01/12/2026). Le fuseau vient encore de la ligne LOCATION du fichier EPW
+  de PVGIS. Depuis le 01/12/2026, l'année type vient de PVGIS 5.3 (SARAH3, 2005 à 2023) : voir la limite suivante.
+- **Une année type est un tirage de 12 mois (mesuré le 01/12/2026).** Passer de PVGIS 5.2 (SARAH2, 2005 à 2020) à
+  PVGIS 5.3 (SARAH3, 2005 à 2023) a déplacé le chauffage de l'étude du guide (bureaux à Bordeaux, « tel quel ») de
+  20 941 à 17 436 kWh, soit −17 %, et les degrés-heures du niveau 1 de 941 à 780 °C.h, sans changer le classement
+  des scénarios. L'écart vient du tirage des 12 mois, pas d'une tendance : décembre 2005 à 4,0 °C est remplacé par
+  décembre 2022 à 8,2 °C, et à Strasbourg les degrés-jours montent de 5,4 %. Les chiffres absolus sous l'année type
+  se lisent donc comme un ordre de grandeur ; ce sont les scénarios, comparés entre eux, qui portent l'information.
+  Jouer des années réelles (`climat = 2022`, `"ete_le_plus_chaud"`) donne la dispersion. Le cache de météo sépare les
+  versions de PVGIS (noms « tmy53 » et « pvgis53 », marque d'en-tête « v3 ») : les fichiers de la 5.2 restent dans
+  le cache sans jamais être lus.
 
 **Ce que la branche doit faire.** Calculer sur des années réelles, dont un été chaud, et dire sur quelle
 année porte chaque résultat. Une année type reste bonne pour comparer des protections entre elles.
@@ -96,10 +105,12 @@ qui reste : une année bissextile garde 365 jours, le 29 février retiré comme 
 faute de calendrier réel ; un fichier `meteo` donné n'a son année que si toutes ses heures et son en-tête la disent ;
 la constante `horloge.CALENDRIER_DE_LA_METEO` revient à « toujours 2017 ».
 
-**Ce que pèse le choix de l'année sous l'année type (mesuré le 29/11/2026).** À météo identique, le seul calendrier
-déplace les degrés-heures : l'étude du guide (bureaux à Bordeaux) donne 941 °C.h dans la pièce la plus chaude avec
-le calendrier de 2017, 1 030 avec celui de 2019, soit près de 10 %, selon que les jours les plus chauds tombent en
-semaine ou le week-end ; le chauffage, lui, bouge de moins de 1 %. Ce n'est pas une erreur mais une incertitude du
+**Ce que pèse le choix de l'année sous l'année type (mesuré le 29/11/2026 avec PVGIS 5.2, remesuré le 01/12/2026
+avec PVGIS 5.3).** À météo identique, le seul calendrier déplace les degrés-heures : l'étude du guide (bureaux à
+Bordeaux) donnait 941 °C.h dans la pièce la plus chaude avec le calendrier de 2017, 1 030 avec celui de 2019 (PVGIS
+5.2), soit près de 10 % ; avec PVGIS 5.3 elle donne 780 °C.h avec 2017, 820 avec 2019, soit +5 %, selon que les jours
+les plus chauds tombent en semaine ou le week-end ; le chauffage, lui, bouge de moins de 1 % sous la 5.2 et de +1,0 %
+sous la 5.3 (17 436 puis 17 611 kWh). Ce n'est pas une erreur mais une incertitude du
 calcul, propre à toute année type, que le compte rendu ne dit pas encore. Moyen envisagé : jouer l'année type sous
 2 ou 3 calendriers et rendre l'écart, ou au moins le signaler dans le compte rendu à côté des degrés-heures.
 

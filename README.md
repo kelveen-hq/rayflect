@@ -75,7 +75,7 @@ un cache hors du dépôt (`rayflect cache` dit où).
 
 | Donnée | Service | Module |
 |---|---|---|
-| Météo d'une année type, heure par heure, partout en Europe, lue en temps universel et écrite en heure normale du lieu | [PVGIS](https://re.jrc.ec.europa.eu/pvg_tools/fr/) 5.2 de la Commission européenne, par son interface de programmation | `io/meteo` |
+| Météo d'une année type, heure par heure, partout en Europe, lue en temps universel et écrite en heure normale du lieu | [PVGIS](https://re.jrc.ec.europa.eu/pvg_tools/fr/) 5.3 de la Commission européenne, par son interface de programmation | `io/meteo` |
 | Position d'une adresse, commune, altitude | Géocodeur et altimétrie de l'[IGN](https://geoservices.ign.fr), France | `lieu` |
 | Bâtiments voisins et leur hauteur | BD TOPO de l'IGN, France | `environnement` |
 | Prix de l'électricité et du gaz | [Eurostat](https://ec.europa.eu/eurostat) | `energie` |
@@ -91,6 +91,11 @@ d'avant (mesuré les 29/11 et 01/12/2026, voir l'en-tête de `io/meteo`). Il n'e
 le fuseau du lieu. Le fichier écrit porte une marque dans son en-tête. Un fichier météo donné (`meteo = "fichier.epw"`) remplace celui de PVGIS : une station proche, un fichier de
 bureau d'études. Il est cru tel qu'il se déclare, sans réécriture. Les limites d'une année type sont écrites dans la
 feuille de route, branche 0.
+
+Une année type est un tirage de 12 mois : passer de PVGIS 5.2 à 5.3 (SARAH3, 2005 à 2023) a déplacé le chauffage de
+l'étude du guide de 17 % à Bordeaux (20 941 à 17 436 kWh, mesuré le 01/12/2026) sans changer le classement des
+scénarios ; il faut lire les chiffres absolus sous l'année type comme un ordre de grandeur et comparer des scénarios
+entre eux, et jouer des années réelles (`climat = 2022`) donne la dispersion.
 
 Les usages (`usage`) sont ceux des scénarios conventionnels de la RE2020 : bureau, enseignement, logement, santé
 (`sante`, un établissement avec hébergement, occupé jour et nuit) et local d'activité (`activite`, un atelier ou un

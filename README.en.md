@@ -78,7 +78,7 @@ outside the repository (`rayflect cache` says where).
 
 | Data | Service | Module |
 |---|---|---|
-| Typical-year weather, hour by hour, anywhere in Europe, read in universal time and written in local standard time | [PVGIS](https://re.jrc.ec.europa.eu/pvg_tools/en/) 5.2 of the European Commission, through its API | `io/meteo` |
+| Typical-year weather, hour by hour, anywhere in Europe, read in universal time and written in local standard time | [PVGIS](https://re.jrc.ec.europa.eu/pvg_tools/en/) 5.3 of the European Commission, through its API | `io/meteo` |
 | Location of an address, municipality, altitude | [IGN](https://geoservices.ign.fr) geocoder and altimetry, France | `lieu` |
 | Neighbouring buildings and their height | IGN's BD TOPO, France | `environnement` |
 | Electricity and gas prices | [Eurostat](https://ec.europa.eu/eurostat) | `energie` |
@@ -88,6 +88,11 @@ outside the repository (`rayflect cache` says where).
 
 A given weather file (`meteo = "file.epw"`) replaces PVGIS: a nearby station, an engineering firm's file. The limits
 of a typical year are written in the roadmap, branch 0.
+
+A typical year is a draw of 12 months: moving from PVGIS 5.2 to 5.3 (SARAH3, 2005 to 2023) shifted the heating of the
+guide's study by 17 % in Bordeaux (20,941 to 17,436 kWh, measured on 01/12/2026) without changing the ranking of the
+scenarios. Read absolute figures under the typical year as an order of magnitude and compare scenarios with each
+other; playing real years (`climat = 2022`) gives the spread.
 
 The climate can also be chosen, under the `[lieu]` table: `climat = 2022` (a real year), `"ete_le_plus_chaud"` (the
 hottest summer since 2000), `"futur"` (the typical year morphed towards 2040-2049 by Belcher's method, 2005:

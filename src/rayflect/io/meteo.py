@@ -11,12 +11,17 @@ retenu est celui de 2011, plus froid que le mois de juin retenu (15,8 °C contre
 maximums d'été sont de plus écrêtés. Une année type convient pour comparer des protections entre elles ;
 elle ne convient pas pour dire combien d'heures un bâtiment surchauffera lors d'un été chaud.
 
-LA SOURCE. L'année type de PVGIS 5.2 (`API_PVGIS`), demandée au format JSON : 8 760 heures rondes en temps universel
-(« time(UTC) »), 12 mois pris de 2005 à 2020 (« months_selected »), le rayonnement de SARAH2 et les autres grandeurs
+LA SOURCE. L'année type de PVGIS 5.3 (`API_PVGIS`), demandée au format JSON : 8 760 heures rondes en temps universel
+(« time(UTC) »), 12 mois pris de 2005 à 2023 (« months_selected »), le rayonnement de SARAH3 et les autres grandeurs
 d'ERA5 [S : joint-research-centre.ec.europa.eu/photovoltaic-geographical-information-system-pvgis/getting-started-
 pvgis/api-non-interactive-service_en et joint-research-centre.ec.europa.eu/PVGIS/tools/tmy_en, lus le 01/12/2026 ;
-« inputs » de la réponse]. PVGIS 5.3 rend une autre année type (SARAH3, 2005 à 2023, d'autres mois : mesuré le
-01/12/2026 à Bordeaux) : en changer est une décision à part, pas une mise à jour.
+« inputs » de la réponse]. Rayflect est passé de PVGIS 5.2 (SARAH2, 2005 à 2020) à la 5.3 le 01/12/2026, sur décision
+de son propriétaire : l'année type tire d'autres mois, donc d'autres chiffres (à Bordeaux, le chauffage de l'étude du
+guide passe de 20 941 à 17 436 kWh, les degrés-heures du niveau 1 de 941 à 780, sans changer le classement des
+scénarios ; à Strasbourg, les degrés-jours montent de 5,4 %). L'écart vient du tirage des 12 mois (décembre 2005 à
+4,0 °C remplacé par décembre 2022 à 8,2 °C à Bordeaux), pas d'une tendance. Le nom des fichiers du cache porte la
+version (« tmy53 », « pvgis53 ») et la marque de l'en-tête sa version : un fichier de la 5.2 n'est jamais pris pour
+un fichier de la 5.3.
 
 L'HORLOGE. Un fichier EPW se lit en heure normale du lieu, celle du fuseau de sa ligne LOCATION (champ 9) : la ligne
 de l'heure h porte la température à l'instant h, et le rayonnement reçu pendant l'heure qui finit à h, qu'EnergyPlus
@@ -37,8 +42,9 @@ the hour »]. `annee_type` écrit ce fichier à partir de la réponse JSON, dont
 Le fichier écrit porte la marque MARQUE_HEURE_NORMALE dans son en-tête. Tout fichier donné par l'étude est cru tel
 qu'il se déclare, sans réécriture.
 
-LA MESURE QUI FONDE CETTE VOIE (01/12/2026, Bordeaux et Athènes, le JSON et l'EPW de PVGIS 5.2 demandés le même
-jour). Le fichier EPW de PVGIS se dit en heure locale [S : tmy_en, « the date & time timestamp is local time for the
+LA MESURE QUI FONDE CETTE VOIE (01/12/2026, Bordeaux et Athènes, mesurée avec PVGIS 5.2, le JSON et l'EPW demandés le
+même jour ; les chiffres de cette section sont ceux de la 5.2 et restent vrais pour elle).
+Le fichier EPW de PVGIS se dit en heure locale [S : tmy_en, « the date & time timestamp is local time for the
 EPW format »] ; il ne l'est pas : sa ligne h est l'heure ronde h - 1 - k du JSON en temps universel, avec k = 0 à
 Bordeaux et k = 2 à Athènes, sans lien simple avec le fuseau, et son rayonnement est relevé à l'instant que dit le
 commentaire « Irradiance Time Offset (h) » (« irradiance_time_offset » - 1). Jusqu'au 30/11/2026, Rayflect devinait k
@@ -74,11 +80,16 @@ CIEL_MINIMAL_W_M2 = 100.0           # un ciel terrestre rayonne toujours plus : 
 ECART_AIR_CIEL_MAXIMAL_K = 35.0     # en moyenne annuelle ; les fichiers sains lus donnent 11 à 13 K
 CLARTE_D_UN_JOUR_SANS_NUAGE = 0.72  # [H] part du soleil hors atmosphère qui arrive au sol un jour clair
 HEURES_DE_L_ANNEE = 8760
-API_PVGIS = "https://re.jrc.ec.europa.eu/api/v5_2/tmy"     # PVGIS 5.2 : SARAH2 et ERA5, 2005 à 2020 [S]
+API_PVGIS = "https://re.jrc.ec.europa.eu/api/v5_3/tmy"     # PVGIS 5.3 : SARAH3 et ERA5, 2005 à 2023 [S]
+VERSION_PVGIS = "5.3"
+BASE_PVGIS = "SARAH3, 2005 à 2023"
+ETIQUETTE_PVGIS = "53"      # dans le nom des fichiers du cache : ceux de la 5.2 n'ont pas d'étiquette et ne sont jamais lus
 # La marque d'une année type écrite en heure normale. Changer sa version fait réécrire les fichiers du cache.
-MARQUE_HEURE_NORMALE = "Rayflect heure normale v2"
-REMARQUE_HEURE_NORMALE = ("année type de PVGIS lue en temps universel et écrite en heure normale du lieu, le "
-                          "rayonnement au milieu de chaque heure, comme EnergyPlus la lit [D : rayflect.io.meteo]")
+MARQUE_HEURE_NORMALE = "Rayflect heure normale v3"
+REMARQUE_HEURE_NORMALE = (f"année type de PVGIS {VERSION_PVGIS} ({BASE_PVGIS}) lue en temps universel et écrite en "
+                          f"heure normale du lieu, le rayonnement au milieu de chaque heure, comme EnergyPlus la lit "
+                          f"[D : rayflect.io.meteo] ; un tirage de 12 mois : lire les chiffres absolus comme un ordre "
+                          f"de grandeur, et comparer les scénarios entre eux")
 # Les colonnes du JSON de PVGIS et celles du fichier EPW où elles vont, avec leur format [S : EPW Data Dictionary].
 A_L_INSTANT = (("T2m", 6, "{:.2f}"), ("RH", 8, "{:.2f}"), ("SP", 9, "{:.0f}"), ("IR(h)", 12, "{:.2f}"),
                ("WD10m", 20, "{:.0f}"), ("WS10m", 21, "{:.2f}"))
@@ -114,7 +125,7 @@ def telecharger_pvgis(latitude: float, longitude: float, dossier, delai_s: float
     fuseau du lieu et son altitude. Ses données ne servent plus (voir l'en-tête du module)."""
     dossier = Path(dossier)
     dossier.mkdir(parents=True, exist_ok=True)
-    chemin = dossier / f"pvgis_{latitude:.3f}_{longitude:.3f}.epw"
+    chemin = dossier / f"pvgis{ETIQUETTE_PVGIS}_{latitude:.3f}_{longitude:.3f}.epw"
     if not chemin.exists():
         url = f"{API_PVGIS}?lat={latitude:.4f}&lon={longitude:.4f}&outputformat=epw"
         with urllib.request.urlopen(url, timeout=delai_s) as reponse:
@@ -126,7 +137,7 @@ def telecharger_pvgis_json(latitude: float, longitude: float, dossier, delai_s: 
     """L'année type de PVGIS pour ce point, au format JSON, en temps universel. Gardée dans `dossier`."""
     dossier = Path(dossier)
     dossier.mkdir(parents=True, exist_ok=True)
-    chemin = dossier / f"pvgis_tmy_{latitude:.3f}_{longitude:.3f}.json"
+    chemin = dossier / f"pvgis_tmy{ETIQUETTE_PVGIS}_{latitude:.3f}_{longitude:.3f}.json"
     if not chemin.exists():
         url = f"{API_PVGIS}?lat={latitude:.4f}&lon={longitude:.4f}&outputformat=json"
         with urllib.request.urlopen(url, timeout=delai_s) as reponse:
@@ -220,7 +231,7 @@ def annee_type(chemin_json, lignes_d_en_tete: Sequence[str], sortie) -> Path:
             ligne[colonne] = valeur
         donnees.append(ligne)
     meteo = entrees.get("meteo_data", {})
-    commentaire = (f"{MARQUE_HEURE_NORMALE} : annee type PVGIS ({meteo.get('radiation_db', '?')} et "
+    commentaire = (f"{MARQUE_HEURE_NORMALE} : annee type PVGIS {VERSION_PVGIS} ({meteo.get('radiation_db', '?')} et "
                    f"{meteo.get('meteo_db', '?')} {meteo.get('year_min', '?')}-{meteo.get('year_max', '?')}) lue en "
                    f"temps universel et ecrite en heure normale du fuseau {zone:g} ; rayonnement releve a HH:00 "
                    f"{decalage_h:+.3f} h UTC et interpole au milieu de l'heure")
@@ -318,10 +329,11 @@ def reparer_le_ciel(chemin, sortie=None) -> Path:
 
 def annee_type_de_pvgis(latitude: float, longitude: float, dossier) -> Path:
     """L'année type de PVGIS pour ce point, en heure normale du lieu : le JSON en temps universel pour les données, la
-    ligne LOCATION du fichier EPW de PVGIS pour le fuseau. Un nom à elle dans le cache : le fichier réécrit par
-    l'ancienne voie (« _heure_normale.epw », jusqu'au 30/11/2026) n'est jamais pris pour elle."""
+    ligne LOCATION du fichier EPW de PVGIS pour le fuseau. Un nom à elle dans le cache, avec la version de PVGIS : le
+    fichier réécrit par l'ancienne voie (« _heure_normale.epw », jusqu'au 30/11/2026) et ceux de PVGIS 5.2
+    (« pvgis_tmy_... », sans étiquette) ne sont jamais pris pour elle."""
     dossier = Path(dossier)
-    sortie = dossier / f"pvgis_tmy_{latitude:.3f}_{longitude:.3f}.epw"
+    sortie = dossier / f"pvgis_tmy{ETIQUETTE_PVGIS}_{latitude:.3f}_{longitude:.3f}.epw"
     if sortie.exists() and _marque(sortie):
         return sortie
     chemin_json = telecharger_pvgis_json(latitude, longitude, dossier)
