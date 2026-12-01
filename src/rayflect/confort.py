@@ -15,15 +15,19 @@ C_BAT_Confort_d'été §13.5, p. 1396 à 1403, et fiche climat extérieur §3.1.
   NF EN 16798-1), jamais sous la consigne de refroidissement ni plus de 2 °C au-dessus (formules 2543 à 2545). Avec la
   consigne de 26 °C, il va de 26 à 28 °C.
 
-  LA NUIT EN LOGEMENT, de 22 h à 6 h, le seuil est la consigne elle-même, sans confort adaptatif : en dormant, on
-  échange moins de chaleur avec l'air (formule 2544).
+  LA NUIT EN HABITATION, de 22 h à 6 h, le seuil est la consigne elle-même, sans confort adaptatif : en dormant, on
+  échange moins de chaleur avec l'air (formule 2544). La méthode range dans l'habitation la maison, le logement
+  collectif et l'établissement sanitaire avec hébergement (p. 1401) : le logement et la santé de Rayflect
+  (`Usage.habitation`, rayflect.hypotheses). Les autres usages ont le seuil adaptatif à toute heure (formule 2545).
 
   LE DH est la somme, sur les heures occupées de la période, de ce qui dépasse le seuil (formule 2551). La méthode
   compte aussi les heures au-dessus du seuil, du seuil + 1 °C et du seuil + 2 °C (formules 2548 à 2550).
 
-LE SEUIL BAS est de 350 °C.h : au-dessus, la RE2020 ajoute au bâtiment une consommation de froid forfaitaire. Le seuil
-haut, DHmax, est la limite réglementaire ; il est modulé selon le projet [S : Agence Qualité Construction, fiche
-qualité réglementaire C5, confort d'été, janvier 2023]. Sa valeur n'est pas reprise ici.
+LE SEUIL BAS est de 350 °C.h, le même pour tous les usages : au-dessus, la RE2020 ajoute au bâtiment une consommation
+de froid forfaitaire. Le seuil haut, DHmax, est la limite réglementaire ; il est modulé selon l'usage et le projet
+[S : Agence Qualité Construction, fiche qualité réglementaire C5, confort d'été, janvier 2023 ; Cerema, guide RE2020,
+version de septembre 2026, p. 18 à 20 : en catégorie 1 non climatisée, 1 250 °C.h en logement, 1 150 en bureau, 900
+en enseignement, en santé avec hébergement et en industrie ou artisanat de 8 h à 18 h]. Il n'est pas repris ici.
 
 CE N'EST PAS LE DH RÉGLEMENTAIRE. La RE2020 le calcule sur son année météo conventionnelle, avec une canicule en août,
 sur ses propres scénarios, et bâtiment non climatisé. Rayflect le calcule sur la météo et les hypothèses de l'étude :

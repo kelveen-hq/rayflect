@@ -15,6 +15,10 @@ LES SOURCES.
     fourchette.
   - Hôtel : R241-26 s'applique (19 °C) ; la pratique hôtelière est souvent 20 à 21 °C, sans source publiée à
     citer : 19 °C gardé.
+  - Industrie ou artisanat de 8 h à 18 h (`industrial_8_18h`, l'usage « activite » de rayflect.hypotheses) : la RE2020
+    le chauffe à 15 °C en occupation et le refroidit à 26 °C (annexe III de l'arrêté du 4 août 2021, méthode Th-BCE
+    2020 consolidée en mars 2026, p. 25, usage 24) ; 15 °C est sous la limite de 19 °C de R241-26. La clé
+    `industrial` garde ses 19 °C.
 """
 from __future__ import annotations
 
@@ -26,7 +30,11 @@ SOURCE_CODE_ENERGIE = ("code de l'énergie, art. R241-26 (chauffage limité à 1
                        "(climatisation au-delà de 26 °C)")
 SOURCE_SANTE = ("code de l'énergie, art. R241-28 (santé et hébergement de personnes âgées hors de la limite "
                 "de 19 °C) ; recommandations du secteur (ARS, EHPAD) : 21 à 22 °C, bas de la fourchette retenu ; "
-                "froid : R241-30 (26 °C)")
+                "froid : R241-30 (26 °C) ; la RE2020 retient aussi 21 °C et 26 °C pour la santé (méthode Th-BCE 2020 "
+                "consolidée, p. 25, usages 19 à 21)")
+
+SOURCE_INDUSTRIE_8_18H = ("RE2020, méthode Th-BCE 2020 consolidée, p. 25, usage 24 « industries ou artisanats 8 h à "
+                          "18 h » : 15 °C en occupation, 26 °C en froid")
 
 # usage (`building_type` de la requête) -> (chauffage °C, froid °C, source)
 CONSIGNES_PAR_USAGE: Dict[str, Tuple[float, float, str]] = {
@@ -39,6 +47,7 @@ CONSIGNES_PAR_USAGE: Dict[str, Tuple[float, float, str]] = {
     "hotel": (19.0, 26.0, SOURCE_CODE_ENERGIE + " ; pratique hôtelière 20 à 21 °C non sourcée, non retenue"),
     "industrial": (19.0, 26.0, SOURCE_CODE_ENERGIE),
     "healthcare": (21.0, 26.0, SOURCE_SANTE),
+    "industrial_8_18h": (15.0, 26.0, SOURCE_INDUSTRIE_8_18H),
 }
 
 

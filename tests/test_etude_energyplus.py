@@ -131,6 +131,26 @@ def test_un_element_etendu_retouche_le_fichier_et_lit_l_annee_seule(bilans):
     assert set(bilan["extensions"]) == {"sondé"}
 
 
+def test_les_temperatures_horaires_sont_ecrites_par_scenario(bilans):
+    import csv
+
+    bilan, dossier, _ = bilans[1]
+    assert bilan["temperatures_horaires"] == {nom: f"temperatures_horaires_{nom}.csv"
+                                              for nom in ("sans", "casquettes", "sondé")}
+    with open(dossier / bilan["temperatures_horaires"]["sans"], newline="", encoding="utf-8") as flux:
+        lignes = list(csv.reader(flux))
+    cles = [p["cle"] for p in bilan["pieces"]]
+    assert lignes[0] == (["date_heure_normale"] + [f"air_c [{c}]" for c in cles] + [f"ressentie_c [{c}]" for c in cles])
+    assert len(lignes) == 1 + 8760 and all(len(ligne) == len(lignes[0]) for ligne in lignes)
+    assert lignes[1][0] == "2017-01-01 00:00" and lignes[-1][0] == "2017-12-31 23:00"
+    assert all(len(v.split(".")[1]) == 2 for ligne in lignes[1:] for v in ligne[1:])
+    air = [float(ligne[1]) for ligne in lignes[1:]]
+    ressentie = [float(ligne[1 + len(cles)]) for ligne in lignes[1:]]
+    assert -20 < min(air) and max(air) < 50
+    assert abs(sum(air) - sum(ressentie)) / 8760 < 3.0       # l'air et la ressentie d'une même pièce sont proches
+    assert air != ressentie
+
+
 @pytest.mark.parametrize("ensemble", [1, 2])
 def test_le_calcul_dit_ou_il_en_est_du_debut_a_la_fin(bilans, ensemble):
     suivis = bilans[ensemble][2]

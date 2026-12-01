@@ -4,7 +4,7 @@
   "title": "Les résultats d'une étude Rayflect (resultats.json), version 1",
   "description": "Ce que la commande « rayflect etude » écrit dans resultats.json. Les grandeurs par scénario sont des objets dont les clés sont les noms des scénarios, dans l'ordre de la clé « scenarios ». Les grandeurs par pièce ont pour clé « rang | niveau | côté » ; la clé « pieces » donne les mêmes pièces en clair. Une valeur inconnue est null, jamais 0. Unités dans le nom de la clé : _kwh par an, _kw, _c en °C, _m2, _s.",
   "x-version": 1,
-  "x-empreinte": "5910cbc7df3d4b6d",
+  "x-empreinte": "942341a47cf40b48",
   "type": "object",
   "required": ["format", "maquette", "lieu", "lieu_fiche", "meteo", "meteo_a_savoir", "hypotheses", "heures_d_occupation",
                "scenarios", "pieces", "repris", "voisins", "bso_manuels", "a_demander", "heures_au_dessus_de_26",
@@ -105,6 +105,11 @@
                        "bord_plus_de_3000_lux": {"type": ["number", "null"], "minimum": 0},
                        "eblouissement_centre": {"type": ["number", "null"], "minimum": 0},
                        "eblouissement_bord": {"type": ["number", "null"], "minimum": 0}}}}
+    },
+    "temperatures_horaires": {
+      "type": "object",
+      "description": "Par scénario, le nom du fichier CSV (dans le dossier de sortie, à côté de ce fichier) de ses températures heure par heure : une ligne par heure (8 760), `date_heure_normale` en heure normale du lieu (celle des sorties d'EnergyPlus toute l'année, heure d'été comprise), puis par pièce chauffée ou occupée `air_c [clé de la pièce]` (température d'air) et `ressentie_c [clé de la pièce]` (température ressentie), en °C à 2 décimales ; voir rayflect.temperatures_horaires.",
+      "additionalProperties": {"type": "string"}
     },
     "trajectoires": {
       "type": "object",

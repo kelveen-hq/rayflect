@@ -91,6 +91,13 @@ qui reste : une année bissextile garde 365 jours, le 29 février retiré comme 
 faute de calendrier réel ; un fichier `meteo` donné n'a son année que si toutes ses heures et son en-tête la disent ;
 la constante `horloge.CALENDRIER_DE_LA_METEO` revient à « toujours 2017 ».
 
+**Ce que pèse le choix de l'année sous l'année type (mesuré le 29/11/2026).** À météo identique, le seul calendrier
+déplace les degrés-heures : l'étude du guide (bureaux à Bordeaux) donne 941 °C.h dans la pièce la plus chaude avec
+le calendrier de 2017, 1 030 avec celui de 2019, soit près de 10 %, selon que les jours les plus chauds tombent en
+semaine ou le week-end ; le chauffage, lui, bouge de moins de 1 %. Ce n'est pas une erreur mais une incertitude du
+calcul, propre à toute année type, que le compte rendu ne dit pas encore. Moyen envisagé : jouer l'année type sous
+2 ou 3 calendriers et rendre l'écart, ou au moins le signaler dans le compte rendu à côté des degrés-heures.
+
 ## Le mur végétalisé (fait le 23/11/2026, `vegetation.MurVegetal`)
 
 Des modules plantés à 5 cm des murs pleins : leur ombre opaque, la résistance mesurée en caisson chaud (0,155 m².K/W
@@ -104,12 +111,15 @@ Bordeaux, mur sud : 2,8 L par m² et par jour l'été, dans les 2,5 à 5 L mesur
 232 sans arrosage à 215 arrosé.
 
 **La confrontation au banc de Würzburg (24/11/2026, `verification/mur_vegetal_wurzburg.py`).** Les mêmes murs, la
-météo réelle d'ERA5, les mêmes périodes. L'hiver tient (U effectif +8 % pour −4 à +16 % mesurés). L'été ne tient pas,
-d'abord pour le mur nu : l'enduit clair y retire 86 % des gains de chaleur du mur face à l'enduit moyen, 35 % sur le
-banc. Tant que cet écart n'est pas compris, l'été du mur végétalisé n'est pas validé ; ses gains d'été y sont sans doute
-trop forts (le dos des modules est traité comme un écran mince au soleil, pas abrité par le substrat).
+météo réelle d'ERA5, les mêmes périodes, comparées en écarts absolus de gains (le rapport de gains a été abandonné : le
+−35 % de l'enduit clair est un rapport du printemps appliqué à l'été, et un rapport est dominé par le flux qui ne vient
+pas du soleil). L'hiver tient (U effectif +8 % pour −4 à +16 % mesurés). L'été, enduit moyen moins mur végétalisé :
+1,25 MJ/m² calculés contre 1,65 à 2,37 mesurés, donc en dessous, du côté prudent. Le printemps, la seule période où
+l'enduit clair a été mesuré : 0,41 calculés contre 0,93 et 1,10 mesurés, 2,3 fois trop peu. Le mur végétalisé n'est pas
+validé l'été : il est non invalidé, et testable seulement en écart absolu. Le soleil reçu par la façade est surestimé de
+15 à 24 % face au pyranomètre du banc, cause non tranchée.
 
-**Ce qui reste.** Comprendre l'écart d'été du mur nu (les données horaires du banc, auprès du projet U-green du CAE de
+**Ce qui reste.** Comprendre l'écart de printemps du mur nu et le soleil sur la façade (les données horaires du banc, auprès du projet U-green du CAE de
 Würzburg, trancheraient) ; l'épaisseur du substrat derrière le feuillage ; le rayonnement de grande longueur d'onde du
 couvert ; le vent de la rue ; la pluie ; les ponts thermiques des fixations ; le carbone des modules (carbone_kg).
 
@@ -234,8 +244,14 @@ Ce qui manque, avec le moyen connu :
   place de l'émetteur dans la pièce (le rayonnement est réparti au prorata des aires, sous la baie il chaufferait
   surtout l'allège et la vitre) ; l'inertie propre d'un radiateur à eau ou d'un plancher chauffant, et sa
   régulation (le radiateur du modèle répond à la demande sans retard, le système idéal reprenant ce que le
-  rayonnement n'a pas encore rendu à l'air) ; un usage d'activité ou de santé, dont l'émetteur type est choisi
-  (aérothermes, radiateurs à eau) mais qui n'est pas un usage de `hypotheses.USAGES`.
+  rayonnement n'a pas encore rendu à l'air). Les usages santé et activité sont câblés (30/11/2026) : radiateurs à
+  eau pour la santé, aérothermes ou roof-top (soufflage) pour le local d'activité ; ses tubes radiants restent une
+  variante à donner (`emetteur = "tubes_radiants"`).
+- Les usages santé et local d'activité (30/11/2026, scénarios RE2020 des usages 19 et 24). Restent : la santé de
+  jour ou d'hôpital (usages 20 et 21, plus denses : 0,18 et 0,28 occupant/m² à 105 W) et l'industrie en 3 × 8 h
+  (usage 23), qui ne sont pas des usages de Rayflect ; la consigne réduite hors occupation de la RE2020 (18 °C en
+  santé, 7 °C en industrie), que Rayflect ne pose que si l'étude la donne, comme pour les autres usages ; l'eau
+  chaude sanitaire, absente de tous les usages ; la dernière semaine de l'année à demi-occupation en industrie.
 - La puissance de froid un jour de canicule : la pointe rendue est celle d'un été ordinaire. Un jour de base
   d'été demande que les plannings des protections et des feuillages y soient réglés un par un.
 - La température du sol sous la dalle par le calcul (préprocesseur de dalle d'EnergyPlus, ou ISO 13370) : elle

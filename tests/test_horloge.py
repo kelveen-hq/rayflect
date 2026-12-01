@@ -56,7 +56,7 @@ def test_les_options_a_l_ancien_comportement_redonnent_l_ancien_horaire():
     ancienne = _paris("normale", False)
     assert ancienne.ete is None and ancienne.feries == ()
     assert horloges.occupees(BUREAU, ancienne) == hyp.heures_occupees(BUREAU)
-    for usage in ("bureau", "enseignement", "logement"):
+    for usage in sorted(hyp.USAGES):
         u = hyp.USAGES[usage]
         assert hyp.heures_occupees(u, horloge=ancienne) == hyp.heures_occupees(u)
     avant = hyp._occupation(BUREAU, 1.0, 0.0, "presence")

@@ -58,11 +58,15 @@ EMETTEURS: Dict[str, Tuple[float, str, str]] = {
 # propriétaire du dépôt le 29/11/2026, sans statistique du parc]. Un bureau climatisé est chauffé par ses
 # ventilo-convecteurs ou son soufflage ; un bureau qui ne l'est pas, par des radiateurs à eau (variante courante :
 # des convecteurs électriques). L'enseignement et le logement collectif, par des radiateurs à eau (logement,
-# variante : des convecteurs électriques), qu'ils soient climatisés ou non.
+# variante : des convecteurs électriques), qu'ils soient climatisés ou non. La santé aussi, par des radiateurs à eau,
+# climatisée ou non. Un local d'activité qui n'est pas climatisé, par des aérothermes (variante : des tubes
+# radiants, emetteur = "tubes_radiants") ; climatisé, par un roof-top : de l'air soufflé dans les 2 cas.
 EMETTEUR_TYPE = {
     ("bureau", False): "radiateurs_a_eau", ("bureau", True): "soufflage",
     ("enseignement", False): "radiateurs_a_eau", ("enseignement", True): "radiateurs_a_eau",
     ("logement", False): "radiateurs_a_eau", ("logement", True): "radiateurs_a_eau",
+    ("sante", False): "radiateurs_a_eau", ("sante", True): "radiateurs_a_eau",
+    ("activite", False): "soufflage", ("activite", True): "soufflage",
 }
 # Un usage absent de la table garde le soufflage : rien ne change pour lui, et le compte rendu le dit.
 EMETTEUR_SANS_TYPE = "soufflage"

@@ -431,8 +431,9 @@ def poser(modele, plante, niveau_le_plus_bas_seulement: bool = False) -> int:
 # des modules (SurfaceProperty:SurroundingSurfaces, ciel et sol à 0, le dos des modules à 1), à LEUR TEMPÉRATURE, heure
 # par heure : le soleil qu'ils absorbent les chauffe, l'eau qu'ils évaporent les refroidit (rayflect.evaporation, la
 # méthode de Hoffmann et al. 2023 validée sur lysimètre). Sans arrosage, le soleil seul.
-# CONFRONTÉ AU BANC DE WÜRZBURG (verification/mur_vegetal_wurzburg.py, 24/11/2026) : validé l'hiver, pas l'été, où ses
-# gains de chaleur sont sans doute trop forts. Le compte rendu le dit.
+# CONFRONTÉ AU BANC DE WÜRZBURG (verification/mur_vegetal_wurzburg.py, 24/11/2026) : l'hiver tient ; l'été et le printemps,
+# comparés en écart absolu, donnent au mur moins d'avantage que les mesures (non invalidé, mais pas validé). Le compte
+# rendu le dit.
 # L'HIVER, sur un mur peu isolé et d'absorption 0,6, les pertes par le mur montent (mesuré le 23/11/2026 à Bordeaux,
 # mur de U ≈ 0,8 : +51 %) : le mur ne reçoit plus le soleil d'hiver. Weinläder et al. mesurent de −4 à +16 % sur un mur
 # très isolé (U = 0,2), où ce soleil compte peu. Les ponts thermiques des fixations ne sont pas comptés.
@@ -512,8 +513,9 @@ def poser_le_mur_vegetal(modele, mur: MurVegetal) -> List[str]:
             + (f"refroidi par l'eau évaporée d'avril à octobre (coefficient {mur.coefficient:g}, {mur.systeme}) [S : Hoffmann "
                f"et al. 2023]" if mur.arrose else "sans arrosage, donc sans évaporation")
             + " ; les ponts thermiques des fixations ne sont pas comptés",
-            "mur végétalisé, À SAVOIR : confronté au banc de Würzburg, le modèle tient l'hiver mais pas l'été, où il "
-            "donne sans doute au mur plus de chaleur que les mesures (verification/mur_vegetal_wurzburg.py)"]
+            "mur végétalisé, À SAVOIR : confronté au banc de Würzburg, le modèle tient l'hiver ; l'été n'est pas validé, il est "
+            "non invalidé et testable seulement en écart absolu, où le calcul donne au mur moins d'avantage que les mesures "
+            "(verification/mur_vegetal_wurzburg.py)"]
 
 
 AIR_DEHORS = "rayflect_air_dehors"

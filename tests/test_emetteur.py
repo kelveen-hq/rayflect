@@ -44,7 +44,9 @@ def test_chaque_usage_a_un_emetteur_type(usage, clim):
 
 def test_les_emetteurs_types_valides():
     attendus = {("bureau", True): ("soufflage", 0.0), ("bureau", False): ("radiateurs_a_eau", 0.3),
-                ("enseignement", False): ("radiateurs_a_eau", 0.3), ("logement", False): ("radiateurs_a_eau", 0.3)}
+                ("enseignement", False): ("radiateurs_a_eau", 0.3), ("logement", False): ("radiateurs_a_eau", 0.3),
+                ("sante", False): ("radiateurs_a_eau", 0.3), ("activite", False): ("soufflage", 0.0),
+                ("activite", True): ("soufflage", 0.0)}
     for (usage, clim), (nom, part) in attendus.items():
         retenu = emetteur.retenu(usage, clim)
         assert (retenu.nom, retenu.part_rayonnante) == (nom, part)

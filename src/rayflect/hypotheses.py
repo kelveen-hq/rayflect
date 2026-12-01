@@ -50,12 +50,19 @@ class Usage:
     # Les jours de la semaine d'EnergyPlus (0 = lundi) ouvrés du 1er janvier au 28 février, quand ce ne sont pas ceux
     # de lundi à vendredi : une année bissextile (rayflect.horloge.Horloge.jours_ouvres_avant_mars). Vide : aucun écart.
     jours_ouvres_avant_mars: Tuple[int, ...] = ()
+    # Un usage d'habitation au sens de la RE2020 : la nuit, de 22 h à 6 h, le seuil d'inconfort d'été est la consigne
+    # de froid (rayflect.confort), et les occupants manœuvrent les BSO comme chez eux (rayflect.bso_occupants).
+    habitation: bool = False
 
 
 # LES USAGES, d'après les scénarios conventionnels de la RE2020 : annexe III de l'arrêté du 4 août 2021, méthode
-# Th-BCE 2020, version consolidée du 19 mars 2026 (« Th-BCE » ci-dessous). Ce sont des conventions de calcul
-# réglementaire, pas des mesures. Un niveau du modèle est une seule zone : les valeurs par type de local
-# (p. 24) y sont moyennées, pondérées par la part de surface de chaque local que donne la même page [D].
+# Th-BCE 2020, version consolidée du 19 mars 2026 (« Th-BCE » ci-dessous), lue sur
+# https://rt-re-batiment.developpement-durable.gouv.fr/IMG/pdf/annexeiii_arrete_4_aout_2021_complet_compresse.pdf,
+# et son classeur des scénarios conventionnels du 29 avril 2026 (« classeur » ci-dessous), une feuille par usage :
+# https://rt-re-batiment.developpement-durable.gouv.fr/IMG/xlsx/2026-04-29_scenarios_conventionnels.xlsx
+# (lus le 30/11/2026). Ce sont des conventions de calcul réglementaire, pas des mesures. Un niveau du modèle est une
+# seule zone : les valeurs par type de local (p. 24 et 25) y sont moyennées, pondérées par la part de surface de
+# chaque local que donne la même page [D].
 # Chaque occupant dégage 90 W (adulte au repos, §2.1.1, p. 20) ; l'éclairage est celui du projet en tertiaire,
 # il n'est pas compté.
 CHALEUR_D_UN_OCCUPANT_W = 90.0
@@ -77,9 +84,43 @@ APPORTS_ENSEIGNEMENT = DENSITE_ENSEIGNEMENT * CHALEUR_D_UN_OCCUPANT_W + 0.1 * 16
 ADULTES_D_UN_LOGEMENT_DE_60_M2 = 1.75 + 0.3 * (0.035 * 60.0 - 1.75)
 APPORTS_LOGEMENT = ((76 * 5.7 + 92 * 1.14)
                     + ADULTES_D_UN_LOGEMENT_DE_60_M2 / 60.0 * (76 * 90.0 + 56 * 63.0 * 0.7)) / 168.0
-# LES FENÊTRES QUE LES OCCUPANTS OUVRENT (Th-BCE §5.9.3.3.1, p. 195) : la moitié des baies en bureau, 70 % en
-# enseignement et en logement collectif ; et une baie s'ouvre au plus sur 80 % de son aire, pour une fenêtre à la
-# française (§5.13, tableau 44, p. 267) [H : le type d'ouvrant n'est pas une entrée].
+# Santé : l'usage 19 de la RE2020, « établissements sanitaires avec hébergement » (EHPAD, foyers médicalisés :
+# fiche d'application RE2020 « Comment identifier l'usage d'un bâtiment », v2 du 01/10/2026, p. 11). Occupé
+# 24 h sur 24, 7 jours sur 7, 52 semaines (p. 25). Locaux (classeur, feuille EHPAD) : chambre avec salle de bain
+# 50 % de la surface, 0,063 occupant/m², 6,8 W/m² d'équipements ; bureau 10 %, 0,1 occupant/m², 16 W/m² ; salle
+# commune 10 %, 0,1 occupant/m², 6 W/m² ; circulations, sanitaires et locaux de service vides ; 90 W par occupant.
+# Occupé en permanence, il est tenu à apport constant comme le logement : la moyenne de la semaine [D], sur les
+# heures de présence et d'équipements de chaque local que donne la feuille (heures pleines par semaine : chambre
+# 135,45 de présence et 92,4 d'équipements ; bureau 46,4 et 63,06 ; salle commune 77 et 77). Soit 0,0515
+# occupant/m² au plus et 5,7 W/m² en moyenne. Le 29 février et les semaines d'août à demi-équipement du bureau ne
+# sont pas comptés.
+DENSITE_SANTE = 0.5 * 0.063 + 0.1 * 0.1 + 0.1 * 0.1
+APPORTS_SANTE = (90.0 * (0.5 * 0.063 * 135.45 + 0.1 * 0.1 * 46.4 + 0.1 * 0.1 * 77.0)
+                 + 0.5 * 6.8 * 92.4 + 0.1 * 16.0 * 63.0554 + 0.1 * 6.0 * 77.0) / 168.0
+# L'air neuf de la santé, local par local [D] : une chambre de 3 personnes et moins reçoit 30 m³/h par local
+# (règlement sanitaire départemental type, art. 64-1, note 2), une chambre par résident [H] à 0,063 résident/m² ;
+# la salle commune, 18 m³/h par occupant (même article, locaux d'hébergement et de réunion) ; le bureau, 25 m³/h par
+# occupant (code du travail, art. R4222-6), comme l'usage bureau. Les circulations, sanitaires et locaux de service
+# ne sont pas comptés : l'article 64-1 ne leur donne un débit propre que si le plan ne les ventile pas par les
+# locaux voisins. Soit 1,38 m³/h par m².
+AIR_NEUF_SANTE = 0.5 * 0.063 * 30.0 + 0.1 * 0.1 * 18.0 + 0.1 * 0.1 * 25.0
+# Local d'activité : l'usage 24 de la RE2020, « industries ou artisanats 8 h à 18 h » (ateliers, stockages, petite
+# mécanique, entrepôts chauffés pour le confort des occupants : fiche d'application, p. 11). Occupé du lundi au
+# vendredi de 8 h à 18 h, 52 semaines (p. 25). Locaux (classeur, feuille IND_8_18h) : aire de production 60 % de la
+# surface, 0,14 occupant/m², 2 W/m² d'équipements, rien hors occupation ; bureau 10 %, 0,1 occupant/m², 16 W/m²,
+# 1,77776 hors occupation ; circulations, vestiaires, douches et locaux de service vides ; 105 W par occupant
+# (plus que les 90 W d'un adulte au repos : la feuille le donne pour cet usage). Soit 0,094 occupant/m², 9,87 W/m²
+# d'occupants et 2,8 W/m² d'équipements ; hors occupation 0,178 W/m². Les apports d'un procédé (machines, fours)
+# n'y sont pas : ils se donnent par `[usage_regle] apports_w_m2`, ou heure par heure par un élément `apport_horaire`.
+DENSITE_ACTIVITE = 0.6 * 0.14 + 0.1 * 0.1
+APPORTS_ACTIVITE = DENSITE_ACTIVITE * 105.0 + 0.6 * 2.0 + 0.1 * 16.0
+# [S] code du travail, art. R4222-6 : 45 m³/h par occupant dans les ateliers et locaux avec travail physique léger
+# [H : la ligne retenue ; 60 dans les autres ateliers], 25 dans les bureaux. Soit 4,03 m³/h par m² [D].
+AIR_NEUF_ACTIVITE = 0.6 * 0.14 * 45.0 + 0.1 * 0.1 * 25.0
+# LES FENÊTRES QUE LES OCCUPANTS OUVRENT (Th-BCE §5.9.3.3.1, p. 195 et 196) : la moitié des baies en bureau, 70 % en
+# enseignement, en logement collectif et en local d'activité, 80 % en santé avec hébergement ; et une baie s'ouvre au
+# plus sur 80 % de son aire, pour une fenêtre à la française (§5.13, tableau 44, p. 267) [H : le type d'ouvrant
+# n'est pas une entrée].
 OUVRANT_FRANCAISE = 0.8
 
 USAGES = {
@@ -114,8 +155,36 @@ USAGES = {
                         "projet",
         part_ouvrante=round(0.7 * OUVRANT_FRANCAISE, 2),
         source_ouvrante="[S] RE2020 : 70 % des baies manœuvrées en logement collectif, 80 % de l'aire d'une "
+                        "fenêtre à la française", habitation=True),
+    "sante": Usage(
+        "sante", "healthcare", round(APPORTS_SANTE, 1),
+        "[S] RE2020, Th-BCE, établissements sanitaires avec hébergement (p. 25 ; classeur des scénarios, feuille "
+        "EHPAD) : 0,0515 occupant/m² à 90 W et 5,6 W/m² d'équipements au plus, en moyenne sur la semaine [D]",
+        heures=(0, 24), jours_ouvres_seuls=False, ferme_l_ete=False, part_hors_occupation=1.0,
+        air_neuf_m3_h_m2=round(AIR_NEUF_SANTE, 2),
+        source_air_neuf="[S] règlement sanitaire départemental type, art. 64-1 : 30 m³/h par chambre, une chambre "
+                        "par résident [H], 18 m³/h par occupant en salle commune ; code du travail, art. R4222-6 : "
+                        "25 m³/h en bureau ; locaux types de la RE2020 [D]",
+        part_ouvrante=round(0.8 * OUVRANT_FRANCAISE, 2),
+        source_ouvrante="[S] RE2020 : 80 % des baies manœuvrées en établissement sanitaire avec hébergement, 80 % "
+                        "de l'aire d'une fenêtre à la française", habitation=True),
+    "activite": Usage(
+        "activite", "industrial_8_18h", round(APPORTS_ACTIVITE, 1),
+        "[S] RE2020, Th-BCE, industries ou artisanats 8 h à 18 h (p. 25 ; classeur des scénarios, feuille "
+        "IND_8_18h) : 0,094 occupant/m² à 105 W et 2,8 W/m² d'équipements, moyennés sur les locaux types [D] ; "
+        "sans apport de procédé, à donner", heures=(8, 18), jours_ouvres_seuls=True, ferme_l_ete=False,
+        part_hors_occupation=round(0.1 * 16.0 * 0.11111 / APPORTS_ACTIVITE, 3),
+        air_neuf_m3_h_m2=round(AIR_NEUF_ACTIVITE, 2),
+        source_air_neuf="[S] code du travail, art. R4222-6 : 45 m³/h par occupant en atelier à travail physique "
+                        "léger [H : la ligne], 25 en bureau ; 0,094 occupant/m², RE2020 [D]",
+        part_ouvrante=round(0.7 * OUVRANT_FRANCAISE, 2),
+        source_ouvrante="[S] RE2020 : 70 % des baies manœuvrées en industrie ou artisanat, 80 % de l'aire d'une "
                         "fenêtre à la française"),
 }
+# LES HEURES D'OCCUPATION que la RE2020 donne à chaque usage (Th-BCE, page du tableau des scénarios) ; un usage
+# absent, ou des heures changées par l'étude, sont dits [H].
+HEURES_DE_LA_RE2020 = {"bureau": ((8, 18), 24), "enseignement": ((8, 17), 24), "sante": ((0, 24), 25),
+                       "activite": ((8, 18), 25)}
 
 # LES PAROIS PAR DÉFAUT, quand on ne sait du bâtiment que sa période de construction.
 # [S] Méthode 3CL-DPE 2021, annexe 1 de l'arrêté du 31 mars 2021 (version d'octobre 2021, « 3CL » ci-dessous) :
@@ -490,8 +559,8 @@ class Hypotheses:
         lignes = [
             f"usage {u.nom} : occupé de {u.heures[0]} h à {u.heures[1]} h"
             f"{', jours ouvrés' if u.jours_ouvres_seuls else ', tous les jours'}"
-            + (" [S] RE2020 (p. 24)" if (u.nom, u.heures) in (("bureau", (8, 18)), ("enseignement", (8, 17)))
-               else " [H]")
+            + (f" [S] RE2020 (p. {HEURES_DE_LA_RE2020[u.nom][1]})"
+               if HEURES_DE_LA_RE2020.get(u.nom, (None,))[0] == u.heures else " [H]")
             + (", fermé du 7 juillet au 31 août [H : la RE2020 compte 50 % de présence en juillet et août]"
                if u.ferme_l_ete else ""),
             f"apports internes {u.apports_w_m2:.1f} W/m² en occupation : {u.source_apports}",

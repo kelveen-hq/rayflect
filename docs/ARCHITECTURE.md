@@ -140,12 +140,20 @@ Par scénario, dans `resultats.json` et dans le compte rendu :
 | Carbone des matériaux ajoutés (A1 à A3), élément par élément ; CO2 évité par an et retour | kg CO2e, ans | `carbone` |
 | Degrés-heures d'inconfort à la façon de la RE2020, heures au seuil + 1 et + 2 °C, part de la nuit en logement | °C.h et heures par an | `confort` |
 | D'où vient la chaleur et où elle part : murs et baies par façade, toiture, plancher, air, apports, chauffage, froid | kWh par mois et par an | `bilan` |
+| Température d'air et température ressentie de chaque pièce chauffée ou occupée, heure par heure (clé `temperatures_horaires`, un fichier CSV par scénario, `temperatures_horaires_<scénario>.csv`, à côté de `resultats.json`) | °C, 8 760 lignes, en heure normale du lieu | `temperatures_horaires` |
 | Production photovoltaïque | kWh par an | `protections_solaires` |
 | Ce que le scénario change | texte | Chaque module le dit lui-même |
 | Ce qui reste à demander | texte | Relevé, lieu, météo, énergie, dimensionnement |
 | Ce qui a produit le résultat (clé `moteur`) : versions d'EnergyPlus, de Python et des paquets, réglages du calcul, nombre d'avertissements par scénario, nombre de calculs lancés ensemble | texte | `moteur` |
 | Ce qu'un élément d'un autre paquet a lu de ses résultats (clé `extensions`, par scénario) | ce qu'il rend | `extensions` |
 | Sondes géothermiques : température de l'eau qui revient du sol la première et la dernière année, dérive, part du froid servie en géocooling (sous `extensions`) | °C, K | `sondes` |
+
+Les températures horaires sont dans un fichier par scénario et non dans `resultats.json` : 8 760 valeurs par pièce
+et par scénario le rendraient énorme. Le CSV suit celui d'un `apport_horaire` (UTF-8, virgule, point décimal, une ligne
+d'en-tête). Colonne 1 `date_heure_normale` : le début de l'heure, en heure normale du lieu, celle des sorties
+d'EnergyPlus toute l'année, heure d'été comprise (voir `horloge` : seuls les plannings des occupants suivent l'heure
+légale ; EnergyPlus étiquette la même heure par sa fin). Puis `air_c [clé de la pièce]` pour chaque pièce, puis
+`ressentie_c [clé de la pièce]`, 2 décimales ; la clé est celle de `pieces` dans `resultats.json`.
 
 ## 6. Les règles que le code suit
 

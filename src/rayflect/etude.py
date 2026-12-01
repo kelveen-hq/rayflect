@@ -4,7 +4,7 @@ Une étude s'écrit dans un fichier TOML, pour être rejouée et partagée telle
 
     maquette = "ecole.ifc"              # chemin relatif au fichier d'étude ; ou un plan .dxf, ou un bâtiment
                                         # commun .json (voir rayflect.io.lecture_batiment_commun)
-    usage = "enseignement"              # bureau, enseignement ou logement
+    usage = "enseignement"              # bureau, enseignement, logement, sante ou activite
     periode = "1975_1988"               # période de construction, voir rayflect.hypotheses
     fenetres = "ouvrables"              # fermees, ouvrables ou nuit
     zones = false                       # découper les grands plateaux en zones de façade et noyau
@@ -75,7 +75,10 @@ Le carbone des matériaux ajoutés se règle (rayflect.carbone) :
     masses_kg_m2 = { bois = 18.0 }          # kg par m² de protection
     materiaux = { casquette = "bois" }      # et dans un scénario : [scenario.carbone], ou carbone_kg = 950
 
-L'usage se règle, quand on en sait plus que ses valeurs par défaut :
+Les 5 usages suivent les scénarios conventionnels de la RE2020 (rayflect.hypotheses) : bureau, enseignement (primaire),
+logement (collectif), sante (établissement sanitaire avec hébergement, occupé jour et nuit) et activite (industrie ou
+artisanat de 8 h à 18 h : atelier, entrepôt chauffé, sans apport de procédé). L'usage se règle, quand on en sait plus
+que ses valeurs par défaut (les machines d'un atelier : apports_w_m2, ou un élément `apport_horaire` heure par heure) :
 
     [usage_regle]
     apports_w_m2 = 12.0                     # en occupation
@@ -181,6 +184,10 @@ La puissance à installer est rendue avec chaque scénario. Le chauffage se dime
     [dimensionnement]
     temperature_de_base_c = -5.0            # celle du lieu ; sinon elle est tirée de la météo, et demandée
 
+L'étude écrit, dans son dossier de sortie : `resultats.json` ; et, par scénario, `temperatures_horaires_<scénario>.csv`
+(rayflect.temperatures_horaires) : les 8 760 heures, en heure normale du lieu, avec par pièce chauffée ou occupée la
+température d'air et la température ressentie, en °C. Le fichier est cité dans `resultats.json`, clé `temperatures_horaires`.
+
 Chaque élément a un `type` (voir TYPES) ; ses autres clés sont les paramètres de ce type, tous facultatifs.
 Sans aucun scénario, les 6 scénarios de SCENARIOS_PAR_DEFAUT sont comparés.
 """
@@ -210,10 +217,12 @@ from rayflect import resultats as format_des_resultats
 from rayflect import trajectoire
 from rayflect.io import climats
 from rayflect import sondes
+from rayflect import temperatures_horaires
 from rayflect import trombe
 from rayflect import protections_solaires as ps, puissance, variantes, vegetation, ventilation
 
 T_RESSENTIE = "Zone Operative Temperature"
+T_AIR = temperatures_horaires.AIR
 CHAUFFAGE = "Zone Ideal Loads Supply Air Total Heating Energy"
 # LE CHAUFFAGE EST LA SOMME du système idéal et du radiateur rayonnant, quand l'étude en a un (rayflect.emetteur).
 CHAUFFAGES = (CHAUFFAGE, emetteurs.SORTIE)
@@ -599,7 +608,7 @@ def relever(etude: Etude):
 
 MODELE = '''# Une étude Rayflect. La lancer : rayflect etude ce_fichier.toml
 maquette = "batiment.ifc"           # chemin relatif à ce fichier
-usage = "bureau"                    # bureau, enseignement ou logement
+usage = "bureau"                    # bureau, enseignement, logement, sante ou activite
 periode = "1975_1988"               # avant_1948, 1949_1974, 1975_1988, 1989_2000, 2001_2005, 2006_2012,
                                     # 2013_2020 ou 2021_et_apres
 fenetres = "ouvrables"              # fermees, ouvrables ou nuit (ouvertes aussi la nuit)
@@ -761,7 +770,7 @@ def _reglages(epw, avec_production: bool, ombres_tous_les_n_jours: int = moteur.
         do_zone_sizing=False, do_system_sizing=False, do_plant_sizing=False,
         run_for_sizing_periods=False, run_for_run_periods=True)
     p.output.reporting_frequency = "Hourly"
-    for sortie in (T_RESSENTIE, CHAUFFAGE, FROID, FROID_SENSIBLE) + lumiere.SORTIES:
+    for sortie in (T_RESSENTIE, T_AIR, CHAUFFAGE, FROID, FROID_SENSIBLE) + lumiere.SORTIES:
         p.output.add_output(sortie)
     if avec_production:
         p.output.add_output(ps.PRODUCTION_PHOTOVOLTAIQUE)
@@ -902,6 +911,8 @@ class _Lu:
     confort_d_ete: Dict[Any, dict] = dataclasses.field(default_factory=dict)   # par pièce, voir rayflect.confort
     lumiere: Dict[Any, dict] = dataclasses.field(default_factory=dict)         # par pièce, voir rayflect.lumiere
     chauffage_radiateur_kwh: int = 0        # la part du chauffage que fournit le radiateur (rayflect.emetteur)
+    air: Dict[str, List[float]] = dataclasses.field(default_factory=dict)   # par pièce : la température d'air de l'année
+    instants: List[Any] = dataclasses.field(default_factory=list)          # les 8 760 heures (normales) de ces séries
 
 
 def _cadrer(etude: Etude, sortie, dire: Callable[[str], None],
@@ -1266,7 +1277,7 @@ def _lire(cadre: _Cadre, pret: _Pret, sql, contexte: Dict[str, Any]) -> _Lu:
     scenario = pret.scenario
     resultats = puissance.Annee(SQLiteResult(sql))
     try:
-        resultats.verifier((T_RESSENTIE, FROID, FROID_SENSIBLE) + CHAUFFAGES)
+        resultats.verifier((T_RESSENTIE, T_AIR, FROID, FROID_SENSIBLE) + CHAUFFAGES)
     except ValueError as erreur:
         raise EtudeInvalide(f"scénario « {scenario.nom} » : {erreur}. Résultats : {sql}") from erreur
 
@@ -1286,15 +1297,20 @@ def _lire(cadre: _Cadre, pret: _Pret, sql, contexte: Dict[str, Any]) -> _Lu:
         if zone.startswith(trombe.PREFIXE.upper()) or zone not in pret.noms:
             continue                        # la lame d'un mur Trombe, une zone non chauffée : pas des pièces
         lu.temperatures[zone] = list(serie.values)
+        lu.instants = list(serie.datetimes)
         en_occupation = [t for t, o in zip(serie.values, cadre.occupe) if o]
         lu.heures_chaudes[pret.noms.get(zone, (0, zone, "?"))] = sum(1 for t in en_occupation if t > SEUIL_DE_CHALEUR_C)
+    for serie in resultats.data_collections_by_output_name(T_AIR):
+        zone = str(serie.header.metadata.get("Zone", "?")).upper()
+        if zone in lu.temperatures:
+            lu.air[zone] = list(serie.values)
     for zone, jour in lumiere.lire(resultats, cadre.occupe).items():
         if zone.upper() not in pret.noms:
             continue
         lu.autonomie[pret.noms.get(zone.upper(), (0, zone, "?"))] = jour["autonomie_300_lux"]
         lu.lumiere[pret.noms.get(zone.upper(), (0, zone, "?"))] = jour
     if not cadre.etude.climatisation:       # la RE2020 calcule le DH sans climatisation : une étude climatisée n'en a pas
-        froid_c, habitation = cadre.choix.les_consignes()[1], cadre.etude.usage == "logement"
+        froid_c, habitation = cadre.choix.les_consignes()[1], hyp.USAGES[cadre.etude.usage].habitation
         legales = cadre.horloge.heures_legales() if cadre.horloge is not None and cadre.horloge.ete else None
         seuils = confort.seuils(list(cadre.epw.dry_bulb_temperature.values), froid_c, habitation, legales)
         for zone, valeurs in lu.temperatures.items():
@@ -1445,6 +1461,7 @@ def _assembler(cadre: _Cadre, version, ensemble: int, prets: Dict[str, _Pret], l
         comment = energies.justification(etude.energie, prix, etude.climatisation)
         a_demander += [ligne[len("À DEMANDER : "):] for ligne in comment if ligne.startswith("À DEMANDER : ")]
     pieces = sorted(set(chaud) | set(clair))
+    fichiers_horaires = {nom: _ecrire_les_temperatures(cadre, prets[nom], lus[nom]) for nom in ordre}
     bilan = {
         "format": format_des_resultats.entete(),
         "pieces": [{"cle": " | ".join(map(str, p)), "rang": int(p[0]), "niveau": str(p[1]), "cote": str(p[2])}
@@ -1479,6 +1496,8 @@ def _assembler(cadre: _Cadre, version, ensemble: int, prets: Dict[str, _Pret], l
     trajectoires = trajectoire.assembler(etude.scenarios, bilan)
     if trajectoires:
         bilan["trajectoires"] = trajectoires
+    if any(fichiers_horaires.values()):
+        bilan["temperatures_horaires"] = {nom: f for nom, f in fichiers_horaires.items() if f}
     des_extensions = {nom: lus[nom].des_extensions for nom in ordre if lus[nom].des_extensions}
     if des_extensions:
         bilan["extensions"] = des_extensions
@@ -1487,6 +1506,18 @@ def _assembler(cadre: _Cadre, version, ensemble: int, prets: Dict[str, _Pret], l
     format_des_resultats.controler(bilan)
     (cadre.sortie / "resultats.json").write_text(json.dumps(bilan, indent=2, ensure_ascii=False), encoding="utf-8")
     return bilan
+
+
+def _ecrire_les_temperatures(cadre: _Cadre, pret: _Pret, lu: _Lu) -> Optional[str]:
+    """Écrit à côté de `resultats.json` les températures horaires des pièces d'un scénario ; rend le nom du fichier."""
+    pieces = {pret.noms[zone]: (lu.air[zone], lu.temperatures[zone]) for zone in lu.temperatures if zone in lu.air}
+    if not pieces or len(pieces) != len(lu.air):
+        return None                         # rien à écrire, ou 2 zones sous un même nom de pièce : pas de colonne ambiguë
+    annee = cadre.horloge.annee if cadre.horloge is not None else horloges.ANNEE_DE_CONVENTION
+    nom = temperatures_horaires.nom_du_fichier(nom_de_dossier(pret.scenario.nom))
+    temperatures_horaires.ecrire(cadre.sortie / nom, temperatures_horaires.libelles_des_heures(lu.instants, annee),
+                                 pieces)
+    return nom
 
 
 def _carbone(etude: Etude, prets: Dict[str, _Pret], lus: Dict[str, _Lu], ordre: List[str], comptes: dict,
@@ -1543,7 +1574,7 @@ def _confort_d_ete(cadre: _Cadre, lus: Dict[str, _Lu], ordre: List[str]) -> dict
     bornes = confort.periode(confort.moyennes_glissantes(list(cadre.epw.dry_bulb_temperature.values)))
     return {"pieces": {" | ".join(map(str, k)): v for k, v in sorted(par_piece.items())},
             "periode": None if bornes is None else {"premier_jour": bornes[0] + 1, "dernier_jour": bornes[1] + 1},
-            "comment": confort.expliquer(bornes, cadre.choix.les_consignes()[1], cadre.etude.usage == "logement",
+            "comment": confort.expliquer(bornes, cadre.choix.les_consignes()[1], hyp.USAGES[cadre.etude.usage].habitation,
                                          cadre.etude.climatisation)}
 
 

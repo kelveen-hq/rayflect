@@ -40,10 +40,12 @@ calendrier : du 26 mars au 28 octobre 2017 à Paris, du 27 mars au 29 octobre 20
 3 h ; EnergyPlus ne connaît que des jours entiers [D].
 
 LES JOURS FÉRIÉS sont fermés dans les plannings de l'usage qui ne travaille que les jours ouvrés (bureau,
-enseignement) : une règle « fermé » par jour, en tête du planning (rayflect.hypotheses). Pas par
+enseignement, local d'activité) : une règle « fermé » par jour, en tête du planning (rayflect.hypotheses). Pas par
 `RunPeriodControl:SpecialDays` : ce type de jour vaut pour tous les plannings, et ceux de Honeybee qui suivent les
 saisons (feuillage, lames saisonnières) y prendraient leur valeur d'hiver. Les 11 jours du code du travail,
-art. L3133-1, viennent de `rayflect.config.calendrier`, pour la France seule. Le logement ne ferme pas.
+art. L3133-1, viennent de `rayflect.config.calendrier`, pour la France seule. Le logement et la santé avec
+hébergement, occupés 7 jours sur 7, ne ferment pas. La RE2020 ne connaît pas les jours fériés : ses scénarios
+comptent des semaines (52 par an pour le bureau et le local d'activité) ; les fermer est un choix de Rayflect [H].
 
 L'ANNÉE DU CALENDRIER fait les week-ends, les jours fériés (Pâques en fixe 3) et les jours d'heure d'été. Par défaut
 (`annee_par_defaut`) :

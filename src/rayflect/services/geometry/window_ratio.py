@@ -153,7 +153,7 @@ MESURE_TERTIAIRE_TOUTES_EMPRISES = 0.0452
 
 _TYPES_TERTIAIRES = frozenset(
     {"office", "education", "healthcare", "retail", "hotel", "industrial",
-     "bureau", "enseignement", "sante", "commerce", "hebergement", "industriel"})
+     "bureau", "enseignement", "sante", "commerce", "hebergement", "industriel", "activite"})
 
 
 def mesure_ratio_vitrage(

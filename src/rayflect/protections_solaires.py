@@ -207,7 +207,7 @@ def poser(modele, protection, contexte: Optional[dict] = None) -> int:
             contexte = contexte or {}
             usage = hypotheses.USAGES[contexte.get("usage", "bureau")]
             contexte["bilan_bso_manuels"] = bso_occupants.poser(
-                modele, contexte["epw"], usage, usage.nom == "logement", contexte.get("temperatures"),
+                modele, contexte["epw"], usage, usage.habitation, contexte.get("temperatures"),
                 orientations=protection.orientations, horloge=contexte.get("horloge"))
             return len(baies)
         lames = EnergyWindowMaterialBlind(

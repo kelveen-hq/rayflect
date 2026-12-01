@@ -22,7 +22,7 @@ heure par heure. Il ne chiffre aucun dispositif.
 **Avec qui il parle.** Il lit un fichier d'étude TOML, une maquette IFC, des plans DXF, quelques chiffres, ou un
 bâtiment au format du bâtiment commun, version 1 (`io/lecture_batiment_commun.py`, provenance gardée champ par
 champ). Un programme extérieur peut lui donner l'effet d'un produit, heure par heure, en watts (élément
-`apport_horaire`, un CSV). Il rend `resultats.json`, décrit par `resultats.schema.json`. Il demande ses données à des
+`apport_horaire`, un CSV). Il rend `resultats.json`, décrit par `resultats.schema.json`, et un CSV des températures horaires par scénario. Il demande ses données à des
 services publics (PVGIS, IGN et BD TOPO, Eurostat, Open-Meteo) et les garde dans un cache hors du dépôt ; ses
 facteurs de carbone, lus dans la Base Empreinte de l'ADEME et dans ICE, sont écrits dans le code avec leur source.
 
@@ -89,10 +89,16 @@ en-tête. Un fichier météo donné (`meteo = "fichier.epw"`) remplace celui de 
 bureau d'études. Il est cru tel qu'il se déclare, sans réécriture. Les limites d'une année type sont écrites dans la
 feuille de route, branche 0.
 
+Les usages (`usage`) sont ceux des scénarios conventionnels de la RE2020 : bureau, enseignement, logement, santé
+(`sante`, un établissement avec hébergement, occupé jour et nuit) et local d'activité (`activite`, un atelier ou un
+entrepôt chauffé occupé de 8 h à 18 h en semaine, chauffé à 15 °C comme le veut la RE2020, sans apport de procédé :
+ses machines se donnent par `[usage_regle] apports_w_m2` ou un élément `apport_horaire`).
+
 Le chauffage d'une étude n'est pas seulement de l'air soufflé : un radiateur cède une part de sa chaleur en
 rayonnement, qui arrive sur les parois et les fait perdre davantage. L'émetteur type de l'usage est pris par défaut
-(radiateurs à eau à 0,3 de part rayonnante dans des bureaux non climatisés, une école, un logement ; soufflage dans des
-bureaux climatisés), et se change par `emetteur = "plancher_chauffant"` ou `part_rayonnante = 0.5` (`emetteur`). À
+(radiateurs à eau à 0,3 de part rayonnante dans des bureaux non climatisés, une école, un logement, un établissement
+de santé ; soufflage dans des bureaux climatisés et dans un local d'activité, par aérothermes ou roof-top), et se
+change par `emetteur = "plancher_chauffant"` ou `part_rayonnante = 0.5` (`emetteur`). À
 consigne d'air égale, une part de 0,3 ajoute environ 7 % au chauffage d'un soufflage.
 
 Les occupants, eux, vivent à l'heure légale : un bureau ouvert de 8 h à 18 h l'est à 8 h légales, soit 7 h en heure
@@ -169,9 +175,10 @@ Une étude tient dans un fichier TOML, qu'on peut rejouer et partager. Son forma
 | `bilan` | D'où vient la chaleur et où elle part, poste par poste et façade par façade, par mois ; ce que chaque scénario change |
 | `evaporation` | L'eau qu'un mur végétalisé évapore heure par heure (Penman-Monteith verticalisé, Hoffmann et al. 2023) et la température de ses modules |
 | `trajectoire` | Une plantation dans le temps : sa taille, l'ombre qu'elle fait mois par mois, ce qu'elle change, âge par âge |
-| `confort` | Les degrés-heures d'inconfort à la façon de la RE2020 : confort adaptatif de 26 à 28 °C, 26 °C la nuit en logement |
+| `confort` | Les degrés-heures d'inconfort à la façon de la RE2020 : confort adaptatif de 26 à 28 °C, 26 °C la nuit en logement et en santé |
 | `propositions` | Partir du besoin : des objectifs (degrés-heures, lumière, chauffage, carbone), une palette de mesures essayées seules puis combinées, rangées par objectifs tenus |
 | `carbone` | Le carbone des matériaux que chaque scénario ajoute, mesuré dans le modèle ; facteurs sourcés et modifiables ; le retour en CO2 évité |
+| `temperatures_horaires` | Le CSV des températures d'air et ressentie, heure par heure, de chaque pièce d'un scénario |
 | `resultats` | Le format de `resultats.json`, version 1 : son schéma (`resultats.schema.json`), son empreinte, son contrôle |
 | `variantes` | Les choix de conception : agrandir les baies d'une façade, la passer en bandeau ou en tout vitré, la fermer |
 | `ventilation` | Ventilation mécanique : simple flux, double flux, surventilation de nuit |
