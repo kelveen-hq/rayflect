@@ -13,7 +13,7 @@ diffèrent ; elles n'ont pas été essayées sur ces systèmes.
 | Logiciel | Version | Où le prendre | À quoi il sert |
 |---|---|---|---|
 | Python | 3.11 ou plus récent ; essayé en 3.13 | [python.org](https://www.python.org/downloads/) | Faire tourner Rayflect |
-| EnergyPlus | 25.2 | [energyplus.net](https://energyplus.net/downloads) | Le calcul thermique et lumineux |
+| EnergyPlus | 25.2, pas la plus récente | [version 25.2.0](https://github.com/NREL/EnergyPlus/releases/tag/v25.2.0) | Le calcul thermique et lumineux |
 | Git | toute version récente | [git-scm.com](https://git-scm.com) | Récupérer le code |
 
 Sous Windows, prendre de préférence le Python de python.org. Celui du Microsoft Store fonctionne aussi (c'est avec
@@ -21,8 +21,10 @@ lui que ce guide a été rejoué), mais il range le cache dans un dossier à lui
 n'est alors pas le vrai, qui est sous `AppData\Local\Packages\PythonSoftwareFoundation...\LocalCache\Local\rayflect`.
 
 EnergyPlus s'installe à son emplacement par défaut (`C:\EnergyPlusV25-2-0` sous Windows). Rayflect le trouve
-là sans réglage. Une autre version peut marcher, mais les résultats ne sont vérifiés qu'avec la 25.2 : le
-compte rendu d'une étude le signale.
+là sans réglage. La page de téléchargement d'energyplus.net propose une version plus récente (26.2 au
+01/12/2026) : prendre la 25.2 par le lien du tableau, choisir le fichier de son système. Si plusieurs versions sont
+installées, la plus récente est prise. Une autre version peut marcher, mais les résultats ne sont vérifiés qu'avec la
+25.2 : le compte rendu d'une étude le signale.
 
 ## 2. Installer
 

@@ -187,7 +187,7 @@ Une étude tient dans un fichier TOML, qu'on peut rejouer et partager. Son forma
 | `sondes` | Un champ de sondes géothermiques : la température de l'eau qui revient du sol, suivie sur plusieurs années |
 | `moteur` | EnergyPlus : sa version, ses réglages, et son journal d'erreurs, qui arrête une étude fautive |
 | `geometrie` | La découpe d'un masque en morceaux convexes, les seuls qu'EnergyPlus ombre juste |
-| `services`, `config`, `io/pvgis_historical` | Physique solaire, confort, constantes sourcées, météo PVGIS |
+| `services`, `config` | Physique solaire, confort, constantes sourcées |
 
 Comment tout cela s'enchaîne, en schémas, est dans [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 Ce qui n'est pas encore fait, et par quel moyen le faire, est dans [docs/FEUILLE_DE_ROUTE.md](docs/FEUILLE_DE_ROUTE.md).
