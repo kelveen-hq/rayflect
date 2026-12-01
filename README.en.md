@@ -1,5 +1,7 @@
 # Rayflect
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24728036.svg)](https://doi.org/10.5281/zenodo.24728036)
+
 *[Version française](README.md)*
 
 ## In brief
@@ -186,7 +188,8 @@ The exact versions of the test machine are in `verrouillage.txt`. Setting up a d
 - **An error in a result, a crash:** an [issue](https://github.com/kelveen-hq/rayflect/issues/new/choose), with the
   study file that reproduces it.
 - **A contribution:** read [CONTRIBUTING.md](CONTRIBUTING.md), then open a pull request.
-- **Citing Rayflect** in a report or a paper: [CITATION.cff](CITATION.cff).
+- **Citing Rayflect** in a report or a paper: [CITATION.cff](CITATION.cff), or the DOI
+  [10.5281/zenodo.24728036](https://doi.org/10.5281/zenodo.24728036), which points to every archived version.
 - Everyone who takes part follows the [code of conduct](CODE_OF_CONDUCT.md).
 
 What it needs most: architects and engineering firms to test it on real projects.

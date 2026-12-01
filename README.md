@@ -1,5 +1,7 @@
 # Rayflect
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24728036.svg)](https://doi.org/10.5281/zenodo.24728036)
+
 *[English version](README.en.md)*
 
 ## En bref
@@ -247,7 +249,8 @@ développement est dans [CONTRIBUER.md](CONTRIBUER.md).
 - **Une erreur dans un résultat, un plantage** : un [ticket](https://github.com/kelveen-hq/rayflect/issues/new/choose),
   avec le fichier d'étude qui la reproduit.
 - **Une contribution** : lire [CONTRIBUER.md](CONTRIBUER.md), puis proposer une demande de fusion.
-- **Citer Rayflect** dans un rapport ou un article : [CITATION.cff](CITATION.cff).
+- **Citer Rayflect** dans un rapport ou un article : [CITATION.cff](CITATION.cff), ou le DOI
+  [10.5281/zenodo.24728036](https://doi.org/10.5281/zenodo.24728036), qui renvoie à toutes les versions archivées.
 - Chacun suit les [règles de conduite](CODE_OF_CONDUCT.md).
 
 Ce dont il a le plus besoin : des architectes et des bureaux d'études qui l'éprouvent sur de vrais projets.
