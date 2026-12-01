@@ -169,3 +169,24 @@ absorption_des_murs = 0.65
 def test_un_reglage_du_dehors_mal_ecrit_est_refuse_avec_la_raison(tmp_path, texte, attendu):
     with pytest.raises(etude.EtudeInvalide, match=attendu):
         etude.lire(_ecrire(tmp_path, 'maquette = "a.ifc"\n' + texte))
+
+
+def test_l_albedo_du_sol_se_lit_dans_lieu_et_se_refuse_hors_de_0_a_1(tmp_path):
+    assert etude.lire(_ecrire(tmp_path, 'maquette = "a.ifc"\n')).albedo_du_sol is None
+    assert etude.lire(_ecrire(tmp_path, 'maquette = "a.ifc"\n[lieu]\nalbedo_du_sol = 0.15\n')).albedo_du_sol == 0.15
+    assert etude.lire(_ecrire(tmp_path, 'maquette = "a.ifc"\n[lieu]\nalbedo_du_sol = 0\n')).albedo_du_sol == 0
+    for valeur in ("1.2", "-0.1", "true", '"clair"'):
+        with pytest.raises(etude.EtudeInvalide, match=r"\[lieu\] : albedo_du_sol"):
+            etude.lire(_ecrire(tmp_path, f'maquette = "a.ifc"\n[lieu]\nalbedo_du_sol = {valeur}\n'))
+
+
+def test_l_albedo_du_sol_absent_n_ecrit_rien_et_donne_ecrit_12_valeurs():
+    assert exterieur.texte_de_l_albedo(None) == ""
+    texte = exterieur.texte_de_l_albedo(0.15)
+    assert texte.count("Site:GroundReflectance") == 1 and texte.count("0.15") == 12 and texte.rstrip().endswith("0.15;")
+
+
+def test_l_albedo_du_sol_est_dit_avec_son_origine():
+    defaut = exterieur.dire_l_albedo(None)
+    assert defaut.startswith("albédo du sol : 0,2, valeur par défaut d'EnergyPlus [H") and "NREL" in defaut
+    assert exterieur.dire_l_albedo(0.15) == "albédo du sol : 0,15, donné"

@@ -122,12 +122,7 @@ def _demander(url: str, parametres: Dict[str, str], fichier: Path, delai_s: floa
 _fuseau = meteo.fuseau      # le fuseau du fichier (champ 9 de la ligne LOCATION), lu au même endroit
 
 
-def _ecrire(lignes_d_en_tete: Sequence[str], donnees: List[List[str]], commentaire: str, sortie: Path) -> Path:
-    en_tete = list(lignes_d_en_tete)
-    en_tete[6] = f"COMMENTS 2,{commentaire}"
-    sortie.parent.mkdir(parents=True, exist_ok=True)
-    sortie.write_text("\n".join(en_tete + [",".join(d) for d in donnees]) + "\n", encoding="utf-8")
-    return sortie
+_ecrire = meteo.ecrire_epw  # le fichier EPW s'écrit comme l'année type de PVGIS (rayflect.io.meteo)
 
 
 def _type(chemin_type: Path) -> Tuple[List[str], List[List[str]]]:

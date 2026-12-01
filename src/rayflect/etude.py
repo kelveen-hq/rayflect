@@ -62,6 +62,8 @@ Le sol, le vent sur les parois et la météo se règlent aussi :
                                             # normale (celle de la météo toute l'année) ; la météo et le soleil
                                             # restent à l'heure normale (rayflect.horloge)
     jours_feries = true                     # les 11 jours fériés fermés, en France, pour un usage aux jours ouvrés
+    albedo_du_sol = 0.16                    # la part du soleil que le sol renvoie vers les façades, de 0 à 1, la même
+                                            # les 12 mois ; sans cette clé EnergyPlus garde 0,2 (rayflect.exterieur)
     fuseau = "Europe/Berlin"                # hors de France, pour avoir l'heure d'été : le fuseau IANA du lieu
     annee_du_calendrier = 2019              # l'année des week-ends, des jours fériés et de l'heure d'été ; par
                                             # défaut celle de la météo quand elle en a une seule (une année
@@ -287,6 +289,7 @@ class Etude:
     batiment: Dict[str, Any] = field(default_factory=dict)  # le bâtiment par ses chiffres, sans maquette
     sol: Dict[str, Any] = field(default_factory=dict)       # voir rayflect.exterieur
     convection_exterieure: str = "energyplus"
+    albedo_du_sol: Optional[float] = None                   # [lieu] : None, EnergyPlus garde 0,2 et rien n'est écrit
     terrain: Optional[str] = None                           # None : « City », celui d'EnergyPlus ; un autre est
                                                             # proposé d'après la commune, jamais posé d'office
 
@@ -337,6 +340,11 @@ class Etude:
                                 f"{', '.join(exterieur.CONVECTIONS)}")
         if self.terrain is not None and self.terrain not in exterieur.TERRAINS:
             raise EtudeInvalide(f"terrain : « {self.terrain} » n'est pas dans {', '.join(exterieur.TERRAINS)}")
+        if self.albedo_du_sol is not None:
+            try:
+                exterieur.verifier_l_albedo(self.albedo_du_sol)
+            except ValueError as erreur:
+                raise EtudeInvalide(f"[lieu] : {erreur}") from erreur
         inconnues = sorted(set(self.sol) - {"temperatures_c", "loi", "temperature_c"})
         if inconnues:
             raise EtudeInvalide(f"[sol] : clés inconnues : {', '.join(inconnues)}. Connues : temperatures_c, loi, "
@@ -503,7 +511,7 @@ def lire(chemin) -> Etude:
         maquette=(chemin.parent / donnees["maquette"]).resolve() if "maquette" in donnees else None,
         batiment=dict(donnees.get("batiment", {})), reglages_d_usage=dict(donnees.get("usage_regle", {})),
         sol=dict(donnees.get("sol", {})), convection_exterieure=str(donnees.get("convection_exterieure", "energyplus")),
-        terrain=str(donnees["terrain"]) if "terrain" in donnees else None,
+        terrain=str(donnees["terrain"]) if "terrain" in donnees else None, albedo_du_sol=ou.get("albedo_du_sol"),
         meteo=(chemin.parent / ou["meteo"]).resolve() if "meteo" in ou else None, climat=climat, carbone=carbone,
         objectifs=dict(donnees.get("objectifs", {})), propositions=dict(donnees.get("propositions", {})),
         parois_donnees=tuple(donnees.get("parois", {})),
@@ -1220,6 +1228,7 @@ def _ecrire(cadre: _Cadre, scenario: Scenario, contexte: Dict[str, Any]) -> _Pre
              + modele.to.idf(modele, schedule_directory=str(dossier / "plannings"))
              + puissance.consigne_ressentie(modele, etude.consigne == "ressentie")
              + exterieur.texte_du_sol(cadre.le_sol)
+             + exterieur.texte_de_l_albedo(etude.albedo_du_sol)
              + (exterieur.texte_de_la_convection(modele, cadre.epw, dossier, etude.le_terrain, cadre.horloge)
                 if etude.convection_exterieure == "iso_6946" else "")
              + "".join(ajouts)
@@ -1439,6 +1448,7 @@ def _assembler(cadre: _Cadre, version, ensemble: int, prets: Dict[str, _Pret], l
     du_dehors = [
         "sol sous le plancher, de janvier à décembre : " + ", ".join(f"{t:g}" for t in le_sol.temperatures_c)
         + f" °C ; {le_sol.origine}", exterieur.dire_la_convection(etude.convection_exterieure, etude.le_terrain),
+        exterieur.dire_l_albedo(etude.albedo_du_sol),
         moteur.dire_les_reglages(du_calcul, connues)]
     voisinage = None
     if cadre.releve.provenances:

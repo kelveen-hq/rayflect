@@ -78,7 +78,7 @@ outside the repository (`rayflect cache` says where).
 
 | Data | Service | Module |
 |---|---|---|
-| Typical-year weather, hour by hour, anywhere in Europe | [PVGIS](https://re.jrc.ec.europa.eu/pvg_tools/en/) of the European Commission, through its API | `io/meteo` |
+| Typical-year weather, hour by hour, anywhere in Europe, read in universal time and written in local standard time | [PVGIS](https://re.jrc.ec.europa.eu/pvg_tools/en/) 5.2 of the European Commission, through its API | `io/meteo` |
 | Location of an address, municipality, altitude | [IGN](https://geoservices.ign.fr) geocoder and altimetry, France | `lieu` |
 | Neighbouring buildings and their height | IGN's BD TOPO, France | `environnement` |
 | Electricity and gas prices | [Eurostat](https://ec.europa.eu/eurostat) | `energie` |

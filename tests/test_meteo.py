@@ -73,7 +73,7 @@ def test_la_rosee_par_magnus():
 
 
 def test_preparer_repare_et_le_dit(casse, tmp_path, monkeypatch):
-    monkeypatch.setattr(meteo, "telecharger_pvgis", lambda latitude, longitude, dossier: casse)
+    monkeypatch.setattr(meteo, "annee_type_de_pvgis", lambda latitude, longitude, dossier: casse)
     chemin, controle = meteo.preparer(39.83, -104.65, tmp_path)
     assert chemin != casse and controle.bon
     assert "recalculé" in controle.remarques[0]
@@ -82,6 +82,6 @@ def test_preparer_repare_et_le_dit(casse, tmp_path, monkeypatch):
 def test_preparer_laisse_un_fichier_sain(tmp_path, monkeypatch):
     copie = tmp_path / "sain.epw"
     shutil.copy(DENVER, copie)
-    monkeypatch.setattr(meteo, "telecharger_pvgis", lambda latitude, longitude, dossier: copie)
+    monkeypatch.setattr(meteo, "annee_type_de_pvgis", lambda latitude, longitude, dossier: copie)
     chemin, controle = meteo.preparer(39.83, -104.65, tmp_path)
     assert chemin == copie and controle.bon

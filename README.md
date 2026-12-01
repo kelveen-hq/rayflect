@@ -75,7 +75,7 @@ un cache hors du dépôt (`rayflect cache` dit où).
 
 | Donnée | Service | Module |
 |---|---|---|
-| Météo d'une année type, heure par heure, partout en Europe, réécrite en heure normale du lieu | [PVGIS](https://re.jrc.ec.europa.eu/pvg_tools/fr/) de la Commission européenne, par son interface de programmation | `io/meteo` |
+| Météo d'une année type, heure par heure, partout en Europe, lue en temps universel et écrite en heure normale du lieu | [PVGIS](https://re.jrc.ec.europa.eu/pvg_tools/fr/) 5.2 de la Commission européenne, par son interface de programmation | `io/meteo` |
 | Position d'une adresse, commune, altitude | Géocodeur et altimétrie de l'[IGN](https://geoservices.ign.fr), France | `lieu` |
 | Bâtiments voisins et leur hauteur | BD TOPO de l'IGN, France | `environnement` |
 | Prix de l'électricité et du gaz | [Eurostat](https://ec.europa.eu/eurostat) | `energie` |
@@ -83,11 +83,12 @@ un cache hors du dépôt (`rayflect cache` dit où).
 | Une année réelle heure par heure, depuis 1950 | Réanalyses ERA5-Land et ERA5 de [Copernicus](https://climate.copernicus.eu), par l'API d'archives d'[Open-Meteo](https://open-meteo.com) | `io/climats` |
 | Le climat de 2040 à 2049 | 7 modèles CMIP6 HighResMIP, par l'API climatique d'[Open-Meteo](https://open-meteo.com) | `io/climats` |
 
-L'année type de PVGIS est réécrite en heure normale du lieu avant le calcul, comme EnergyPlus lit un fichier EPW :
-le fichier de PVGIS se déclare à l'heure normale, mais à Bordeaux son rayonnement avait été relevé 40 minutes après
-l'heure où EnergyPlus le place, et à Athènes sa température était celle de l'heure d'avant (mesuré le 29/11/2026,
-voir l'en-tête de `io/meteo`). Le fichier réécrit garde le brut à côté de lui dans le cache, et porte une marque dans son
-en-tête. Un fichier météo donné (`meteo = "fichier.epw"`) remplace celui de PVGIS : une station proche, un fichier de
+L'année type de PVGIS est demandée au format JSON, horodatée en temps universel, et Rayflect écrit lui-même le
+fichier EPW en heure normale du lieu, comme EnergyPlus le lit : la température de la ligne h à l'instant h, le
+rayonnement au milieu de l'heure. Le fichier EPW de PVGIS se déclare à l'heure locale sans l'être : à Bordeaux son
+rayonnement tombait 40 minutes après l'heure où EnergyPlus le place, à Athènes sa température était celle de l'heure
+d'avant (mesuré les 29/11 et 01/12/2026, voir l'en-tête de `io/meteo`). Il n'en sert plus que la ligne LOCATION, pour
+le fuseau du lieu. Le fichier écrit porte une marque dans son en-tête. Un fichier météo donné (`meteo = "fichier.epw"`) remplace celui de PVGIS : une station proche, un fichier de
 bureau d'études. Il est cru tel qu'il se déclare, sans réécriture. Les limites d'une année type sont écrites dans la
 feuille de route, branche 0.
 
@@ -169,7 +170,7 @@ Une étude tient dans un fichier TOML, qu'on peut rejouer et partager. Son forma
 | `io/releve_par_chiffres` | Le même relevé sans maquette ni plan : un pavé, ses niveaux, son vitrage par orientation |
 | `io/lecture_batiment_commun` | Le même relevé depuis un bâtiment décrit par un autre logiciel (format JSON « bâtiment commun », version 1), avec la provenance de chaque valeur, le niveau non chauffé et le mur mitoyen |
 | `climat` | Zone climatique et température extérieure de base d'un lieu, par son département et son altitude |
-| `exterieur` | Le sol sous le plancher, mois par mois, et le vent sur les parois (loi d'EnergyPlus ou NF EN ISO 6946) |
+| `exterieur` | Le sol sous le plancher, mois par mois, le vent sur les parois (loi d'EnergyPlus ou NF EN ISO 6946) et l'albédo du sol (0,2 d'EnergyPlus tant que `[lieu] albedo_du_sol` n'est pas donné ; un sol végétal l'été renvoie plutôt 0,15 à 0,18) |
 | `apports` | Un apport de chaleur donné heure par heure dans un fichier : un procédé, ou l'effet d'un dispositif calculé ailleurs |
 | `extensions` | Le point d'extension : un autre paquet déclare son propre type d'élément de scénario |
 | `puissance` | La puissance à installer : chauffage au jour de base, pointes de chauffage et de froid de l'année |

@@ -21,7 +21,7 @@ connu mais que personne ne l'a encore fait tourner ici.
 - Bâtiment par ses chiffres, sans maquette ni plan ; usage réglable (apports, air neuf, horaires, consignes,
   réduit) ; apport de chaleur horaire lu dans un fichier ; point d'extension pour les types d'un autre paquet.
 - Le dehors, réglable : température du sol sous le plancher, loi d'échange des parois avec le vent, teinte des
-  murs et du toit, fichier météo donné ; air neuf à débit réduit hors occupation, en avance et en maintien.
+  murs et du toit, albédo du sol (`[lieu] albedo_du_sol`, 0,2 sans cette clé), fichier météo donné ; air neuf à débit réduit hors occupation, en avance et en maintien.
 - Besoin de froid rendu en sensible, la vapeur condensée à côté ; air neuf d'une simple flux entrant tel qu'il
   est dehors.
 - Données du lieu : d'un nom de ville ou d'une adresse viennent la commune, le département, l'altitude (IGN),
@@ -58,8 +58,13 @@ connu mais que personne ne l'a encore fait tourner ici.
 - Son horloge n'était pas celle qu'EnergyPlus lit (mesuré le 29/11/2026) : le rayonnement est un relevé du satellite
   à HH:10 en temps universel, placé 0,65 h après le milieu de l'heure qu'EnergyPlus lui prête à Bordeaux ; les autres
   grandeurs suivent un décalage d'heures entières propre au point, juste à Bordeaux et à Lisbonne, en retard d'1 heure à
-  Athènes. L'année type est réécrite en heure normale du lieu (`io/meteo.en_heure_normale`) : le rayonnement tombe
-  désormais à moins de 0,1 h du soleil d'EnergyPlus, comme celui des années réelles d'ERA5.
+  Athènes. Depuis le 01/12/2026, l'année type est demandée au format JSON, en temps universel, et écrite en heure
+  normale du lieu par Rayflect (`io/meteo.annee_type`) : l'horloge est connue par construction, plus devinée sur la
+  course du soleil. Le rayonnement tombe à moins de 0,1 h du soleil d'EnergyPlus, comme celui des années réelles
+  d'ERA5. À Bordeaux et à Athènes, l'année écrite coïncide avec l'ancienne réécriture aux arrondis près, la rosée des
+  changements de mois mise à part ; l'étude du guide bouge d'1 heure au-dessus de 26 °C au plus (le vent du JSON a 1
+  décimale de plus). Le fuseau vient encore de la ligne LOCATION du fichier EPW de PVGIS. PVGIS 5.3 (SARAH3, 2005 à
+  2023) rend d'autres mois que PVGIS 5.2 : passer à 5.3 est une décision à part.
 
 **Ce que la branche doit faire.** Calculer sur des années réelles, dont un été chaud, et dire sur quelle
 année porte chaque résultat. Une année type reste bonne pour comparer des protections entre elles.

@@ -11,39 +11,60 @@ retenu est celui de 2011, plus froid que le mois de juin retenu (15,8 °C contre
 maximums d'été sont de plus écrêtés. Une année type convient pour comparer des protections entre elles ;
 elle ne convient pas pour dire combien d'heures un bâtiment surchauffera lors d'un été chaud.
 
-L'HEURE DE L'ANNÉE TYPE. Un fichier EPW se lit en heure normale du lieu, celle du fuseau de sa ligne LOCATION
-(champ 9) : la ligne de l'heure h porte la température à l'instant h, et le rayonnement reçu pendant l'heure qui
-finit à h, qu'EnergyPlus place au milieu de cette heure, à h - 0,5 [S : EnergyPlus, « Auxiliary Programs », EPW
-Data Dictionary, et « Engineering Reference », Climate Calculations : « the average value is assumed to be the value
-at the midpoint of the hour »]. EnergyPlus calcule le soleil pour cette heure-là, dans le fuseau de la ligne LOCATION.
-Le fichier de PVGIS se déclare dans le fuseau légal du lieu (1 pour la France, 2 pour la Grèce), et sa notice dit
-« the date & time timestamp is local time for the EPW format » [S : joint-research-centre.ec.europa.eu/PVGIS/tools/
-tmy_en, lu le 29/11/2026]. Mesuré le 29/11/2026, il ne l'est pas tout à fait :
-  - chaque ligne vient d'une heure ronde de la série de PVGIS en temps universel, décalée d'un nombre d'heures entier
-    k propre au point (0 à Bordeaux et à Würzburg, -1 à Lisbonne, 2 à Athènes), sans lien simple avec le fuseau ;
-  - le rayonnement y est le relevé du satellite à l'instant que donne le commentaire « Irradiance Time Offset (h) »
-    de l'en-tête (-0,82 h environ, soit HH:10 en temps universel), pas la moyenne de l'heure.
-Les témoins : la hauteur du soleil, et l'année réelle d'ERA5 que `rayflect.io.climats` écrit en heure normale. Sur
-l'année type de Bordeaux, la température suit ERA5 2012 au même rang (corrélation 0,999 sur janvier, mai et novembre) ;
-le rayonnement de la ligne h avait été relevé 0,65 h après le milieu de l'heure où EnergyPlus le place, soit 40
-minutes d'écart avec son soleil. À Athènes, la température de la ligne h était en plus celle de h - 1 (ERA5 2018).
-`en_heure_normale` réécrit donc l'année type dans le fuseau de sa ligne LOCATION, qu'elle garde : k se lit sur la
-course du soleil (le rang entier qui colle le mieux le rayonnement à la hauteur du soleil), les grandeurs à l'instant
-se décalent de lignes entières, le rayonnement global, direct et diffus est interpolé au milieu de l'heure [D]. Les
-heures qui sortent de l'année y rentrent par l'autre bout : l'année type est un cycle de 8 760 heures. Le fichier
-réécrit porte la marque MARQUE_HEURE_NORMALE dans son en-tête ; un fichier sans le commentaire de PVGIS, et tout
-fichier donné par l'étude, est cru tel qu'il se déclare.
+LA SOURCE. L'année type de PVGIS 5.2 (`API_PVGIS`), demandée au format JSON : 8 760 heures rondes en temps universel
+(« time(UTC) »), 12 mois pris de 2005 à 2020 (« months_selected »), le rayonnement de SARAH2 et les autres grandeurs
+d'ERA5 [S : joint-research-centre.ec.europa.eu/photovoltaic-geographical-information-system-pvgis/getting-started-
+pvgis/api-non-interactive-service_en et joint-research-centre.ec.europa.eu/PVGIS/tools/tmy_en, lus le 01/12/2026 ;
+« inputs » de la réponse]. PVGIS 5.3 rend une autre année type (SARAH3, 2005 à 2023, d'autres mois : mesuré le
+01/12/2026 à Bordeaux) : en changer est une décision à part, pas une mise à jour.
+
+L'HORLOGE. Un fichier EPW se lit en heure normale du lieu, celle du fuseau de sa ligne LOCATION (champ 9) : la ligne
+de l'heure h porte la température à l'instant h, et le rayonnement reçu pendant l'heure qui finit à h, qu'EnergyPlus
+place au milieu de cette heure, à h - 0,5 [S : EnergyPlus, « Auxiliary Programs », EPW Data Dictionary, et
+« Engineering Reference », Climate Calculations : « the average value is assumed to be the value at the midpoint of
+the hour »]. `annee_type` écrit ce fichier à partir de la réponse JSON, dont l'horloge est connue par construction :
+  - les grandeurs à l'instant (température, humidité, pression, rayonnement du ciel, vent) : la ligne h prend l'heure
+    ronde h - fuseau du temps universel ;
+  - le rayonnement global, direct et diffus est un relevé du satellite à l'instant HH:00 + « irradiance_time_offset »
+    en temps universel (0,176 h à Bordeaux, soit HH:10), pas la moyenne de l'heure : la ligne h prend sa valeur au
+    milieu de l'heure, h - 0,5 - fuseau, interpolée entre les 2 relevés qui l'entourent. Un relevé à l'instant vaut la
+    moyenne de l'heure qu'il centre, au premier ordre de la courbure du soleil [H] ;
+  - la rosée, que le JSON ne donne pas, est tirée de la température et de l'humidité (`_rosee`) ;
+  - le fuseau, que le JSON ne donne pas non plus, est celui que PVGIS écrit dans la ligne LOCATION de son fichier EPW
+    (1 en France, 2 en Grèce, 0 au Portugal), demandé une fois pour son en-tête seul (`telecharger_pvgis`) ;
+  - les heures qui sortent de l'année y rentrent par l'autre bout : l'année type est un cycle de 8 760 heures. Chaque
+    ligne porte l'année du mois retenu pour son mois en heure normale.
+Le fichier écrit porte la marque MARQUE_HEURE_NORMALE dans son en-tête. Tout fichier donné par l'étude est cru tel
+qu'il se déclare, sans réécriture.
+
+LA MESURE QUI FONDE CETTE VOIE (01/12/2026, Bordeaux et Athènes, le JSON et l'EPW de PVGIS 5.2 demandés le même
+jour). Le fichier EPW de PVGIS se dit en heure locale [S : tmy_en, « the date & time timestamp is local time for the
+EPW format »] ; il ne l'est pas : sa ligne h est l'heure ronde h - 1 - k du JSON en temps universel, avec k = 0 à
+Bordeaux et k = 2 à Athènes, sans lien simple avec le fuseau, et son rayonnement est relevé à l'instant que dit le
+commentaire « Irradiance Time Offset (h) » (« irradiance_time_offset » - 1). Jusqu'au 30/11/2026, Rayflect devinait k
+sur la course du soleil et réécrivait le fichier EPW ; l'année écrite ici depuis le JSON coïncide avec cette réécriture
+sur les 8 760 heures des 2 points : température, humidité, rayonnement du ciel, direction du vent et rayonnement
+global, direct et diffus à l'identique, pression à 0,5 Pa et vent à 0,05 m/s près (le JSON arrondit la pression au
+pascal, l'EPW le vent au décimètre par seconde). Seule la rosée diffère, sur les 16 heures autour de chaque
+changement de mois : PVGIS y lisse la rosée à part, et la sienne n'est plus celle de sa température et de son humidité
+(jusqu'à 2,6 °C d'écart à Bordeaux) ; la nôtre l'est. EnergyPlus tire l'humidité de l'air de la température, de
+l'humidité relative et de la pression, pas de la rosée [S : EnergyPlus 25.2, WeatherManager.cc, « OutHumRat =
+PsyWFnTdbRhPb »]. L'étude du guide (docs/INSTALLATION.md, section 4) rejouée sur les 2 fichiers : 142 nombres sur 965
+bougent, de 1 heure au-dessus de 26 °C, 1 kWh de chauffage sur 20 942, et au plus 36 kWh dans un mois d'aération de
+nuit ; le vent de l'ancien fichier remis dans le nouveau, il n'en reste que 2 (1 kWh) : c'est la décimale de vent que
+le JSON donne en plus.
 """
 
 from __future__ import annotations
 
+import datetime
+import json
 import math
 import os
-import re
 import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import List, Optional, Sequence
+from typing import List, Sequence
 
 SIGMA = 5.670374e-8
 LIGNES_D_EN_TETE = 8
@@ -52,14 +73,23 @@ COLONNE_CIEL, COLONNE_SOLEIL = 12, 13
 CIEL_MINIMAL_W_M2 = 100.0           # un ciel terrestre rayonne toujours plus : 100 W/m² correspond à −68 °C
 ECART_AIR_CIEL_MAXIMAL_K = 35.0     # en moyenne annuelle ; les fichiers sains lus donnent 11 à 13 K
 CLARTE_D_UN_JOUR_SANS_NUAGE = 0.72  # [H] part du soleil hors atmosphère qui arrive au sol un jour clair
-COLONNES_DU_RAYONNEMENT = (13, 14, 15)      # global, direct et diffus : reçus pendant l'heure qui finit à h
 HEURES_DE_L_ANNEE = 8760
-# La marque d'une année type réécrite en heure normale. Changer sa version fait réécrire les fichiers du cache.
-MARQUE_HEURE_NORMALE = "Rayflect heure normale v1"
-REMARQUE_HEURE_NORMALE = ("année type de PVGIS réécrite en heure normale du lieu, le rayonnement au milieu de chaque "
-                          "heure, comme EnergyPlus la lit [D : rayflect.io.meteo]")
-_DECALAGE_PVGIS = re.compile(r"Irradiance Time Offset \(h\)\s*:\s*(-?\d+(?:\.\d+)?)")
-DECALAGES_ESSAYES = range(-3, 4)            # [H] les rangs entiers k cherchés : PVGIS rend de -1 à 2 en Europe
+API_PVGIS = "https://re.jrc.ec.europa.eu/api/v5_2/tmy"     # PVGIS 5.2 : SARAH2 et ERA5, 2005 à 2020 [S]
+# La marque d'une année type écrite en heure normale. Changer sa version fait réécrire les fichiers du cache.
+MARQUE_HEURE_NORMALE = "Rayflect heure normale v2"
+REMARQUE_HEURE_NORMALE = ("année type de PVGIS lue en temps universel et écrite en heure normale du lieu, le "
+                          "rayonnement au milieu de chaque heure, comme EnergyPlus la lit [D : rayflect.io.meteo]")
+# Les colonnes du JSON de PVGIS et celles du fichier EPW où elles vont, avec leur format [S : EPW Data Dictionary].
+A_L_INSTANT = (("T2m", 6, "{:.2f}"), ("RH", 8, "{:.2f}"), ("SP", 9, "{:.0f}"), ("IR(h)", 12, "{:.2f}"),
+               ("WD10m", 20, "{:.0f}"), ("WS10m", 21, "{:.2f}"))
+AU_MILIEU_DE_L_HEURE = (("G(h)", 13), ("Gb(n)", 14), ("Gd(h)", 15))
+# Ce que PVGIS ne donne pas : la valeur « manquante » du dictionnaire EPW, comme dans le fichier EPW de PVGIS. Aucune
+# de ces colonnes ne sert au calcul d'EnergyPlus tant que le rayonnement du ciel est donné, sauf la neige et la pluie,
+# manquantes : ni neige au sol, ni pluie [S : EPW Data Dictionary].
+MANQUANTES = {10: "9999", 11: "9999", 16: "999999", 17: "999999", 18: "999999", 19: "9999", 22: "99", 23: "99",
+              24: "9999", 25: "99999", 26: "9", 27: "999999999", 28: "999", 29: "0.999", 30: "999", 31: "99",
+              32: "999", 33: "999", 34: "99"}
+COLONNES_EPW = 35
 
 
 @dataclass
@@ -72,15 +102,39 @@ class Controle:
         return not self.defauts
 
 
+def _deposer(chemin: Path, contenu: bytes) -> None:
+    """Écrit d'un coup : plusieurs études peuvent préparer le même lieu en même temps."""
+    provisoire = chemin.with_name(f"{chemin.stem}.{os.getpid()}.tmp")
+    provisoire.write_bytes(contenu)
+    os.replace(provisoire, chemin)
+
+
 def telecharger_pvgis(latitude: float, longitude: float, dossier, delai_s: float = 120.0) -> Path:
-    """L'année type de PVGIS pour ce point, au format EPW. Gardée dans `dossier` pour ne pas la redemander."""
+    """L'année type de PVGIS pour ce point, au format EPW, gardée dans `dossier`. Seule sa ligne LOCATION sert : le
+    fuseau du lieu et son altitude. Ses données ne servent plus (voir l'en-tête du module)."""
     dossier = Path(dossier)
     dossier.mkdir(parents=True, exist_ok=True)
     chemin = dossier / f"pvgis_{latitude:.3f}_{longitude:.3f}.epw"
     if not chemin.exists():
-        url = f"https://re.jrc.ec.europa.eu/api/v5_2/tmy?lat={latitude:.4f}&lon={longitude:.4f}&outputformat=epw"
+        url = f"{API_PVGIS}?lat={latitude:.4f}&lon={longitude:.4f}&outputformat=epw"
         with urllib.request.urlopen(url, timeout=delai_s) as reponse:
-            chemin.write_bytes(reponse.read())
+            _deposer(chemin, reponse.read())
+    return chemin
+
+
+def telecharger_pvgis_json(latitude: float, longitude: float, dossier, delai_s: float = 120.0) -> Path:
+    """L'année type de PVGIS pour ce point, au format JSON, en temps universel. Gardée dans `dossier`."""
+    dossier = Path(dossier)
+    dossier.mkdir(parents=True, exist_ok=True)
+    chemin = dossier / f"pvgis_tmy_{latitude:.3f}_{longitude:.3f}.json"
+    if not chemin.exists():
+        url = f"{API_PVGIS}?lat={latitude:.4f}&lon={longitude:.4f}&outputformat=json"
+        with urllib.request.urlopen(url, timeout=delai_s) as reponse:
+            contenu = reponse.read()
+        heures = json.loads(contenu)["outputs"]["tmy_hourly"]       # une réponse tronquée ne reste pas dans le cache
+        if len(heures) != HEURES_DE_L_ANNEE:
+            raise ValueError(f"PVGIS a rendu {len(heures)} heures au lieu de 8 760")
+        _deposer(chemin, contenu)
     return chemin
 
 
@@ -89,50 +143,14 @@ def fuseau(lignes_d_en_tete: Sequence[str]) -> float:
     return float(lignes_d_en_tete[0].split(",")[8])
 
 
-def decalage_du_rayonnement(lignes_d_en_tete: Sequence[str]) -> Optional[float]:
-    """L'« Irradiance Time Offset (h) » qu'un fichier de PVGIS écrit dans son en-tête, ou None : ce n'est pas un
-    fichier brut de PVGIS, ou il est déjà réécrit."""
-    en_tete = "\n".join(lignes_d_en_tete)
-    if MARQUE_HEURE_NORMALE in en_tete:
-        return None
-    trouve = _DECALAGE_PVGIS.search(en_tete)
-    return float(trouve.group(1)) if trouve else None
-
-
-def sinus_de_la_hauteur(latitude: float, longitude: float, jour: int, heure_utc: float) -> float:
-    """Le sinus de la hauteur du soleil, 0 sous l'horizon, le jour `jour` (1 à 365) à l'heure universelle donnée.
-
-    [S] Formules de Spencer (1971) pour la déclinaison et l'équation du temps, à 0,1° près environ : assez pour dire à
-    quelle heure tombe le soleil d'un fichier, pas pour un calcul d'ombre."""
-    g = 2.0 * math.pi / 365.0 * (jour - 1 + (heure_utc - 12.0) / 24.0)
-    declinaison = (0.006918 - 0.399912 * math.cos(g) + 0.070257 * math.sin(g) - 0.006758 * math.cos(2 * g)
-                   + 0.000907 * math.sin(2 * g) - 0.002697 * math.cos(3 * g) + 0.00148 * math.sin(3 * g))
-    equation_min = 229.18 * (0.000075 + 0.001868 * math.cos(g) - 0.032077 * math.sin(g) - 0.014615 * math.cos(2 * g)
-                             - 0.040849 * math.sin(2 * g))
-    angle = math.radians(15.0 * (heure_utc + longitude / 15.0 + equation_min / 60.0 - 12.0))
-    phi = math.radians(latitude)
-    return max(0.0, math.sin(phi) * math.sin(declinaison) + math.cos(phi) * math.cos(declinaison) * math.cos(angle))
-
-
-def correlation(xs: Sequence[float], ys: Sequence[float]) -> float:
-    """Le coefficient de corrélation de Pearson de 2 séries de même longueur."""
-    mx, my = sum(xs) / len(xs), sum(ys) / len(ys)
-    produit = sum((a - mx) * (b - my) for a, b in zip(xs, ys))
-    carres = math.sqrt(sum((a - mx) ** 2 for a in xs) * sum((b - my) ** 2 for b in ys))
-    return produit / carres if carres > 0 else 0.0
-
-
-def rang_pvgis(latitude: float, longitude: float, rayonnement: Sequence[float], decalage_h: float) -> int:
-    """Le décalage entier k d'une année type de PVGIS : la ligne h (de 1 à 8 760) y vient de l'heure ronde h - 1 - k de
-    sa série en temps universel, et son rayonnement est relevé à h - k + `decalage_h`, en temps universel.
-
-    k est celui qui colle le mieux le rayonnement global à la hauteur du soleil [D] (mesuré : 0 à Bordeaux et à
-    Würzburg, -1 à Lisbonne, 2 à Athènes)."""
-    def accord(k: int) -> float:
-        hauteurs = [sinus_de_la_hauteur(latitude, longitude, i // 24 + 1, i % 24 + 1 - k + decalage_h)
-                    for i in range(len(rayonnement))]
-        return correlation(hauteurs, rayonnement)
-    return max(DECALAGES_ESSAYES, key=accord)
+def ecrire_epw(lignes_d_en_tete: Sequence[str], donnees: Sequence[Sequence[str]], commentaire: str, sortie) -> Path:
+    """Un fichier EPW : l'en-tête donné, son commentaire 2 remplacé par `commentaire`, puis les lignes."""
+    en_tete = list(lignes_d_en_tete)
+    en_tete[6] = f"COMMENTS 2,{commentaire}"
+    sortie = Path(sortie)
+    sortie.parent.mkdir(parents=True, exist_ok=True)
+    _deposer(sortie, ("\n".join(en_tete + [",".join(d) for d in donnees]) + "\n").encode("utf-8"))
+    return sortie
 
 
 def _au_rang(serie: Sequence[float], x: float) -> float:
@@ -148,50 +166,65 @@ def _marque(chemin: Path) -> bool:
     return MARQUE_HEURE_NORMALE in "\n".join(lignes)
 
 
-def en_heure_normale(chemin, sortie=None) -> Path:
-    """L'année type de PVGIS réécrite comme EnergyPlus la lit : en heure normale du fuseau de sa ligne LOCATION.
+def _jours():
+    """Le mois et le jour de chaque jour d'une année de 365 jours."""
+    return [(d.month, d.day) for d in (datetime.date(2017, 1, 1) + datetime.timedelta(days=j) for j in range(365))]
 
-    Rend le fichier tel quel s'il n'est pas un fichier brut de PVGIS (sans « Irradiance Time Offset » dans son
-    en-tête) ou s'il porte déjà la marque. Voir l'en-tête du module pour la mesure qui fonde la réécriture.
-      - les grandeurs à l'instant (température, rosée, humidité, pression, ciel, vent, nuages...) : la ligne h prend
-        l'instant h de l'heure normale, celui de la ligne h - fuseau + 1 + k du fichier brut, un décalage entier ;
-      - le rayonnement global, direct et diffus : la ligne h prend sa valeur au milieu de l'heure, h - 0,5, interpolée
-        entre les 2 relevés qui l'entourent. Un relevé à l'instant vaut la moyenne de l'heure qu'il centre, au
-        premier ordre de la courbure du soleil [H] ; sans interpolation, l'écart resterait d'un tiers d'heure ;
-      - l'année, le mois, le jour et l'heure de chaque ligne ne bougent pas, la ligne LOCATION non plus.
-    Un fuseau qui n'est pas un nombre entier d'heures est arrondi pour les grandeurs à l'instant [H].
-    Le fichier rendu est gardé à côté du brut ; il est réécrit s'il ne porte pas la marque de la version en cours.
-    """
-    chemin = Path(chemin)
-    lignes = chemin.read_text(encoding="utf-8", errors="replace").splitlines()
-    en_tete = lignes[:LIGNES_D_EN_TETE]
-    decalage_h = decalage_du_rayonnement(en_tete)
-    donnees = [ligne.split(",") for ligne in lignes[LIGNES_D_EN_TETE:] if ligne.strip()]
-    if decalage_h is None or len(donnees) != HEURES_DE_L_ANNEE:
-        return chemin                   # pas un fichier brut de PVGIS, ou le contrôle dira ce qui manque
-    sortie = Path(sortie) if sortie else chemin.with_name(chemin.stem + "_heure_normale.epw")
+
+def lire_pvgis_json(chemin) -> dict:
+    """La réponse JSON de PVGIS, son horloge vérifiée : la ligne j est l'heure ronde j du temps universel d'une année
+    de 365 jours, le 1er janvier à 0 h pour j = 0, chaque mois pris dans l'année que dit « months_selected »."""
+    reponse = json.loads(Path(chemin).read_text(encoding="utf-8"))
+    heures = reponse["outputs"]["tmy_hourly"]
+    annees = {m["month"]: m["year"] for m in reponse["outputs"]["months_selected"]}
+    if len(heures) != HEURES_DE_L_ANNEE or sorted(annees) != list(range(1, 13)):
+        raise ValueError(f"{Path(chemin).name} : {len(heures)} heures et {len(annees)} mois, au lieu de 8 760 et 12")
+    jours = _jours()
+    for j, ligne in enumerate(heures):
+        mois, jour = jours[j // 24]
+        attendu = f"{annees[mois]:04d}{mois:02d}{jour:02d}:{j % 24:02d}00"
+        if ligne["time(UTC)"] != attendu:
+            raise ValueError(f"{Path(chemin).name} : l'heure {j} porte {ligne['time(UTC)']} au lieu de {attendu}")
+    return reponse
+
+
+def annee_type(chemin_json, lignes_d_en_tete: Sequence[str], sortie) -> Path:
+    """L'année type de PVGIS, lue en temps universel dans `chemin_json`, écrite en heure normale du fuseau de la ligne
+    LOCATION de `lignes_d_en_tete` (celles du fichier EPW de PVGIS, gardées sauf le commentaire 2). Voir l'en-tête du
+    module. Le fichier rendu est réécrit s'il ne porte pas la marque de la version en cours.
+
+    Un fuseau qui n'est pas un nombre entier d'heures est arrondi pour les grandeurs à l'instant [H]."""
+    sortie = Path(sortie)
     if sortie.exists() and _marque(sortie):
         return sortie
-    position = en_tete[0].split(",")
-    latitude, longitude, zone = float(position[6]), float(position[7]), fuseau(en_tete)
-    k = rang_pvgis(latitude, longitude, [float(d[COLONNES_DU_RAYONNEMENT[0]]) for d in donnees], decalage_h)
-    a_l_instant = round(1 + k - zone)
-    au_milieu = -0.5 - zone + k - decalage_h
-    series = {c: [float(d[c]) for d in donnees] for c in COLONNES_DU_RAYONNEMENT}
-    reecrit = []
-    for i, ligne in enumerate(donnees):
-        nouvelle = list(donnees[(i + a_l_instant) % HEURES_DE_L_ANNEE])
-        nouvelle[:5] = ligne[:5]        # année, mois, jour, heure, minute : ceux de la ligne
-        for c in COLONNES_DU_RAYONNEMENT:
-            nouvelle[c] = f"{max(0.0, _au_rang(series[c], i + au_milieu)):.2f}"
-        reecrit.append(nouvelle)
-    en_tete = list(en_tete)
-    en_tete[6] = (f"{en_tete[6]} ; {MARQUE_HEURE_NORMALE} : instants decales de {a_l_instant:+d} lignes, rayonnement "
-                  f"au milieu de l'heure ({au_milieu:+.3f} lignes), fuseau {zone:g}, rang PVGIS k = {k:d}")
-    provisoire = sortie.with_name(f"{sortie.stem}.{os.getpid()}.tmp")
-    provisoire.write_text("\n".join(en_tete + [",".join(d) for d in reecrit]) + "\n", encoding="utf-8")
-    os.replace(provisoire, sortie)      # plusieurs études peuvent préparer le même lieu en même temps
-    return sortie
+    reponse = lire_pvgis_json(chemin_json)
+    heures = reponse["outputs"]["tmy_hourly"]
+    annees = {m["month"]: m["year"] for m in reponse["outputs"]["months_selected"]}
+    entrees = reponse["inputs"]
+    decalage_h = float(entrees["location"]["irradiance_time_offset"])
+    zone = fuseau(lignes_d_en_tete)
+    series = {nom: [float(h[nom]) for h in heures] for nom, _ in AU_MILIEU_DE_L_HEURE}
+    jours = _jours()
+    donnees = []
+    for i in range(HEURES_DE_L_ANNEE):
+        mois, jour = jours[i // 24]
+        ligne = [str(annees[mois]), str(mois), str(jour), str(i % 24 + 1), "0", "?"] + [""] * (COLONNES_EPW - 6)
+        instant = heures[round(i + 1 - zone) % HEURES_DE_L_ANNEE]       # l'instant h = i + 1, en temps universel
+        for nom, colonne, forme in A_L_INSTANT:
+            ligne[colonne] = forme.format(float(instant[nom]))
+        ligne[COLONNE_ROSEE] = f"{_rosee(float(instant['T2m']), float(instant['RH'])):.2f}"
+        milieu = i + 0.5 - zone - decalage_h                            # au rang des relevés du satellite
+        for nom, colonne in AU_MILIEU_DE_L_HEURE:
+            ligne[colonne] = f"{max(0.0, _au_rang(series[nom], milieu)):.2f}"
+        for colonne, valeur in MANQUANTES.items():
+            ligne[colonne] = valeur
+        donnees.append(ligne)
+    meteo = entrees.get("meteo_data", {})
+    commentaire = (f"{MARQUE_HEURE_NORMALE} : annee type PVGIS ({meteo.get('radiation_db', '?')} et "
+                   f"{meteo.get('meteo_db', '?')} {meteo.get('year_min', '?')}-{meteo.get('year_max', '?')}) lue en "
+                   f"temps universel et ecrite en heure normale du fuseau {zone:g} ; rayonnement releve a HH:00 "
+                   f"{decalage_h:+.3f} h UTC et interpole au milieu de l'heure")
+    return ecrire_epw(lignes_d_en_tete, donnees, commentaire, sortie)
 
 
 def _donnees(chemin) -> List[List[str]]:
@@ -236,7 +269,9 @@ def controler(chemin) -> Controle:
 
 
 def _rosee(temperature_c: float, humidite_pc: float) -> float:
-    """La température de rosée, par la formule de Magnus."""
+    """La température de rosée, par la formule de Magnus, sur l'eau liquide [S : coefficients 17,62 et 243,12 °C de
+    Sonntag (1990), repris par le guide n° 8 de l'OMM]. Elle retrouve à 0,01 °C près la rosée du fichier EPW de PVGIS
+    hors des changements de mois (mesuré le 01/12/2026 à Bordeaux et à Athènes)."""
     humidite = min(100.0, max(1.0, humidite_pc))
     a, b = 17.62, 243.12
     gamma = math.log(humidite / 100.0) + a * temperature_c / (b + temperature_c)
@@ -281,17 +316,29 @@ def reparer_le_ciel(chemin, sortie=None) -> Path:
     return sortie
 
 
+def annee_type_de_pvgis(latitude: float, longitude: float, dossier) -> Path:
+    """L'année type de PVGIS pour ce point, en heure normale du lieu : le JSON en temps universel pour les données, la
+    ligne LOCATION du fichier EPW de PVGIS pour le fuseau. Un nom à elle dans le cache : le fichier réécrit par
+    l'ancienne voie (« _heure_normale.epw », jusqu'au 30/11/2026) n'est jamais pris pour elle."""
+    dossier = Path(dossier)
+    sortie = dossier / f"pvgis_tmy_{latitude:.3f}_{longitude:.3f}.epw"
+    if sortie.exists() and _marque(sortie):
+        return sortie
+    chemin_json = telecharger_pvgis_json(latitude, longitude, dossier)
+    en_tete = telecharger_pvgis(latitude, longitude, dossier).read_text(encoding="utf-8", errors="replace").splitlines()
+    return annee_type(chemin_json, en_tete[:LIGNES_D_EN_TETE], sortie)
+
+
 def preparer(latitude: float, longitude: float, dossier) -> tuple:
-    """(fichier météo prêt pour le calcul, contrôle). L'année type de PVGIS est réécrite en heure normale
-    (`en_heure_normale`) ; son ciel est réparé s'il est faux. Le contrôle dit l'un et l'autre."""
-    brut = telecharger_pvgis(latitude, longitude, dossier)
-    chemin = en_heure_normale(brut)
+    """(fichier météo prêt pour le calcul, contrôle). L'année type de PVGIS, écrite en heure normale
+    (`annee_type_de_pvgis`) ; son ciel est réparé s'il est faux. Le contrôle dit l'un et l'autre."""
+    chemin = annee_type_de_pvgis(latitude, longitude, dossier)
     controle = controler(chemin)
     if any("rayonnement du ciel" in d for d in controle.defauts):
         chemin = reparer_le_ciel(chemin)
         controle = controler(chemin)
         controle.remarques.insert(0, "le rayonnement du ciel du fichier d'origine était faux : il a été recalculé "
                                      "depuis l'humidité et la clarté du jour")
-    if chemin != brut and controle.bon:
+    if controle.bon and _marque(chemin):
         controle.remarques.append(REMARQUE_HEURE_NORMALE)
     return chemin, controle

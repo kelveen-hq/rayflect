@@ -1,6 +1,6 @@
 """Ce que le bâtiment échange avec le dehors par ses parois : le sol sous le plancher, le vent sur les façades.
 
-2 réglages qu'EnergyPlus prend par défaut sans le dire, et qui pèsent sur le résultat. Ils sont ici nommés,
+3 réglages qu'EnergyPlus prend par défaut sans le dire, et qui pèsent sur le résultat. Ils sont ici nommés,
 réglables depuis le fichier d'étude, et rappelés dans les hypothèses du compte rendu.
 
 LE SOL. Le plancher du niveau le plus bas échange avec un sol dont la température se donne mois par mois.
@@ -30,6 +30,12 @@ LE TERRAIN pèse autant que la loi. `terrain` dit ce qui freine le vent autour d
 et h = 4 + 4 v passe de 18 à 11 W/m².K pour un vent de 3 m/s à la station. Les parois ensoleillées sont alors
 plus chaudes et le besoin de froid monte : sur un immeuble de bureaux à Bordeaux, plusieurs mégawattheures
 par an. Le terrain vaut aussi pour la loi d'EnergyPlus.
+
+L'ALBÉDO DU SOL est la part du soleil que le sol renvoie vers les façades. EnergyPlus la prend à 0,2, toute l'année
+[S : son fichier de définition, objet Site:GroundReflectance, 12 valeurs mensuelles de 0 à 1, 0,2 par défaut ;
+la documentation en ligne ne cite pas ce défaut], sans que Rayflect écrive rien. `albedo_du_sol`, dans [lieu],
+le règle d'une seule valeur pour les 12 mois. Sans la clé, le fichier d'EnergyPlus reste ce qu'il était. La neige
+au sol, qu'EnergyPlus lit dans la météo, multiplie cette valeur par un modificateur qui vaut 1 par défaut.
 """
 
 from __future__ import annotations
@@ -45,6 +51,7 @@ TERRAIN_PAR_DEFAUT = "City"                 # celui que Honeybee donne à Energy
 TEMPERATURE_DU_SOL_PAR_DEFAUT_C = 18.0      # [S] ce qu'EnergyPlus prend quand rien n'est donné
 AMORTISSEMENT_DU_SOL = 0.4                  # [H] part de l'écart de l'air que le sol sous la dalle garde
 RETARD_DU_SOL_MOIS = 1                      # [H] le sol suit l'air avec un mois de retard
+ALBEDO_DU_SOL_PAR_DEFAUT = 0.2              # [S] ce qu'EnergyPlus prend quand Site:GroundReflectance est absent
 JOURS_PAR_MOIS = (31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)
 
 # LE VENT SELON LA HAUTEUR : v(z) = v_météo × (δ_météo / z_météo)^α_météo × (z / δ)^α.
@@ -111,6 +118,30 @@ def texte_du_sol(le_sol: Sol) -> str:
     """Le texte à ajouter au fichier d'EnergyPlus."""
     return ("\nSite:GroundTemperature:BuildingSurface,\n  "
             + ", ".join(f"{t:.1f}" for t in le_sol.temperatures_c) + ";\n")
+
+
+def verifier_l_albedo(valeur) -> None:
+    """Lève ValueError si l'albédo du sol n'est pas un nombre de 0 à 1 (un booléen n'en est pas un)."""
+    if isinstance(valeur, bool) or not isinstance(valeur, (int, float)) or not 0.0 <= valeur <= 1.0:
+        raise ValueError(f"albedo_du_sol : {valeur!r} ; l'albédo du sol est un nombre compris entre 0 et 1 "
+                         f"(0 : un sol qui ne renvoie rien, 1 : un sol qui renvoie tout)")
+
+
+def texte_de_l_albedo(albedo: Optional[float]) -> str:
+    """Le texte d'EnergyPlus qui fixe l'albédo du sol, le même les 12 mois. Vide quand il n'est pas donné : le
+    fichier reste alors celui d'avant, et EnergyPlus garde son 0,2."""
+    if albedo is None:
+        return ""
+    return "\nSite:GroundReflectance,\n  " + ", ".join([f"{albedo:g}"] * 12) + ";\n"
+
+
+def dire_l_albedo(albedo: Optional[float]) -> str:
+    """La ligne du compte rendu : l'albédo retenu et d'où il vient."""
+    if albedo is not None:
+        return f"albédo du sol : {albedo:g}, donné".replace(".", ",")
+    return (f"albédo du sol : {ALBEDO_DU_SOL_PAR_DEFAUT:g}, valeur par défaut d'EnergyPlus [H : un sol mixte ; un sol "
+            f"végétal l'été renvoie plutôt 0,15 à 0,18 (station SRRL du NREL à Golden, albédomètre CMP11, 2023 : "
+            f"autour de 0,16 l'été), un sol clair ou minéral davantage]").replace("0.2", "0,2")
 
 
 def vent_a_la_hauteur(vent_meteo_m_s: float, hauteur_m: float, terrain: str = "City") -> float:
