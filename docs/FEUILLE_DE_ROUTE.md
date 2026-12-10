@@ -1,5 +1,16 @@
 # Feuille de route
 
+> **Où suivre ce qui est prévu.** Ce document est le plan détaillé, branche par branche. Ce qui avance se suit en
+> ligne :
+>
+> - les [tickets](../../../issues) du dépôt, dont ceux marqués « good first issue »
+>   pour un premier pas ;
+> - le jalon public [« 0.4.0 »](../../../milestone/1) ;
+> - le jalon public [« Calculé contre mesuré »](../../../milestone/2) ;
+> - les [Discussions](../../../discussions), pour une idée encore floue.
+>
+> Le journal de ce qui est publié est dans [CHANGELOG.md](../CHANGELOG.md).
+
 Ce document liste les branches de travail qui ne sont pas encore faites. Pour chacune : ce qu'elle doit
 apporter, par quel moyen, ce qui a déjà été vérifié, et ce qui reste inconnu. Une branche n'est pas une
 promesse : tant qu'elle est ici, elle n'est pas dans le code.

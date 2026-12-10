@@ -3,7 +3,7 @@ message: "Pour citer Rayflect, merci d'utiliser ces informations. If you use Ray
 title: "Rayflect"
 abstract: "Rayflect compares low-tech building design choices hour by hour (solar shading, vegetation, openable windows, night ventilation, walls, Trombe walls, geothermal boreholes) and hands the calculation to EnergyPlus through Honeybee and Ladybug. Every figure carries its proof."
 type: software
-version: "0.3.0"
+version: "0.3.1"
 doi: "10.5281/zenodo.24728036"
 date-released: "2026-12-10"
 authors:
