@@ -12,7 +12,7 @@ outside the repository (`rayflect cache` says where).
 | Neighbouring buildings and their height | IGN's BD TOPO, France | `environnement` |
 | The building at an address: footprint, height, storeys, use, date, party walls | IGN geocoder (BAN), [RNB](https://rnb.beta.gouv.fr), IGN's BD TOPO, CSTB's [BDNB](https://bdnb.io) open API, France | `io/depuis_adresse` |
 | Electricity and gas prices | [Eurostat](https://ec.europa.eu/eurostat) | `energie` |
-| Carbon of materials | ADEME's [Base Empreinte](https://base-empreinte.ademe.fr), and ICE V3 cited by the IStructE; to be replaced by an EPD from the [INIES](https://www.base-inies.fr) database | `carbone` |
+| Carbon of materials | ADEME's [Base Empreinte](https://base-empreinte.ademe.fr), and ICE V3 cited by the IStructE; insulation, per m² and per unit of thermal resistance, from the ministry's default environmental data (INIES); to be replaced by an EPD from the [INIES](https://www.base-inies.fr) database | `carbone` |
 | A real year, hour by hour, since 1950 | ERA5-Land and ERA5 reanalyses from [Copernicus](https://climate.copernicus.eu), through the [Open-Meteo](https://open-meteo.com) archive API | `io/climats` |
 | The climate of 2040 to 2049 | 7 CMIP6 HighResMIP models, through the [Open-Meteo](https://open-meteo.com) climate API | `io/climats` |
 

@@ -13,12 +13,17 @@ LES SOURCES.
     à la limite de 19 °C. Les recommandations du secteur (guides des ARS et fiches d'hygiène des EHPAD, plan
     grand froid) visent 21 à 22 °C dans les chambres et les lieux de vie : la table retient 21 °C, le bas de la
     fourchette.
-  - Hôtel : R241-26 s'applique (19 °C) ; la pratique hôtelière est souvent 20 à 21 °C, sans source publiée à
-    citer : 19 °C gardé.
+  - Hôtel (l'usage « hebergement » de rayflect.hypotheses) : R241-26 s'applique (19 °C) ; la pratique hôtelière est
+    souvent 20 à 21 °C, sans source publiée à citer : 19 °C gardé. La RE2020 tient aussi 19 °C et 26 °C en occupation
+    pour les hôtels, partie nuit et partie jour (méthode Th-BCE 2020 consolidée, p. 24, usages 8 à 11).
+  - Commerce (`retail`, l'usage « commerce » de rayflect.hypotheses) : R241-26 et R241-30 ; la RE2020 tient les mêmes
+    19 °C et 26 °C (Th-BCE, p. 25, usage 17).
   - Industrie ou artisanat de 8 h à 18 h (`industrial_8_18h`, l'usage « activite » de rayflect.hypotheses) : la RE2020
     le chauffe à 15 °C en occupation et le refroidit à 26 °C (annexe III de l'arrêté du 4 août 2021, méthode Th-BCE
     2020 consolidée en mars 2026, p. 25, usage 24) ; 15 °C est sous la limite de 19 °C de R241-26. La clé
     `industrial` garde ses 19 °C.
+  - Industrie ou artisanat en 3 × 8 h (`industrial_3x8`, l'usage « industrie_3x8 » de rayflect.hypotheses) : les mêmes
+    15 °C et 26 °C (Th-BCE, p. 25, usage 23).
 """
 from __future__ import annotations
 
@@ -35,6 +40,12 @@ SOURCE_SANTE = ("code de l'énergie, art. R241-28 (santé et hébergement de per
 
 SOURCE_INDUSTRIE_8_18H = ("RE2020, méthode Th-BCE 2020 consolidée, p. 25, usage 24 « industries ou artisanats 8 h à "
                           "18 h » : 15 °C en occupation, 26 °C en froid")
+SOURCE_INDUSTRIE_3X8 = ("RE2020, méthode Th-BCE 2020 consolidée, p. 25, usage 23 « industries ou artisanats 3x8h » : "
+                        "15 °C en occupation, 26 °C en froid")
+SOURCE_HOTEL = (SOURCE_CODE_ENERGIE + " ; pratique hôtelière 20 à 21 °C non sourcée, non retenue ; la RE2020 retient "
+                "aussi 19 °C et 26 °C pour les hôtels (méthode Th-BCE 2020 consolidée, p. 24, usages 8 à 11)")
+SOURCE_COMMERCE = (SOURCE_CODE_ENERGIE + " ; la RE2020 retient aussi 19 °C et 26 °C pour les commerces (méthode "
+                   "Th-BCE 2020 consolidée, p. 25, usage 17)")
 
 # usage (`building_type` de la requête) -> (chauffage °C, froid °C, source)
 CONSIGNES_PAR_USAGE: Dict[str, Tuple[float, float, str]] = {
@@ -43,11 +54,12 @@ CONSIGNES_PAR_USAGE: Dict[str, Tuple[float, float, str]] = {
     "residential_collective": (19.0, 26.0, SOURCE_CODE_ENERGIE),
     "office": (19.0, 26.0, SOURCE_CODE_ENERGIE),
     "education": (19.0, 26.0, SOURCE_CODE_ENERGIE),
-    "retail": (19.0, 26.0, SOURCE_CODE_ENERGIE),
-    "hotel": (19.0, 26.0, SOURCE_CODE_ENERGIE + " ; pratique hôtelière 20 à 21 °C non sourcée, non retenue"),
+    "retail": (19.0, 26.0, SOURCE_COMMERCE),
+    "hotel": (19.0, 26.0, SOURCE_HOTEL),
     "industrial": (19.0, 26.0, SOURCE_CODE_ENERGIE),
     "healthcare": (21.0, 26.0, SOURCE_SANTE),
     "industrial_8_18h": (15.0, 26.0, SOURCE_INDUSTRIE_8_18H),
+    "industrial_3x8": (15.0, 26.0, SOURCE_INDUSTRIE_3X8),
 }
 
 

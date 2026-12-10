@@ -40,7 +40,7 @@ On Windows, then on Linux and macOS:
 Then `rayflect cache`: if a line is printed, Rayflect is installed (on Windows the command is
 `.venv\Scripts\rayflect`; elsewhere, `.venv/bin/rayflect`). The first study, a 2-storey office building in Bordeaux
 described by its figures and 4 ways of keeping it cool, is written out in full in the
-[installation guide](docs/INSTALLATION.md#4-une-première-étude-sans-maquette) (in French). Once its `essai.toml` file
+[installation guide](docs/INSTALLATION.en.md#4-a-first-study-without-a-model). Once its `essai.toml` file
 is created:
 
 ```bash
@@ -64,6 +64,8 @@ With an IFC model: `rayflect releve building.ifc` says what was read and what is
   `rayflect proposer` starts from the goals and looks for the measures that meet them.
 
 The detail, the modules and the verifications: [docs/CONTENTS.en.md](docs/CONTENTS.en.md).
+Which input is enough for which question (figures, footprint and height, model):
+[docs/NIVEAU_DE_DETAIL.md](docs/NIVEAU_DE_DETAIL.md) (in French).
 ## A real report
 
 Excerpt from [exemples/ponts_thermiques](exemples/ponts_thermiques/LISEZMOI.md) (in French): 16 dwellings on 4 storeys
@@ -72,11 +74,11 @@ in Bordeaux, built between 1989 and 2000, as they are then with the walls insula
 
 | | as is | walls insulated outside |
 |---|---:|---:|
-| thermal bridges, W/K | 374 | 131 |
+| thermal bridges, W/K | 370 | 130 |
 | heating need without bridges, kWh | 29,925 | 25,166 |
-| heating need with bridges, kWh | 39,372 | 28,707 |
+| heating need with bridges, kWh | 39,279 | 28,691 |
 | gain of external insulation, without bridges | | 4,759 kWh (16 %) |
-| gain of external insulation, with bridges | | 10,665 kWh (27 %) |
+| gain of external insulation, with bridges | | 10,588 kWh (27 %) |
 
 Counting the bridges doubles the gain of external insulation in this building. The report also says what is assumed,
 for example the position of the windows in the wall, marked `[H]`.

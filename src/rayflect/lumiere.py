@@ -148,10 +148,69 @@ def _par_piece(resultats, nom_de_sortie: str) -> Dict[str, list]:
     return rendu
 
 
-def lire(resultats, occupe: Sequence[bool]) -> Dict[str, dict]:
-    """Par pièce : l'autonomie, l'éclairement médian, l'excès et l'éblouissement, au centre et au bord de baie."""
+def _par_baie(resultats, nom_de_sortie: str) -> Dict[str, list]:
+    rendu = {}
+    for serie in resultats.data_collections_by_output_name(nom_de_sortie):
+        # Ladybug range le nom de la baie sous « Zone » : la clé de la sortie d'EnergyPlus, pas une pièce.
+        cle = next((v for k, v in serie.header.metadata.items() if k != "type"), "?")
+        rendu[str(cle).upper()] = list(serie.values)
+    return rendu
+
+
+def fermer_les_baies(eclairement: Dict[str, list], eblouissement: Dict[str, list], par_baie: Dict[str, list],
+                     baies: Dict[str, tuple]) -> None:
+    """Retire de l'éclairement d'un capteur, heure par heure, ce que chaque baie à 2 états ne laisse pas passer fermée.
+
+    `eclairement` et `eblouissement` : par pièce (en majuscules), calculés baies OUVERTES (rayflect.fermetures) ;
+    `par_baie` : par baie, sa part de l'éclairement de ce capteur (la sortie « Daylighting Window Reference Point »
+    d'EnergyPlus) ; `baies` : par baie, (pièce, états heure par heure à 1 fermée, transmission de la baie fermée).
+    Fermée, une baie laisse passer τ de sa part : 0 pour un volet plein, la transmission de la toile d'un store.
+
+    L'éblouissement suit [D] : l'indice de Hopkinson somme des termes en L^1,6 / (Lb + 0,07 ω^0,5 L), L la luminance
+    des baies vues et Lb celle du fond ; quand toutes les luminances changent d'un même facteur k, chaque terme change
+    de k^0,6 et l'indice de 6 × log10(k). k est pris égal au rapport des éclairements, fermé sur ouvert : exact quand
+    toutes les baies de la pièce se ferment ensemble et de même transmission, approché sinon. Sans lumière, pas
+    d'éblouissement : 0. Les séries sont modifiées en place."""
+    retire: Dict[str, list] = {}
+    for baie, (piece, etats, transmission) in baies.items():
+        piece = str(piece).upper()
+        part = par_baie.get(baie.upper())
+        if piece not in eclairement or part is None:
+            continue
+        moins = retire.setdefault(piece, [0.0] * len(eclairement[piece]))
+        for k, ferme in enumerate(etats[:len(moins)]):
+            if ferme:
+                moins[k] += (1.0 - transmission) * part[k]
+    for piece, moins in retire.items():
+        ouvert = eclairement[piece]
+        ferme = [max(0.0, e - m) for e, m in zip(ouvert, moins)]
+        indice = eblouissement.get(piece)
+        if indice is not None:
+            for k, (e, f) in enumerate(zip(ouvert, ferme)):
+                if f < e:
+                    indice[k] = 0.0 if f <= 0.0 else max(0.0, indice[k] + 6.0 * math.log10(f / e))
+        eclairement[piece] = ferme
+
+
+def lire(resultats, occupe: Sequence[bool], baies: Optional[Dict[str, tuple]] = None) -> Dict[str, dict]:
+    """Par pièce : l'autonomie, l'éclairement médian, l'excès et l'éblouissement, au centre et au bord de baie.
+
+    `baies` : les baies à 2 états du scénario (rayflect.fermetures), dont la lumière est calculée ouverte et se
+    corrige ici heure par heure."""
     centre, bord = _par_piece(resultats, ECLAIREMENT), _par_piece(resultats, ECLAIREMENT_DU_BORD)
     dgi, dgi_bord = _par_piece(resultats, EBLOUISSEMENT), _par_piece(resultats, EBLOUISSEMENT_DU_BORD)
+    if baies:
+        from rayflect.fermetures import ECLAIREMENTS_PAR_BAIE
+
+        for eclairement, eblouissement, sortie in ((centre, dgi, ECLAIREMENTS_PAR_BAIE[0]),
+                                                   (bord, dgi_bord, ECLAIREMENTS_PAR_BAIE[1])):
+            majuscules = {k.upper(): v for k, v in eclairement.items()}
+            indices = {k.upper(): v for k, v in eblouissement.items()}
+            fermer_les_baies(majuscules, indices, _par_baie(resultats, sortie), baies)
+            for k in list(eclairement):
+                eclairement[k] = majuscules[k.upper()]
+            for k in list(eblouissement):
+                eblouissement[k] = indices[k.upper()]
     bilan = {}
     for nom, valeurs in centre.items():
         heures = sorted(e for e, o in zip(valeurs, occupe) if o)

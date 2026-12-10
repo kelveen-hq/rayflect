@@ -324,6 +324,7 @@ def extraire(chemin_export: Path) -> dict:
                     refus["bureau : aucun DPE sur factures valable (année, surface)"] += 1
                     continue
             annee = int(info.get("annee") or fl(f["annee_construction"]))
+            du_dpe = periode_du_dpe(classe, info, annee)
             banc.append({"id": gid, "classe": classe, "commune": commune_de[gid], "commune_nom": nom_de[commune_de[gid]],
                          "point": list(point_de[commune_de[gid]]), "annee_construction": annee, "niveaux": niveaux,
                          "emprise_m2": round(emprise[gid], 1), "hauteur_m": round(h, 2),
@@ -332,7 +333,8 @@ def extraire(chemin_export: Path) -> dict:
                                   "azimut_avant_deg": round(p["azimut_avant_deg"], 1), "compacite": round(p["compacite"], 2),
                                   "secteurs": p["secteurs"],
                                   "parts_mitoyennes": [round(x, 2) for x in p["parts_mitoyennes"]],
-                                  "mitoyennes": mitoyens}})
+                                  "mitoyennes": mitoyens},
+                         **({"periode_du_dpe": du_dpe} if du_dpe else {})})
             retenus += 1
     banc.sort(key=lambda b: (b["classe"] != "logement", b["id"]))
     return {"banc": "consommations mesurées", "methode": "verification/consommations_mesurees/LISEZMOI.md",
@@ -361,10 +363,31 @@ PROVENANCES = {
     "dpe": ("[S] DPE représentatif des logements : part vitrée (pourcentage_surface_baie_vitree_exterieur), générateur, "
             "consommation 5 usages en énergie finale ; surface habitable [S], ou 0,8 × plancher [H] ; "
             "releve_sur_dpe [D] : le contrôle de périmètre"),
+    "periode_du_dpe": ("[S] ce que dit le DPE de l'année de construction : année (annee_construction_dpe), sinon période "
+                       "(periode_construction_dpe, DPE représentatif des logements) ; periodes [D] : les périodes de "
+                       "Rayflect qu'il permet ; desaccord [D] : vrai quand la période de annee_construction n'en est pas "
+                       "(rayflect.io.depuis_adresse.periodes_du_dpe). L'année retenue reste celle des fichiers fonciers"),
     "pave": ("[D] du contour (table batiment_groupe) : proportions du plus petit rectangle englobant à l'aire de l'emprise, "
              "azimut de l'avant (Lambert-93), compacité ; parts_mitoyennes : part du contour de chaque côté qui touche "
              "un voisin à 1 m près ; mitoyennes : celles d'au moins 0,5 [H : seuils]"),
 }
+
+
+def periode_du_dpe(classe: str, info: dict, annee: int) -> Optional[dict]:
+    """Ce que le DPE dit de la construction, et s'il contredit l'année retenue (la même règle que le relevé par
+    adresse) ; None quand le DPE n'en dit rien."""
+    from rayflect.io.depuis_adresse import periode, periodes_du_dpe
+
+    if classe == "logement":
+        dpe = info["dpe"]
+    else:                               # le DPE tertiaire le plus récent qui dit une année
+        dpes = sorted(info["dpes"], key=lambda d: d.get("date_etablissement_dpe") or d.get("date_reception_dpe") or "")
+        dpe = next((d for d in reversed(dpes) if fl(d.get("annee_construction_dpe"))), {})
+    an_dpe = fl(dpe.get("annee_construction_dpe"))
+    dit, permises = periodes_du_dpe(dpe.get("periode_construction_dpe"), int(an_dpe) if an_dpe else None)
+    if not permises:
+        return None
+    return {"dit": dit, "periodes": permises, "desaccord": periode(annee) not in permises}
 
 
 def _surface_habitable(dpe: dict, plancher: float) -> Tuple[float, str]:
@@ -441,6 +464,8 @@ def main(argv: List[str]) -> int:
     sortie.write_text(ecrire(rendu), encoding="utf-8")
     for classe in ("logement", "bureau"):
         print(f"{classe} : {sum(1 for b in rendu['batiments'] if b['classe'] == classe)} bâtiments")
+    contredits = [b["id"] for b in rendu["batiments"] if (b.get("periode_du_dpe") or {}).get("desaccord")]
+    print(f"  année de construction contredite par le DPE : {len(contredits)} ({', '.join(contredits) or 'aucun'})")
     for raison, n in rendu["ecartes"].items():
         print(f"  écartés, {raison} : {n}")
     print(f"-> {sortie}")

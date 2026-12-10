@@ -22,6 +22,10 @@ va plus vite ; les chiffres du niveau 1 bougent alors de 0 à 3 °C.h.
 
 ## Ce qu'elle rend
 
+Les chiffres de cet exemple datent d'avant le 10/12/2026, quand Rayflect ne comptait pas les ponts thermiques ; ils ne
+sont pas rejoués. Pour les retrouver, écrire `ponts_thermiques = false` en tête de l'étude ; sans cette ligne, les
+ponts sont comptés et les besoins changent (rayflect.ponts_thermiques).
+
 L'étage (niveau 1, sous le toit), en degrés-heures d'inconfort à la façon de la RE2020 (ordre de grandeur) et en
 heures d'occupation au-dessus de 26 °C, classés par écart au bâtiment tel quel. Calculé le 07/12/2026, EnergyPlus 25.2,
 ombres chaque jour.
@@ -110,32 +114,65 @@ Rayflect repère ces canicules par les indicateurs biométéorologiques, la sour
 rayflect etude exemples/comportements/fourchette.toml
 ```
 
-12 simulations d'une année. Calculé le 09/12/2026, EnergyPlus 25.2, ombres chaque jour, l'étage (pièce la plus
-chaude) ; « mesuré », puis [jamais ; toujours] :
+12 simulations d'une année. Calculé le 10/12/2026, EnergyPlus 25.2, ombres chaque jour, ponts thermiques comptés,
+l'étage (niveau 1, pièce la plus chaude) ; « mesuré », puis [jamais ; toujours] :
 
 | Scénario | Chauffage (kWh) | Degrés-heures (°C.h) | Heures > 26 °C |
 |---|---|---|---|
-| tel quel | 17 403 [17 397 ; 17 409] | 1342 [2611 ; 780] | 734 [870 ; 623] |
-| nuits ouvertes | 17 405 [17 397 ; 17 410] | 667 [2611 ; 398] | 600 [870 ; 444] |
-| BSO manuels au sud | 21 227 [17 397 ; 17 430], hors de l'étendue | 992 [2611 ; 544] | 654 [870 ; 537] |
-| casquette au sud | 19 533 [19 528 ; 19 536] | 924 [1814 ; 546] | 645 [766 ; 535] |
+| tel quel | 20 837 [20 832 ; 20 841] | 1204 [2197 ; 739] | 694 [808 ; 587] |
+| nuits ouvertes | 20 838 [20 832 ; 20 843] | 663 [2197 ; 413] | 563 [808 ; 429] |
+| BSO manuels au sud | 24 688 [20 832 ; 20 862], hors de l'étendue | 916 [2197 ; 536] | 625 [808 ; 505] |
+| casquette au sud | 23 023 [23 020 ; 23 026] | 841 [1524 ; 528] | 612 [725 ; 508] |
 
-Le compte rendu le dit en une phrase : **le classement s'inverse** pour les 3 grandeurs.
+Le rez-de-chaussée (niveau 0), en degrés-heures : tel quel 145 [266 ; 103] ; nuits ouvertes 77 [266 ; 63] ; BSO
+manuels 41 [266 ; 25] ; casquette 26 [33 ; 20].
 
-- **Les nuits ouvertes contre la casquette.** Comme mesuré, les nuits ouvertes font mieux (667 °C.h contre 924, 600 h
-  contre 645) ; quand personne ne manœuvre, la casquette fait mieux (1814 contre 2611, 766 h contre 870) : elle agit
-  sans les occupants, les nuits ouvertes n'agissent que par eux.
-- **Les BSO manuels et le chauffage.** La valeur mesurée sort de l'étendue : 21 227 kWh, quand ni « jamais »
-  (17 397) ni « toujours » (17 430) ne dépassent 17 430. La population mesurée des bureaux garde 25 % des BSO baissés
+- **Les nuits ouvertes contre la casquette.** Comme mesuré, les nuits ouvertes font mieux (663 °C.h contre 841, 563 h
+  contre 612) ; quand personne ne manœuvre, la casquette fait mieux (1524 contre 2197, 725 h contre 808) : elle agit
+  sans les occupants, les nuits ouvertes n'agissent que par eux. Le compte rendu le dit : le classement s'inverse.
+- **Les BSO manuels et le chauffage.** La valeur mesurée sort de l'étendue : 24 688 kWh, quand ni « jamais »
+  (20 832) ni « toujours » (20 862) ne dépassent 20 862. La population mesurée des bureaux garde 25 % des BSO baissés
   en permanence, hiver compris ; « à chaque occasion » ne baisse que s'il fait chaud. Rien n'impose jamais ≤ mesuré ≤
   toujours, et l'outil ne l'impose pas.
-- **BSO manuels et casquette, l'été** : à égalité ou presque à chaque occasion (544 et 546 °C.h), la casquette
-  devant comme mesuré (924 contre 992), loin devant quand personne ne baisse.
-- **Les 2 bornes se recoupent avec la première étude.** « toujours » rejoue le bâtiment tel quel de `etude.toml`
-  (17 409 kWh, 780 °C.h, 623 h) et ses nuits ouvertes toutes (398 °C.h, 444 h) ; « jamais » rejoue ses fenêtres
-  jamais ouvertes (2611 °C.h, 870 h).
-- Le jour, les fenêtres du bâtiment tel quel s'ouvrent 151 jours occupés sur 251 au point mesuré : 1342 °C.h, entre
-  780 et 2611.
+
+### En option : la loi de Rijal dans les bureaux non climatisés
+
+`fourchette_bureaux_loi_de_rijal = true`, en tête d'une étude de bureau non climatisé avec la fourchette, remplace au
+point mesuré, aux heures d'occupation, les 60 % des jours ouverts par la loi de Rijal et al. 2008, mesurée dans des
+bureaux du Royaume-Uni en toutes saisons : la part des fenêtres ouvertes selon la température opérative de chaque
+pièce et celle du dehors, évaluée par EnergyPlus à chaque pas de temps, sans les seuils de la RE2020. La nuit garde
+sa part mesurée ; les 2 bornes ne changent pas. Elle est refusée sans fourchette, hors bureau ou sous climatisation
+(la source exclut ses bâtiments climatisés).
+
+Résultat de l'option sur la même étude, même calcul, point mesuré seul (les bornes sont celles du tableau ci-dessus) :
+
+| Scénario | Chauffage (kWh) | Degrés-heures (°C.h) | Heures > 26 °C |
+|---|---|---|---|
+| tel quel | 31 449 (défaut 20 837) | 733 (défaut 1204) | 559 (défaut 694) |
+| nuits ouvertes | 31 454 (défaut 20 838) | 462 (défaut 663) | 447 (défaut 563) |
+| BSO manuels au sud | 35 654 (défaut 24 688) | 565 (défaut 916) | 501 (défaut 625) |
+| casquette au sud | 34 040 (défaut 23 023) | 522 (défaut 841) | 489 (défaut 612) |
+
+Le rez-de-chaussée, en degrés-heures : tel quel 113, nuits ouvertes 85, BSO manuels 53, casquette 44.
+
+- **La loi ouvre peu l'hiver, beaucoup l'été.** Relevé dans le calcul, aux heures où elle joue, sur le bâtiment tel
+  quel : 14 % de l'aire ouvrable en hiver (décembre à février), 47 % en mi-saison, 80 % l'été (juin à août), 47 %
+  sur l'année. La source le dit dans le même ordre (« le plus bas en hiver, le plus haut en été », p. 6) ; ses
+  fenêtres étaient trouvées ouvertes 39 % du temps sur toute l'enquête (p. 22, tableau 1 : 8 784 sur 22 486 [D]),
+  sous un climat plus frais que Bordeaux.
+- **Le chauffage en sort à +51 %** (20 837 → 31 449 kWh tel quel), hors de l'étendue, par le haut : 14 % de l'aire
+  ouvrable ouverte aux heures de bureau l'hiver, sans seuil, quand « toujours » ne s'ouvre qu'au-dessus de 24 °C
+  dedans et de 14 °C dehors. C'est une BORNE HAUTE : la source relève un état ouvert ou fermé, pas un angle ; une
+  fenêtre « ouverte » l'hiver est souvent un châssis entrebâillé, et Rayflect l'ouvre sur toute l'aire ouvrable [H].
+  La bande morte de la source (±2 K autour de la température de confort, où chaque fenêtre garde son état) n'est pas
+  jouée. C'est pourquoi la loi reste une option : pour en faire le défaut, il manque une part d'aire ouverte en
+  hiver, mesurée en bureaux et sourcée.
+- **L'été, le point mesuré rejoint « toujours ».** À l'étage, 733 °C.h contre 739 à chaque occasion : la loi ouvre
+  80 % l'été, chaque jour, quand le défaut ferme 4 jours sur 10. Les heures au-dessus de 26 °C passent même sous
+  « toujours » (559 contre 587) : la loi ouvre aussi sous 24 °C dedans, où « toujours » reste fermé. Au
+  rez-de-chaussée de la casquette, elle sort de l'étendue par le haut (44 °C.h contre 33 et 20) : sans seuil, elle
+  ouvre aussi quand il fait plus chaud dehors que dedans, la cause probable [H], non vérifiée.
+- **Le classement s'inverse aussi** entre les nuits ouvertes et la casquette (462 °C.h contre 522 au point mesuré).
 
 « jamais » et « toujours » sont écrits dans `occupants_jamais` et `occupants_toujours`, à côté de `resultats.json`,
 qui est celui du point mesuré avec la clé `fourchette_des_occupants`.
@@ -147,8 +184,12 @@ qui est celui du point mesuré avec la clé `fourchette_des_occupants`.
   `assiduite_en_occupation` dit alors la part des jours occupés où l'on ouvre aussi le jour, 1 par défaut),
   `part_des_occupants` (la part des fenêtres ouvertes à chaque unité de la plage, un nombre ou une entrée du
   catalogue, dont « renoptim_nuit_selon_canicule ») et `type_d_ouvrant` (l'aire que l'ouvrant libère : francaise,
-  anglaise, italienne, soufflet, oscillo_battant, coulissant). La clé `loi` existe aussi, à l'essai : voir l'en-tête
-  de `src/rayflect/aeration.py`.
+  anglaise, italienne, soufflet, oscillo_battant, coulissant). Les clés `loi` (« haldi_robinson_2009 » selon la
+  température du dehors, « rijal_2008 » selon celle de la pièce et du dehors) et `loi_en_occupation` (la loi de la
+  pièce aux heures d'occupation, la plage gardant sa part) existent aussi, à l'essai.
   Voir l'en-tête de `src/rayflect/aeration.py`.
+- `fourchette_bureaux_loi_de_rijal = true` (en tête de l'étude), en option : le point « mesuré » d'un bureau non
+  climatisé joue la loi de Rijal aux heures d'occupation, à la place des 60 % des jours ouverts ; le chauffage en sort
+  en borne haute. Voir l'en-tête de `src/rayflect/fourchette.py`.
 - `appareil` : `puissance_w`, `heures`, `jours`, `mois`, `niveau`, `part_radiative`, `nom`. Voir l'en-tête de
   `src/rayflect/appareils.py`.

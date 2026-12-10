@@ -117,6 +117,11 @@ def test_isoler_baisse_la_puissance_de_pac_requise(decrit):
     sys_ = decrit["systemes"]["scenarios"]
     assert sys_["murs isolés"]["chauffage"]["puissance_requise_kw"] < sys_["sans"]["chauffage"]["puissance_requise_kw"]
     assert sys_["murs isolés"]["ecart_jour_de_base_kw"] < 0
+    # la régression sur des machines certifiées, et à côté la convention de la Th-BCE, un majorant
+    for nom in ("sans", "murs isolés"):
+        ch = sys_[nom]["chauffage"]
+        assert 0 < ch["puissance_requise_kw"] < ch["puissance_requise_par_convention_kw"]
+    assert "par convention, faute d'essai" in etude.presenter(decrit)
     # la machine est celle de la référence, dimensionnée sur son jour de base : pas d'appoint ce jour-là
     assert sys_["murs isolés"]["chauffage"]["puissance_generateur_kw"] == sys_["sans"]["chauffage"]["puissance_generateur_kw"]
 

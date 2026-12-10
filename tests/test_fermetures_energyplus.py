@@ -35,7 +35,10 @@ from rayflect import etude, fermetures  # noqa: E402
 VITRAGE_M2 = 20.0
 UW = 2.6                    # le double vitrage de la période 1975-1988 (rayflect.hypotheses.VITRAGES)
 CHAUFFAGE_C = 19.0          # la consigne de chauffage du logement
-ETUDE = '''usage = "logement"
+# Sans les ponts thermiques comptés par défaut (rayflect.ponts_thermiques) : le pont du balcon se mesure seul ; avec
+# eux, il remplacerait la liaison plancher / mur sous sa dalle, et le chauffage ne bougerait presque pas (-74 kWh).
+ETUDE = '''ponts_thermiques = false
+usage = "logement"
 fenetres = "fermees"
 climatisation = true
 ombres_tous_les_n_jours = 30

@@ -18,12 +18,31 @@ promesse : tant qu'elle est ici, elle n'est pas dans le code.
 Repères : **mesuré** veut dire essayé pour de bon, avec la date ; **non essayé** veut dire que le moyen est
 connu mais que personne ne l'a encore fait tourner ici.
 
+## Ce que d'autres outils ouverts nous apprennent (noté le 10/12/2026, non essayé)
+
+Des outils libres voisins sont parus récemment. Ce qu'on en retient pour Rayflect, et ce qu'on laisse :
+
+- **Un serveur pour assistants** : EnergyPlus-MCP (LBNL) et OpenStudio-MCP (NLR) existent ; les lire avant d'écrire
+  le nôtre, qui travaillerait sur le fichier d'étude et le compte rendu. Ticket [12](../../../issues/12).
+- **Une note de confiance sur les entrées** d'un relevé par adresse, à la manière de BatExplore, pondérée par le
+  poids mesuré de chaque entrée. Ticket [17](../../../issues/17).
+- **Lire une emprise en GeoJSON**, le format des données ouvertes de bâtiments et des outils de quartier comme
+  Buildings.city. Ticket [18](../../../issues/18). Fait le 10/12/2026 (`io/depuis_geojson`) : un seul bâtiment par
+  relevé, le même bâtiment commun que par adresse ; le quartier reste laissé de côté.
+- **Dire quel niveau de détail suffit pour quelle question**, comme le fait le guide « How deep should your twin
+  go? » pour les jumeaux numériques. Ticket [19](../../../issues/19).
+- **Laissé de côté** : la simulation de quartier et les archétypes prédits, la détection de défauts en exploitation
+  (Open-FDD), les réseaux d'automates (BACnet Studio), l'apprentissage de lois de commande (Sinergym). Rayflect
+  sert à choisir en conception, sur un bâtiment. Ces outils deviendraient utiles le jour où l'on confronte le
+  calcul à des mesures d'exploitation.
+
 ## Ce qui existe aujourd'hui
 
 - Lecture d'une maquette IFC, conversion en bâtiment calculable, zones de façade et noyau.
 - Hypothèses d'usage, d'aération et de parois, chacune avec son origine.
-- Ponts thermiques de liaison, sur demande (`ponts_thermiques = true`, rayflect.ponts_thermiques) : les 5 liaisons
-  de la 3CL-DPE 2021, ψ selon le type d'isolation, longueurs lues sur la géométrie, posés dans le U des murs.
+- Ponts thermiques de liaison, comptés par défaut depuis le 10/12/2026 (`ponts_thermiques = false` rend l'ancien
+  calcul ; rayflect.ponts_thermiques) : les 5 liaisons de la 3CL-DPE 2021, ψ selon le type d'isolation, longueurs lues
+  sur la géométrie, posés dans le U des murs ; refends seulement si le nombre de logements est donné.
 - Protections : casquette, joues, balcon (avec, sur demande, le pont thermique de sa dalle), lames horizontales
   et verticales, lames à 2 positions, lames pilotées, BSO à 4 pilotages dont les occupants réels, store banne et
   store vertical en toile.
@@ -47,7 +66,8 @@ connu mais que personne ne l'a encore fait tourner ici.
   ressentie), pointes de chauffage et de froid de l'année type, par scénario.
 - Systèmes réels, à la demande (`systemes`, exemple `exemples/systemes`) : PAC air-eau et air-air au COP de chaque heure,
   appoint, bivalence ; chaudières, effet Joule, réseau de chaleur et poêles par la 3CL-DPE 2021 ; climatiseur à l'EER de
-  chaque heure ; puissance de PAC requise par scénario et son écart à la référence ; émetteurs par niveau et par pièce.
+  chaque heure ; puissance de PAC requise par scénario et son écart à la référence (air-eau : régression sur des
+  machines certifiées, et à côté la convention de la Th-BCE, un majorant) ; émetteurs par niveau et par pièce.
 - Émetteur de chauffage : part rayonnante de l'émetteur type de l'usage, ou donnée ; le rayonnement réchauffe les
   parois et compte dans le besoin de chauffage.
 - Variantes de conception : un scénario change le vitrage d'une façade (baies agrandies, bandeau, tout vitré,
@@ -129,7 +149,8 @@ d'Open-Meteo sont gratuites pour un usage non commercial seulement, et limitées
 occupants vivent à l'heure légale, heure d'été comprise, et ferment les 11 jours fériés du code du travail (bureau,
 enseignement). Ce qui reste : l'heure d'été d'EnergyPlus passe à minuit, pas à 2 h ; elle ne se déduit seule qu'en
 France métropolitaine (ailleurs, `[lieu] fuseau`) ; les jours fériés ne sont connus que pour la France, sans ceux de
-l'outre-mer ; les vacances scolaires ne sont pas modélisées (`config.calendrier` les sait, la zone A seule).
+l'outre-mer ; les vacances scolaires ferment l'école depuis le 10/12/2026 (zones A, B et C, de 2017-2018 à
+2026-2027), mais ni en Corse ni en outre-mer, qui ont leur propre calendrier.
 
 **L'année du calendrier (fait le 29/11/2026, `horloge`).** Les week-ends, les jours fériés et l'heure d'été suivent
 l'année de la météo quand elle en a une seule (année réelle, été le plus chaud, ce même été vers 2040-2049), sinon la
@@ -147,6 +168,18 @@ les plus chauds tombent en semaine ou le week-end ; le chauffage, lui, bouge de 
 sous la 5.3 (17 436 puis 17 611 kWh). Ce n'est pas une erreur mais une incertitude du
 calcul, propre à toute année type, que le compte rendu ne dit pas encore. Moyen envisagé : jouer l'année type sous
 2 ou 3 calendriers et rendre l'écart, ou au moins le signaler dans le compte rendu à côté des degrés-heures.
+
+### Deux sources à éprouver (noté le 10/12/2026, non essayé)
+
+- **Les années réelles sans restriction d'usage** : lire la réanalyse ERA5 de Copernicus à la source (licence
+  ouverte, depuis 1940), par exemple par le miroir Zarr de l'Earth Data Hub de Destination Earth, au lieu
+  d'Open-Meteo, gratuit pour un usage non commercial seulement. Inconnu : les variables servies suffisent-elles à
+  un fichier météo, l'accès demande-t-il un compte, que vaut son rayonnement contre celui de PVGIS. La maille
+  d'environ 30 km ne voit pas l'îlot de chaleur urbain. Ticket [15](../../../issues/15).
+- **Un climat futur simulé heure par heure** : les années du jumeau numérique du climat de Destination Earth (5 à
+  10 km), au lieu d'une année réelle décalée dont les vagues de chaleur gardent la forme. Inconnu : pas de temps,
+  scénario, horizon, licence, biais sur le passé. À comparer d'abord à la méthode actuelle sur un même bâtiment.
+  Ticket [16](../../../issues/16).
 
 ## Le mur végétalisé (fait le 23/11/2026, `vegetation.MurVegetal`)
 
@@ -267,7 +300,7 @@ Ce qui manque, avec le moyen connu :
 |---|---|
 | Toiles mesurées | Les stores en toile prennent des valeurs génériques du jeu de données d'EnergyPlus : aucune mesure de toile (EN 410, EN 14500) n'a été lue |
 | Classes 1 à 3 de NF EN 13125 | La norme n'a pas été lue : seules les classes 4 et 5 se calculent (forme des règles Th-bât) ; sinon `delta_r` |
-| Lumière du jour derrière une fermeture | EnergyPlus garde l'état de la baie du moment où il calcule la lumière du jour : les tableaux de lumière d'un scénario à fermeture sont faux. Piste : un écran d'EnergyPlus (WindowShadingControl), une fois corrigée l'écriture de WindowMaterial:Shade par Honeybee (le champ de la distance à la vitre manque) |
+| Lumière du jour derrière une toile ou une persienne | Juste depuis le ticket [5](../../../issues/5) (10/12/2026) : calculée baie ouverte, corrigée heure par heure de ce que la fermeture arrête. Reste : la transmission lumineuse d'un tablier ajouré ou d'une toile est prise égale à sa transmission solaire, la même à toute incidence ; une mesure (EN 410) la remplacerait |
 | Coffre de volet roulant | Son pont thermique et ses fuites d'air ne sont pas comptés |
 | Balcon sur un mur isolé par l'extérieur | Aucun ψ lu pour une dalle qui traverse l'isolant : il se donne |
 | Vitrage à contrôle solaire, film, vitrage électrochrome | Changement de vitrage, fixe ou piloté |
@@ -370,6 +403,13 @@ l'électricité et du gaz viennent d'Eurostat. Reste à faire :
     base) et l'air. PAC air-air : forme de la courbe d'une PAC à détente directe des fichiers d'exemple d'EnergyPlus.
     Pour l'une et l'autre, niveau réglé sur le SCOP donné, sinon sur celui de la 3CL. Puissance qui baisse par grand
     froid (courbe d'EnergyPlus), appoint à effet Joule, température de bivalence, pointe électrique.
+  - Fait le 10/12/2026 (ticket 10) : la puissance d'une PAC air-eau selon le dehors ET le départ d'eau suit la
+    régression de hplib sur des mesures de certification (modèle générique à vitesse fixe), rapportée à 7 °C dehors et
+    35 °C de départ, à chaque heure comme au jour de base ; elle remplace la courbe d'une PAC air-air d'EnergyPlus,
+    empruntée [H] (`puissance_par_la_courbe_air_air = true` la rend). À côté, la puissance requise par la matrice par
+    défaut de la méthode Th-BCE (2020, §8.23.3.3.1, les mêmes coefficients que la 2012) : la convention réglementaire,
+    pénalisante par construction faute d'essai, un majorant (`puissance_par_la_convention = true` la prend pour le
+    calcul). Sur l'exemple, voir exemples/systemes.
   - Chaudières gaz et fioul : rendement de génération de la 3CL (§13.2), valeurs par défaut par type et année, profil de
     charge conventionnel pondéré par la surpuissance ; effet Joule, chaudière électrique, réseau de chaleur, poêles ;
     émission, distribution et régulation des tableaux de la 3CL (§12).
@@ -392,7 +432,12 @@ l'électricité et du gaz viennent d'Eurostat. Reste à faire :
     annuels en bâtiment existant) la tiendrait ;
   - le dégivrage de la PAC air-air (modèle séparé d'EnergyPlus, non repris : COP trop haut sous 5 °C environ) ;
   - la charge partielle et les cycles d'une PAC ou d'un climatiseur ; les auxiliaires (pompes, ventilateurs) ;
-  - la puissance d'une PAC air-eau selon le dehors : la courbe d'une PAC air-air d'EnergyPlus lui sert [H] ;
+  - la puissance d'une PAC air-eau : une régression générique (hplib, 40 machines tout-ou-rien) l'estime, une
+    convention (Th-BCE) la majore ; la fiche d'essai de la machine retenue (sa matrice de puissance) n'est pas encore
+    une clé de l'étude ; la régression n'est lue que de 35 à 55 °C de départ et de -15 à 20 °C dehors (au-delà, la
+    valeur du bord du côté prudent, la convention du côté optimiste, avec un saut au bord de 55 °C) ; une PAC à
+    vitesse variable n'est pas distinguée ;
+  - le dégivrage de la PAC air-eau, que ni la matrice ni la régression ne séparent ;
   - le VRV prend la courbe du split [H] ; la 3CL, écrite pour le logement, règle le niveau de tous les climatiseurs ;
   - les chaudières bois (tableau de la 3CL non repris), les PAC eau-eau et géothermiques (la boucle de `sondes` garde
     un rendement constant), les générateurs d'air chaud et les radiateurs gaz, les cascades de 2 générateurs ;
@@ -416,11 +461,27 @@ du froid, des degrés-heures et des heures au-dessus de 26 °C, et disent si le 
 (exemples/comportements/fourchette.toml). Ce qui reste :
 
 - **Le jour, la mesure est celle du logement l'été.** Les fenêtres ouvertes 60 % des jours (RENOPTIM, journées
-  d'occupation, 4 mois d'été) valent pour tout usage et toute l'année [H] : aucune mesure lue ne donne l'ouverture
-  des fenêtres de bureaux en France, ni l'hiver. La loi de Haldi et Robinson (bureaux) reste à l'essai et n'entre pas
-  dans la fourchette.
-- **Une distinction par type de bâtiment** : écartée pour ce lot ; les BSO manuels gardent seulement la population
-  du dépôt, logement ou non.
+  d'occupation, 4 mois d'été) valent par défaut pour tout usage et toute l'année [H].
+- **Le jour des bureaux, en option (ticket [11](../../../issues/11), fait le 10/12/2026, `comportements`,
+  `aeration`).** Avec `fourchette_bureaux_loi_de_rijal = true`, un bureau non climatisé joue au point mesuré la loi
+  de Rijal et al. 2008 (bureaux d'Oxford et d'Aberdeen, toutes saisons, 35 764 réponses de 219 personnes) : la part
+  des fenêtres ouvertes selon la température opérative de la pièce et celle du dehors, évaluée par un programme EMS
+  d'EnergyPlus à chaque pas de temps, sans tirage au hasard. Résultat de l'option sur les bureaux du guide à
+  Bordeaux : elle ouvre en moyenne 14 % de l'aire ouvrable aux heures d'occupation l'hiver, 47 % en mi-saison, 80 %
+  l'été ; le chauffage passe de 20 837 à 31 449 kWh (+51 %), au-dessus du point « toujours », les degrés-heures de
+  l'étage de 1204 à 733 °C.h. Ce qui manque pour en faire le défaut, et ses limites :
+  - **Une part d'aire ouverte en hiver, sourcée.** La source relève un état ouvert ou fermé, pas un angle : une
+    fenêtre « ouverte » l'hiver est souvent un châssis entrebâillé, Rayflect l'ouvre sur toute l'aire ouvrable [H].
+    Le chauffage d'hiver en sort en borne haute ; il faudrait une mesure de l'angle ou de l'aire d'ouverture selon la
+    saison, en bureaux (le même manque que pour Haldi et Robinson, voir `comportements`).
+  - **La bande morte** de l'algorithme complet (±2 K autour de la température de confort adaptatif, où chaque
+    fenêtre garde son état) n'est pas jouée : une part d'état n'a pas de mémoire. La jouer demanderait de suivre
+    l'état des fenêtres dans le programme EMS, et de choisir comment la traduire en part sans tirage.
+  - **Les autres usages** gardent la part du logement l'été (60 % des jours) : aucune mesure lue pour l'enseignement,
+    la santé ou le commerce. Un bureau climatisé aussi : la source exclut ses bâtiments climatisés.
+  - **Le climat** : la loi est mesurée au Royaume-Uni et jouée sous le climat de l'étude [H].
+- **Une distinction par type de bâtiment** : par défaut, seule la population des BSO manuels (logement ou non) en
+  fait une ; le jour des bureaux non climatisés en fait une en option (ci-dessus).
 - **Un voisin à température donnée** : un mur mitoyen n'échange pas avec le voisin (`io/releve_vers_honeybee`, il
   est adiabatique). Honeybee sait poser une température de l'autre côté (`OtherSideTemperature`), mais constante
   toute l'année ; une température qui suit la saison demande de retoucher l'objet `SurfaceProperty:OtherSideCoefficients`
@@ -521,9 +582,13 @@ pour son groupe de bâtiments ; une étude le joue.
 
 Pas fait, ou limites :
 
-- La part vitrée n'est dans aucune base lue : 0,2 supposé [H] sur chaque façade libre, ou `--part-vitree`. La BDNB
-  porte `pourcentage_surface_baie_vitree_exterieur`, issu d'un DPE ; sa définition n'a pas été trouvée : rapporté,
-  pas repris. Une part par période de construction demanderait une source, non trouvée.
+- La part vitrée, ticket [9](../../../issues/9). Fait le 10/12/2026 : `pourcentage_surface_baie_vitree_exterieur` du
+  DPE représentatif du groupe de la BDNB est repris (lu, à confirmer) ; recalculé sur 32 DPE, c'est baies / (murs
+  opaques + baies + portes), le dénominateur de Rayflect. Sans lui : 0,14 pour une maison, 0,19 pour un logement
+  collectif [D : médianes d'un tirage de 80 DPE chacun, pas un recensement], 0,2 [H] sinon. Reste : c'est la part
+  d'un logement ou de l'immeuble du groupe, la même sur chaque façade libre, et ses baies horizontales y sont
+  comptées ; le tertiaire n'a pas de source française (repère américain seulement, voir `docs/DONNEES.md`) ; la
+  période pèse peu dans le tirage, elle n'est pas prise.
 - Les baies réelles (nombre, place, allège) : le vitrage de chaque façade est réparti en baies régulières.
 - Le choix du bâtiment : sans point de l'adresse dans un des bâtiments que le RNB rattache, le plus grand est pris
   [H]. Le point de l'adresse est souvent sur la voie : à Mérignac, à 100 m du bâtiment retenu.
@@ -545,6 +610,15 @@ Pas fait, ou limites :
 - Le compte rendu dit la complétude : sur 8 valeurs clés écrites dans `VALEURS_CLES`, combien sont lues dans une
   base, données, déduites, supposées ou absentes, sans pondération. Hôtel de ville de Mérignac : 4 lues, 2 déduites,
   2 supposées ou absentes (usage, vitrage).
+- Fait le 10/12/2026 : une note de confiance sur 100 en tête du compte rendu et dans `resultats.json`
+  (`io/confiance.py`), pondérée par le poids de chaque valeur clé sur le chauffage ou la surchauffe, et la période
+  recoupée par le DPE du groupe de la BDNB. Hôtel de ville de Mérignac : 2017 pour la BDNB, 1948-1974 pour son DPE ; la note passe de 74
+  à 49. Les 8 poids sont mesurés par `verification/poids_des_hypotheses.py` (10/12/2026) : sur le chauffage, la
+  hauteur d'étage pèse jusqu'à 94 %, l'emprise et les niveaux 62 %, le mur mitoyen 15 %, la part vitrée 11 %
+  seulement (les apports du soleil compensent ses pertes en hiver ; elle pèse 19 % sur les degrés-heures), la
+  position déplacée de 111 m moins de 1 %. Le poids d'une valeur est le plus grand de ses 2 écarts, chauffage ou
+  degrés-heures (décision du 10/12/2026) : l'usage passe ainsi de 0,48 à 1,02 (apports doublés : +102 % de
+  surchauffe), la part vitrée de 0,11 à 0,19. Sur des bureaux à Bordeaux : à remesurer sur un logement.
 - Le chauffage de la preuve (environ 7 700 kWh par an pour 4 169 m² chauffés, 1,8 kWh/m²) n'est pas un défaut de
   calcul : plateau profond de 1 390 m² par niveau, murs de 2013 à 2020 (U 0,23), et 20,1 W/m² d'apports en
   occupation (RE2020) qui couvrent l'hiver. Mesuré le 09/12/2026, sans voisins ni autre réglage changé : apports
@@ -592,18 +666,32 @@ logements récents, et un bureau de 1850 à ×5.
   la version officielle d'octobre 2021), rejoués sur le sous-banc (partie 8 du LISEZMOI). Mesuré : dans le bâti de
   1975 et après, 27 à 43 % des pertes par l'enveloppe, un besoin de chauffage multiplié par 1,5 à 2,2 ; les logements
   récents passent de 0,07 à 0,12 seuls, de 0,47 à 0,60 avec toutes les autres causes ; 3 bâtiments sur 10 dans le
-  critère au lieu de 5 avec « tout ». Reste à décider si la clé devient le comportement par défaut (le propriétaire),
-  et à rejouer le banc entier ; la hauteur sous plafond du refend forfaitaire est celle du modèle, plancher compris.
-- Le périmètre du compteur : vérifier qu'un point de livraison de chaufferie ne sert que le bâtiment du groupe BDNB.
+  critère au lieu de 5 avec « tout ». Devenus le comportement par défaut le 10/12/2026 (décision du propriétaire), la
+  hauteur sous plafond du refend corrigée (pièce du modèle moins 20 cm de plancher [H]) ; la base du banc garde
+  `ponts_thermiques = false`. Reste à rejouer le banc entier avec les ponts, et les exemples dont les chiffres datent
+  d'avant (leur LISEZMOI le dit).
+- **Mesuré le 10/12/2026, ticket 7 : 3 pistes côté compteur** pour les logements de 1975 et après
+  (`verification/consommations_mesurees_compteur.py`, plan écrit avant en partie 9 du LISEZMOI). Point de départ
+  sur main : 0,08 sans ponts (la base du banc), 0,16 avec les ponts par défaut, 0,59 en « tout + g ». L'eau chaude
+  conventionnelle de la 3CL-DPE 2021 (§11, §14.1.2, boucle isolée) au lieu de la fourchette [H] relève le rapport des
+  récents de 0,59 à 0,67 en « tout + g » (16 à 25 % de l'écart), mais relève autant le bâti ancien ; sa borne haute
+  (boucle non isolée, usage dépensier) dépasse le compteur de 8 immeubles sur 13. Le rattachement du point de
+  livraison, classé « sûr / douteux » par une règle à défaut (adresses, parcelle), ne départage rien. L'année 2020
+  contre 2018 à 2025 n'a pas été jouée : le téléchargement des fichiers du SDES a été refusé sur le poste ; le script
+  est prêt. Reste à faire : la piste 3, et R1 sur l'adresse du point de livraison.
+- Le périmètre du compteur : vérifier qu'un point de livraison de chaufferie ne sert que le bâtiment du groupe BDNB
+  (règle à défaut jouée le 10/12/2026, ticket 7 ; reste la règle déclarée, avec le fichier du SDES de 2020).
 - L'année de construction : 3 immeubles sur 15 ont une année du cadastre que leur DPE contredit ; dire laquelle
-  prendre, avant de rejouer.
+  prendre, avant de rejouer. Depuis le 10/12/2026, l'extraction écrit pour chaque bâtiment ce que dit son DPE
+  (`periode_du_dpe`, avec `desaccord`) ; `banc.json` n'est pas encore réextrait.
 - **Corrigé le 10/12/2026** : `rayflect.io.climats.preparer` réécrivait le fichier météo partagé à chaque calcul (3
   échecs sur 60). Toutes les écritures du cache passent par `rayflect.cache.deposer` : seulement si le fichier manque
   ou diffère, par un fichier provisoire renommé d'un coup ; 20 calculs du 10/12, 2 à la fois, sans échec.
-- Le besoin d'eau chaude de la 3CL-DPE 2021 (§11) à la place de la fourchette [H] du retrait.
-- D'autres années que 2020 pour les logements : dans la Gironde, 50 relevés de chaufferie gaz (1 à 3 points de
-  livraison, DPE en chauffage collectif au gaz) sont de 2020, 10 seulement d'une autre année (de 2018 à 2024) ;
-  d'autres départements, d'autres climats.
+- Le besoin d'eau chaude de la 3CL-DPE 2021 (§11) à la place de la fourchette [H] du retrait : mesuré le 10/12/2026
+  (ticket 7, piste 1), non adopté comme retrait du banc.
+- D'autres années que 2020 pour les logements (ticket 7, piste 3 : script prêt, non joué) : dans la Gironde, 50
+  relevés de chaufferie gaz (1 à 3 points de livraison, DPE en chauffage collectif au gaz) sont de 2020, 10 seulement
+  d'une autre année (de 2018 à 2024) ; d'autres départements, d'autres climats.
 - La surface habitable plutôt que le plancher brut dans le modèle ; les voisins qui font de l'ombre ; les bâtiments qui
   ne sont pas des pavés.
 - Le froid, le confort d'été, les protections solaires : aucun relevé public de bâtiment entier n'a été trouvé pour eux.

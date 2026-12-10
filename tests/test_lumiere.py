@@ -1,5 +1,7 @@
 """La lumière du jour : le compte de l'autonomie, et la pose des capteurs."""
 
+import math
+
 import pytest
 
 pytest.importorskip("honeybee_energy")
@@ -67,3 +69,22 @@ def test_le_fichier_gagne_le_bord_et_l_eblouissement():
 def test_l_exces_et_l_eblouissement_se_comptent_en_occupation():
     assert lumiere.part_au_dessus([4000, 2500, 3500, 100], [True, True, False, True], lumiere.EXCES_LUX) == pytest.approx(1 / 3)
     assert lumiere.part_au_dessus([30, 10], [False, False], lumiere.EBLOUISSEMENT_MAXIMAL) == 0.0
+
+
+def test_une_baie_fermee_retire_sa_part_et_l_eblouissement_suit():
+    # 2 baies dans la pièce, 300 + 100 lux au capteur ; la 1re fermée la 2e heure par un volet plein, la 2e par une
+    # toile qui laisse passer 0,1 la 3e heure.
+    eclairement = {"PIECE": [400.0, 400.0, 400.0]}
+    eblouissement = {"PIECE": [20.0, 20.0, 20.0]}
+    par_baie = {"B1": [300.0, 300.0, 300.0], "B2": [100.0, 100.0, 100.0]}
+    baies = {"b1": ("piece", [0, 1, 0], 0.0), "b2": ("piece", [0, 0, 1], 0.1)}
+    lumiere.fermer_les_baies(eclairement, eblouissement, par_baie, baies)
+    assert eclairement["PIECE"] == pytest.approx([400.0, 100.0, 310.0])
+    # L'indice suit 6 × log10(k), k le rapport des éclairements [D].
+    assert eblouissement["PIECE"] == pytest.approx([20.0, 20.0 + 6 * math.log10(0.25), 20.0 + 6 * math.log10(310 / 400)])
+
+
+def test_toutes_les_baies_fermees_par_un_volet_plein_ni_lumiere_ni_eblouissement():
+    eclairement, eblouissement = {"PIECE": [500.0]}, {"PIECE": [25.0]}
+    lumiere.fermer_les_baies(eclairement, eblouissement, {"B1": [500.0]}, {"B1": ("PIECE", [1], 0.0)})
+    assert eclairement["PIECE"] == [0.0] and eblouissement["PIECE"] == [0.0]

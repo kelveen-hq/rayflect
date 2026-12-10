@@ -97,6 +97,19 @@ def test_un_ecart_au_format_est_dit_la_ou_il_est(abimer, attendu):
         resultats.controler(bilan)
 
 
+def test_la_note_de_confiance_d_un_releve_par_adresse_suit_le_format():
+    from rayflect.io import confiance
+
+    bc = {"emprise_m": {"valeur": [[0, 0], [10, 0], [10, 10]], "provenance": "bd_topo"},
+          "hauteur_m": {"valeur": 6.0, "provenance": "bd_topo"}, "desaccords": ["hauteur : 6 m ou 9 m"]}
+    avec_la_note = bilan_minimal()
+    avec_la_note["confiance_du_releve"] = confiance.note(bc)
+    assert avec_la_note["confiance_du_releve"]["note"] == 13            # l'emprise seule : 0,62 sur 4,75 de poids
+    assert resultats.erreurs(avec_la_note) == []
+    avec_la_note["confiance_du_releve"]["en_plus"] = 1
+    assert resultats.erreurs(avec_la_note) == ["resultats.confiance_du_releve.en_plus : clé hors du format"]
+
+
 def test_le_compte_rendu_se_lit_d_un_bilan_au_format():
     texte = etude.presenter(bilan_minimal())
     assert "b.ifc, Bordeaux" in texte and "besoin de chauffage" in texte

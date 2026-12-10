@@ -53,6 +53,13 @@ class Usage:
     # Un usage d'habitation au sens de la RE2020 : la nuit, de 22 h à 6 h, le seuil d'inconfort d'été est la consigne
     # de froid (rayflect.confort), et les occupants manœuvrent les BSO comme chez eux (rayflect.bso_occupants).
     habitation: bool = False
+    # Un usage aux jours ouvrés qui ouvre aussi le samedi (le commerce).
+    samedi_ouvre: bool = False
+    # Un usage qui ferme pendant les vacances scolaires de sa zone (l'enseignement) : voir VACANCES SCOLAIRES ci-dessous.
+    suit_les_vacances_scolaires: bool = False
+    # Les vacances fermées, en ((mois, jour) du premier jour, (mois, jour) du dernier), posées par l'étude
+    # (rayflect.horloge.Horloge.vacances_du_planning) ; vide : aucune.
+    vacances: Tuple[Tuple[Tuple[int, int], Tuple[int, int]], ...] = ()
 
 
 # LES USAGES, d'après les scénarios conventionnels de la RE2020 : annexe III de l'arrêté du 4 août 2021, méthode
@@ -117,8 +124,52 @@ APPORTS_ACTIVITE = DENSITE_ACTIVITE * 105.0 + 0.6 * 2.0 + 0.1 * 16.0
 # [S] code du travail, art. R4222-6 : 45 m³/h par occupant dans les ateliers et locaux avec travail physique léger
 # [H : la ligne retenue ; 60 dans les autres ateliers], 25 dans les bureaux. Soit 4,03 m³/h par m² [D].
 AIR_NEUF_ACTIVITE = 0.6 * 0.14 * 45.0 + 0.1 * 0.1 * 25.0
+# LES 3 USAGES DU 10/12/2026, lus sur le même PDF (tableau « Synthèse des scénarios », p. 24 et 25, la page rendue en
+# image) et le même classeur (une feuille par usage, profils horaires des locaux), relus le 10/12/2026.
+# Hébergement : l'usage 8 de la RE2020, « hôtels 0, 1 et 2 étoiles (partie nuit) » (p. 24 ; classeur, feuille
+# HOT012_N) [H : la catégorie ; les hôtels 3, 4 et 5 étoiles (usage 9) ont 0,0375 occupant/m² et 4,625 W/m² dans
+# leurs chambres, et la partie jour d'un hôtel (usages 10 et 11 : accueil, petits déjeuners, séminaires) n'est pas
+# reprise]. Occupé de 18 h à 9 h, 7 jours sur 7, 52 semaines (p. 24). Locaux : chambre sans cuisine avec salle de bain
+# 72,8 % de la surface, 0,05 occupant/m² à 90 W, 4 W/m² d'équipements en occupation, 0,6 hors occupation ;
+# circulation 23,3 %, sanitaires 0,7 %, local de service 3,2 %, vides. Le classeur donne à la chambre, heure par
+# heure et les 7 jours pareils, 83,3 heures pleines de présence et 56,35 d'équipements par semaine. Rayflect ne tient
+# pas une plage qui passe minuit : l'hébergement est tenu à apport constant, la moyenne de la semaine [D], comme le
+# logement et la santé. Soit 0,0364 occupant/m² au plus et 2,6 W/m² en moyenne.
+DENSITE_HEBERGEMENT = 0.728 * 0.05
+APPORTS_HEBERGEMENT = 0.728 * (0.05 * 90.0 * 83.3 + 4.0 * 56.35) / 168.0
+# [S] règlement sanitaire départemental type, art. 64-1, note : une chambre de 3 personnes et moins reçoit 30 m³/h par
+# local (lu dans le RSD de l'Ardèche, titre III, qui le reprend) ; une chambre par occupant [H : 0,05 occupant/m², une
+# chambre de 20 m²]. Les circulations et locaux de service ne sont pas comptés, comme en santé. Soit 1,09 m³/h par m².
+AIR_NEUF_HEBERGEMENT = 0.728 * 0.05 * 30.0
+# Commerce : l'usage 17 de la RE2020, « commerces » (p. 25 ; classeur, feuille COM). Occupé du lundi au samedi de 7 h à
+# 22 h, 52 semaines (p. 25), soit 90 heures par semaine. Locaux : aire de vente de plus de 300 m² 25 % de la surface,
+# 0,15 occupant/m² ; aire de vente de moins de 300 m² 40 %, 0,25 occupant/m² ; circulation et accueil 28 %, 0,2
+# occupant/m² ; 8 W/m² d'équipements dans ces 3 locaux, rien hors occupation ; sanitaires, douches et local de
+# service vides ; 105 W par occupant (la feuille le donne pour cet usage). La présence n'y est pas pleine : le classeur
+# la donne heure par heure (de 0,07 à 1, pleine le samedi après-midi seulement), 33,66 heures pleines par semaine ; les
+# équipements, 43,5 heures pleines dans la grande aire de vente et 84 dans les 2 autres locaux. Les apports
+# « en occupation » sont donc la moyenne sur les 90 heures d'occupation [D] : 7,6 W/m² d'occupants et 6,04 W/m²
+# d'équipements. 0,1935 occupant/m² au plus.
+DENSITE_COMMERCE = 0.25 * 0.15 + 0.4 * 0.25 + 0.28 * 0.2
+EQUIPEMENTS_COMMERCE = 8.0 * (0.25 * 43.5 + 0.4 * 84.0 + 0.28 * 84.0) / 90.0
+APPORTS_COMMERCE = DENSITE_COMMERCE * 105.0 * 33.66 / 90.0 + EQUIPEMENTS_COMMERCE
+# [S] code du travail, art. R4222-6 : 30 m³/h par occupant dans les locaux de vente ; la densité au plus de la RE2020,
+# clients compris [H : l'article vise les travailleurs ; le règlement sanitaire départemental, qui vise le public, n'a
+# pas été relu pour les commerces]. Soit 5,81 m³/h par m² [D].
+AIR_NEUF_COMMERCE = DENSITE_COMMERCE * 30.0
+# Industrie en 3 × 8 h : l'usage 23 de la RE2020, « industries ou artisanats 3x8h » (p. 25 ; classeur, feuille
+# IND_3x8). Occupé 24 h sur 24, 7 jours sur 7, 52 semaines (p. 25 ; la dernière semaine de l'année occupée à 50 %,
+# non reprise [H]). Mêmes locaux que l'usage 24 (local d'activité), mais l'aire de production est pleine à toute heure :
+# 60 % de la surface, 0,14 occupant/m², 2 W/m² d'équipements, 168 heures par semaine ; bureau 10 %, 0,1 occupant/m²,
+# 16 W/m², du lundi au vendredi (41,4 heures pleines de présence, 58,61 d'équipements par semaine) ; 105 W par
+# occupant. Tenu à apport constant, la moyenne de la semaine [D] : 10,8 W/m², 0,094 occupant/m² au plus. CE N'EST PAS
+# UNE INDUSTRIE À PROCÉDÉ : la RE2020 ne compte ni machines ni fours (2 W/m² d'équipements) ; ils se donnent par
+# `[usage_regle] apports_w_m2`, ou heure par heure par un élément `apport_horaire`.
+APPORTS_INDUSTRIE_3X8 = 0.6 * (0.14 * 105.0 + 2.0) + 0.1 * (0.1 * 105.0 * 41.4 + 16.0 * 58.611) / 168.0
+EQUIPEMENTS_INDUSTRIE_3X8 = 0.6 * 2.0 + 0.1 * 16.0 * 58.611 / 168.0
 # LES FENÊTRES QUE LES OCCUPANTS OUVRENT (Th-BCE §5.9.3.3.1, p. 195 et 196) : la moitié des baies en bureau, 70 % en
-# enseignement, en logement collectif et en local d'activité, 80 % en santé avec hébergement ; et une baie s'ouvre au
+# enseignement, en logement collectif, en local d'activité, en commerce et en industrie en 3 × 8 h, 80 % en santé avec
+# hébergement et en hôtel (figure 34, relue le 10/12/2026 pour les 3 derniers usages) ; et une baie s'ouvre au
 # plus sur 80 % de son aire, pour une fenêtre à la française (§5.13, tableau 44, p. 267). La part ouvrante d'un usage
 # est Pocc × Rouvmax d'une française ; un autre type d'ouvrant se donne par `type_d_ouvrant` (rayflect.aeration).
 OUVRANT_FRANCAISE = 0.8
@@ -159,7 +210,7 @@ USAGES = {
                         "occupant/m², RE2020 (p. 24)",
         part_ouvrante=round(0.7 * OUVRANT_FRANCAISE, 2),
         source_ouvrante="[S] RE2020 : 70 % des baies manœuvrées en enseignement, 80 % de l'aire d'une fenêtre à "
-                        "la française"),
+                        "la française", suit_les_vacances_scolaires=True),
     "logement": Usage(
         "logement", "residential", round(APPORTS_LOGEMENT, 1),
         "[S] RE2020, Th-BCE, logement collectif (p. 21, 24, 60) : équipements et occupants, en moyenne sur la "
@@ -194,12 +245,58 @@ USAGES = {
         part_ouvrante=round(0.7 * OUVRANT_FRANCAISE, 2),
         source_ouvrante="[S] RE2020 : 70 % des baies manœuvrées en industrie ou artisanat, 80 % de l'aire d'une "
                         "fenêtre à la française"),
+    "hebergement": Usage(
+        "hebergement", "hotel", round(APPORTS_HEBERGEMENT, 1),
+        "[S] RE2020, Th-BCE, hôtels 0, 1 et 2 étoiles, partie nuit (p. 24 ; classeur des scénarios, feuille "
+        "HOT012_N) : 0,0364 occupant/m² à 90 W et 2,9 W/m² d'équipements au plus, en moyenne sur la semaine [D] ; "
+        "la catégorie d'hôtel [H]", heures=(0, 24), jours_ouvres_seuls=False, ferme_l_ete=False,
+        part_hors_occupation=1.0, air_neuf_m3_h_m2=round(AIR_NEUF_HEBERGEMENT, 2),
+        source_air_neuf="[S] règlement sanitaire départemental type, art. 64-1 : 30 m³/h par chambre, une chambre "
+                        "par occupant [H] ; 0,05 occupant/m² dans les chambres, RE2020 [D]",
+        part_ouvrante=round(0.8 * OUVRANT_FRANCAISE, 2),
+        source_ouvrante="[S] RE2020 : 80 % des baies manœuvrées en hôtel, 80 % de l'aire d'une fenêtre à la "
+                        "française"),
+    "commerce": Usage(
+        "commerce", "retail", round(APPORTS_COMMERCE, 1),
+        "[S] RE2020, Th-BCE, commerces (p. 25 ; classeur des scénarios, feuille COM) : 0,1935 occupant/m² au plus à "
+        "105 W et 7,44 W/m² d'équipements, en moyenne sur les heures d'occupation [D]",
+        heures=(7, 22), jours_ouvres_seuls=True, ferme_l_ete=False, part_hors_occupation=0.0,
+        air_neuf_m3_h_m2=round(AIR_NEUF_COMMERCE, 2),
+        source_air_neuf="[S] code du travail, art. R4222-6 : 30 m³/h par occupant en local de vente ; 0,1935 "
+                        "occupant/m² au plus, clients compris, RE2020 [D] [H : l'article vise les travailleurs]",
+        part_ouvrante=round(0.7 * OUVRANT_FRANCAISE, 2),
+        source_ouvrante="[S] RE2020 : 70 % des baies manœuvrées en commerce, 80 % de l'aire d'une fenêtre à la "
+                        "française", samedi_ouvre=True),
+    "industrie_3x8": Usage(
+        "industrie_3x8", "industrial_3x8", round(APPORTS_INDUSTRIE_3X8, 1),
+        "[S] RE2020, Th-BCE, industries ou artisanats 3x8h (p. 25 ; classeur des scénarios, feuille IND_3x8) : "
+        "0,094 occupant/m² à 105 W et 1,76 W/m² d'équipements, en moyenne sur la semaine [D] ; sans apport de "
+        "procédé, à donner", heures=(0, 24), jours_ouvres_seuls=False, ferme_l_ete=False, part_hors_occupation=1.0,
+        air_neuf_m3_h_m2=round(AIR_NEUF_ACTIVITE, 2),
+        source_air_neuf="[S] code du travail, art. R4222-6 : 45 m³/h par occupant en atelier à travail physique "
+                        "léger [H : la ligne], 25 en bureau ; 0,094 occupant/m², RE2020 [D]",
+        part_ouvrante=round(0.7 * OUVRANT_FRANCAISE, 2),
+        source_ouvrante="[S] RE2020 : 70 % des baies manœuvrées en industrie ou artisanat en 3 × 8 h, 80 % de "
+                        "l'aire d'une fenêtre à la française"),
 }
+# VACANCES SCOLAIRES. [S] Th-BCE, tableau des scénarios, p. 24, usage 4 « enseignement primaire » : « Inoccupé en
+# vacances scolaires hors été » ; le classeur (feuille ENS_PRI) range ces vacances dans des semaines conventionnelles
+# (1re de janvier, 1re et 2e de février, 2e et 3e d'avril, 4e d'octobre, 1re de novembre, 3e et 4e de décembre) et y
+# met le chauffage et le froid en « réduction de plus de 48 h » (lignes « vacances -1 »), soit 7 °C et 30 °C (p. 24 :
+# réduit long) [S : Th-BCE §4.1.3, p. 59 : un jeu de consignes pour l'inoccupation de plus de 48 h]. Rayflect met à la
+# place de ces semaines les vacances réelles de la zone du lieu (rayflect.config.calendrier, rayflect.horloge) [D] ; la
+# RE2020 tient l'école occupée à 50 % en juillet et août, Rayflect la ferme comme avant (ferme_l_ete [H]), mais aux
+# dates des grandes vacances de la zone. En vacances, la présence, les apports (sauf la part hors occupation) et l'air
+# neuf s'arrêtent, le chauffage tombe à 7 °C et la climatisation monte à 30 °C ; `[usage_regle] chauffage_vacances_c`
+# change le chauffage. `[lieu] vacances_scolaires = false` rend l'ancien comportement : fermé du 7 juillet au
+# 31 août seulement, chauffé comme en classe le reste de l'année.
+REGLAGE_CHAUFFAGE_VACANCES = "chauffage_vacances_c"
 # LA PART ÉLECTRIQUE DES APPORTS : les équipements, sans la chaleur des occupants, en W/m² en occupation, d'après les
 # mêmes locaux types de la RE2020 que les apports ci-dessus [D] (rayflect.autoconsommation). Bureau : 16 W/m² sur
 # 60,47 % de la surface et 10 sur 10,47 % ; enseignement : 16 sur 10 % et 10 sur 5 % ; logement : la moyenne de la
 # semaine, 5,7 W/m² éveillé et 1,14 le reste ; santé : la moyenne de la semaine des chambres, bureaux et salles
-# communes ; activité : 2 W/m² sur 60 % et 16 sur 10 %. Hors occupation, personne n'est là : les apports que le
+# communes ; activité : 2 W/m² sur 60 % et 16 sur 10 % ; hébergement et industrie en 3 × 8 h : la moyenne de la
+# semaine ; commerce : la moyenne sur les heures d'occupation. Hors occupation, personne n'est là : les apports que le
 # calcul joue sont des équipements (part_hors_occupation × apports_w_m2, au plus la valeur en occupation).
 EQUIPEMENTS_EN_OCCUPATION_W_M2 = {
     "bureau": 0.6047 * 16.0 + 0.1047 * 10.0,
@@ -207,6 +304,9 @@ EQUIPEMENTS_EN_OCCUPATION_W_M2 = {
     "logement": (76 * 5.7 + 92 * 1.14) / 168.0,
     "sante": (0.5 * 6.8 * 92.4 + 0.1 * 16.0 * 63.0554 + 0.1 * 6.0 * 77.0) / 168.0,
     "activite": 0.6 * 2.0 + 0.1 * 16.0,
+    "hebergement": 0.728 * 4.0 * 56.35 / 168.0,
+    "commerce": EQUIPEMENTS_COMMERCE,
+    "industrie_3x8": EQUIPEMENTS_INDUSTRIE_3X8,
 }
 
 
@@ -228,7 +328,7 @@ def equipements_retenus(u: "Usage") -> Tuple[float, float, str]:
 # LES HEURES D'OCCUPATION que la RE2020 donne à chaque usage (Th-BCE, page du tableau des scénarios) ; un usage
 # absent, ou des heures changées par l'étude, sont dits [H].
 HEURES_DE_LA_RE2020 = {"bureau": ((8, 18), 24), "enseignement": ((8, 17), 24), "sante": ((0, 24), 25),
-                       "activite": ((8, 18), 25)}
+                       "activite": ((8, 18), 25), "commerce": ((7, 22), 25), "industrie_3x8": ((0, 24), 25)}
 
 # LES CONSIGNES DE LA RE2020, EN OCCUPATION ET HORS OCCUPATION, par usage [S] Th-BCE (ci-dessus), tableau « Synthèse des
 # scénarios », colonnes « Température de consigne chaud/zone » et « Température de consigne froid/zone », chacune en
@@ -238,7 +338,9 @@ HEURES_DE_LA_RE2020 = {"bureau": ((8, 18), 24), "enseignement": ((8, 17), 24), "
 # occupation, réduit court, réduit long, froid en occupation, réduit court, réduit long), puis la page.
 #   logement : usage 2, logements collectifs ; bureau : usage 3 ; enseignement : usage 4, enseignement primaire ;
 #   sante : usage 19, établissements sanitaires avec hébergement ; activite : usage 24, industries ou artisanats 8 h à
-#   18 h. Tous les usages du tableau (1 à 24) ont 30 °C de froid hors occupation, en réduit court comme en long.
+#   18 h ; hebergement : usage 8, hôtels 0, 1 et 2 étoiles (partie nuit) ; commerce : usage 17 ; industrie_3x8 :
+#   usage 23 (relus le 10/12/2026). Tous les usages du tableau (1 à 24) ont 30 °C de froid hors occupation, en réduit
+#   court comme en long.
 # Ce sont des repères que l'étude appelle par leur nom (REPERE_RE2020) : aucun n'est posé d'office. Un seul réduit de
 # chauffage se pose dans Rayflect (`chauffage_reduit_c`) : le réduit long de la RE2020 (7 °C le week-end d'un bureau)
 # ne se joue pas ; le froid, lui, a le même réduit court et long, que `froid_reduit_c = "re2020"` joue tel quel.
@@ -248,6 +350,9 @@ CONSIGNES_DE_LA_RE2020 = {
     "enseignement": ((19.0, 16.0, 7.0, 26.0, 30.0, 30.0), 24),
     "sante": ((21.0, 18.0, 7.0, 26.0, 30.0, 30.0), 25),
     "activite": ((15.0, 7.0, 7.0, 26.0, 30.0, 30.0), 25),
+    "hebergement": ((19.0, 16.0, 7.0, 26.0, 30.0, 30.0), 24),
+    "commerce": ((19.0, 16.0, 7.0, 26.0, 30.0, 30.0), 25),
+    "industrie_3x8": ((15.0, 7.0, 7.0, 26.0, 30.0, 30.0), 25),
 }
 REPERE_RE2020 = "re2020"                # le nom que l'étude donne à froid_reduit_c pour la valeur de la RE2020
 # Une consigne de froid mise hors d'atteinte : rien n'est refroidi (sans climatisation, et `froid_reduit_c` à cette
@@ -473,6 +578,21 @@ POIDS_DES_HYPOTHESES = {
 }
 POIDS_SOURCE = "verification/poids_des_hypotheses.py, bureaux à Bordeaux"
 
+# LE POIDS DE LA GÉOMÉTRIE, sur le même banc et à la même convention [D : verification/poids_des_hypotheses.py, bureaux
+# de 1975 à 1988 à Bordeaux, mesuré sous PVGIS 5.3 le 10/12/2026 ; les 5 poids ci-dessus y sont redonnés à l'identique].
+# Ce n'est pas une hypothèse par défaut d'une étude (le bâtiment se donne) : c'est ce que pèse une erreur sur une valeur
+# relevée, que la note de confiance d'un relevé par adresse pondère (rayflect.io.confiance). Une seule chose change à la
+# fois, le vitrage gardé en m² hors de sa variante. Le mur mitoyen et la position n'ont qu'une variante.
+# clé : (en clair, chauffage (÷2, ×2), degrés-heures (÷2, ×2))
+POIDS_DE_LA_GEOMETRIE = {
+    "emprise": ("l'emprise, à forme égale", (-0.38, 0.62), (0.00, 0.17)),
+    "hauteur_d_etage": ("la hauteur d'étage, à niveaux égaux", (-0.42, 0.94), (0.46, -0.38)),
+    "niveaux": ("le nombre de niveaux (1 ou 4 pour 2)", (-0.33, 0.62), (-0.51, 0.15)),
+    "part_vitree": ("la part vitrée de chaque façade", (0.07, -0.11), (-0.02, 0.19)),
+    "mitoyen": ("la façade est mitoyenne (10 × 6 m) contre aucune", (-0.15,), (0.02,)),
+    "position": ("le point déplacé de 111 m vers le nord", (0.00,), (-0.01,)),
+}
+
 
 def hypotheses_lourdes_non_donnees(periode: str, parois: Parois, zone: Optional[str], donnees_parois, usage_regle) -> List[str]:
     """Ce que le compte rendu demande : chaque hypothèse lourde prise par défaut, avec son poids et la façon de la donner."""
@@ -508,7 +628,7 @@ def debit_de_fuite_m3_s_par_m2(q4pa_m3_h_m2: float) -> float:
 
 REGLAGES_D_USAGE = ("apports_w_m2", "part_hors_occupation", "air_neuf_m3_h_m2", "heures", "jours_ouvres_seuls",
                     "ferme_l_ete", "chauffage_c", "froid_c", "chauffage_reduit_c", "air_neuf_reduit_m3_h_m2",
-                    "air_neuf_avance_h", "air_neuf_maintien_h", "froid_reduit_c")
+                    "air_neuf_avance_h", "air_neuf_maintien_h", "froid_reduit_c", REGLAGE_CHAUFFAGE_VACANCES)
 AIR_NEUF_HORS_OCCUPATION = ("air_neuf_reduit_m3_h_m2", "air_neuf_avance_h", "air_neuf_maintien_h")
 DONNE = "donné dans l'étude"
 
@@ -546,7 +666,10 @@ def usage_regle(nom: str, reglages: Optional[Dict[str, object]] = None) -> Usage
             if not isinstance(reglages[cle], bool):
                 raise ValueError(f"{cle} : vrai ou faux")
             change[cle] = reglages[cle]
-    for cle in ("chauffage_c", "froid_c", "chauffage_reduit_c"):
+    if REGLAGE_CHAUFFAGE_VACANCES in reglages and not u.suit_les_vacances_scolaires:
+        raise ValueError(f"{REGLAGE_CHAUFFAGE_VACANCES} : l'usage {nom} ne suit pas les vacances scolaires (seul "
+                         f"l'enseignement les suit)")
+    for cle in ("chauffage_c", "froid_c", "chauffage_reduit_c", REGLAGE_CHAUFFAGE_VACANCES):
         if cle in reglages:
             valeur = reglages[cle]
             if isinstance(valeur, bool) or not isinstance(valeur, (int, float)) or not 0.0 <= valeur <= 40.0:
@@ -565,6 +688,10 @@ def usage_regle(nom: str, reglages: Optional[Dict[str, object]] = None) -> Usage
     tenu = chaud if chaud is not None else CONSIGNES_PAR_USAGE[u.cle_consignes][0]
     if reduit is not None and reduit > tenu:
         raise ValueError(f"chauffage_reduit_c ({reduit:g} °C) dépasse la consigne de chauffage ({tenu:g} °C)")
+    en_vacances = reglages.get(REGLAGE_CHAUFFAGE_VACANCES)
+    if en_vacances is not None and en_vacances > tenu:
+        raise ValueError(f"{REGLAGE_CHAUFFAGE_VACANCES} ({en_vacances:g} °C) dépasse la consigne de chauffage "
+                         f"({tenu:g} °C)")
     if "froid_reduit_c" in reglages:
         froid_reduit_retenu(nom, reglages)          # refuse une valeur impossible
     return replace(u, **change)
@@ -595,6 +722,20 @@ def froid_reduit_retenu(usage: str, reglages: Optional[Dict[str, object]] = None
     return float(valeur), origine
 
 
+def consignes_en_vacances(usage: Usage, reglages: Optional[Dict[str, object]] = None) -> Optional[Tuple[float, float, str]]:
+    """(chauffage, froid, origine) pendant les vacances scolaires, ou None si l'usage n'en a pas de posées."""
+    if not usage.vacances:
+        return None
+    reglages = reglages or {}
+    valeurs, page = CONSIGNES_DE_LA_RE2020[usage.nom]
+    froid = max(valeurs[5], float(reglages.get("froid_c", CONSIGNES_PAR_USAGE[usage.cle_consignes][1])))
+    if REGLAGE_CHAUFFAGE_VACANCES in reglages:
+        return float(reglages[REGLAGE_CHAUFFAGE_VACANCES]), froid, (
+            f"chauffage {DONNE} ({REGLAGE_CHAUFFAGE_VACANCES}) ; froid : [S] RE2020, Th-BCE, p. {page}, réduit long")
+    return valeurs[2], froid, (f"[S] RE2020, Th-BCE, tableau des scénarios, p. {page} : réduit long (inoccupation de "
+                               f"plus de 48 h), que le classeur des scénarios pose en vacances")
+
+
 def consignes_retenues(usage: Usage, reglages: Optional[Dict[str, object]] = None) -> tuple:
     """(chauffage, froid, réduit ou None, origine)."""
     reglages = reglages or {}
@@ -619,12 +760,23 @@ class Hypotheses:
     emetteur: Optional[str] = None      # l'émetteur de chauffage (rayflect.emetteur) ; None : celui de l'usage
     part_rayonnante: Optional[float] = None     # sa part rayonnante, si l'étude la donne
     jours_ouvres_avant_mars: tuple = ()     # une année bissextile : voir Usage et rayflect.horloge
+    # Les vacances scolaires de la zone du lieu, en ((mois, jour), (mois, jour)) : voir Usage et rayflect.horloge ; un
+    # usage qui ne les suit pas n'en tient pas compte.
+    vacances: tuple = ()
 
     def l_usage(self) -> Usage:
         from dataclasses import replace
 
-        return replace(usage_regle(self.usage, dict(self.reglages_d_usage)), feries=tuple(self.feries),
-                       jours_ouvres_avant_mars=tuple(self.jours_ouvres_avant_mars))
+        reglages = dict(self.reglages_d_usage)
+        u = usage_regle(self.usage, reglages)
+        vacances = tuple(self.vacances) if u.suit_les_vacances_scolaires else ()
+        # Les grandes vacances de la zone remplacent l'été fermé [H] du 7 juillet au 31 août, sauf si l'étude le donne.
+        ete = u.ferme_l_ete if (not vacances or "ferme_l_ete" in reglages) else False
+        return replace(u, feries=tuple(self.feries), jours_ouvres_avant_mars=tuple(self.jours_ouvres_avant_mars),
+                       vacances=vacances, ferme_l_ete=ete)
+
+    def les_consignes_en_vacances(self) -> Optional[Tuple[float, float, str]]:
+        return consignes_en_vacances(self.l_usage(), dict(self.reglages_d_usage))
 
     def l_emetteur(self) -> "emetteurs.Emetteur":
         """L'émetteur de chauffage : celui que l'étude donne, sinon l'émetteur type de l'usage. Lève ValueError."""
@@ -690,7 +842,7 @@ class Hypotheses:
                      + (" [H]" if self.parois.isolation_des_murs else " [H] ; place de l'isolant non donnée"))
         lignes = [
             f"usage {u.nom} : occupé de {u.heures[0]} h à {u.heures[1]} h"
-            f"{', jours ouvrés' if u.jours_ouvres_seuls else ', tous les jours'}"
+            f"{(', du lundi au samedi' if u.samedi_ouvre else ', jours ouvrés') if u.jours_ouvres_seuls else ', tous les jours'}"
             + (f" [S] RE2020 (p. {HEURES_DE_LA_RE2020[u.nom][1]})"
                if HEURES_DE_LA_RE2020.get(u.nom, (None,))[0] == u.heures else " [H]")
             + (", fermé du 7 juillet au 31 août [H : la RE2020 compte 50 % de présence en juillet et août]"
@@ -701,6 +853,12 @@ class Hypotheses:
             f"chauffage à {chaud} °C" + (f", réduit à {reduit:g} °C hors occupation" if reduit is not None else "")
             + du_froid + f" : {source}" + ("" if self.climatisation else " ; pas de climatisation"),
         ] + a_savoir
+        en_vacances = self.les_consignes_en_vacances()
+        if en_vacances is not None:
+            ch_v, fr_v, origine_v = en_vacances
+            lignes.append(f"vacances scolaires : {len(u.vacances)} périodes fermées (dites avec l'heure des horaires), "
+                          f"sans occupant ni air neuf, les apports à leur part hors occupation ; chauffage à {ch_v:g} °C"
+                          + (f", climatisation à {fr_v:g} °C" if self.climatisation else "") + f" : {origine_v}")
         lignes.append(self.l_emetteur().en_clair())
         noms = {"u_mur": "mur", "u_toit": "toit", "u_plancher": "plancher", "u_vitrage": "vitrage"}
         lignes += [f"{nom} : U = {p[cle][0]:g} W/m².K, {p[cle][1]}" for cle, nom in noms.items()]
@@ -734,13 +892,14 @@ _JOURS_DE_HONEYBEE = ("monday", "tuesday", "wednesday", "thursday", "friday", "s
 
 
 def _occupation(u: Usage, plein: float, vide: float, nom: str, au_jour_de_base: float = 0.0,
-                limite=limites.fractional) -> ScheduleRuleset:
+                limite=limites.fractional, en_vacances: Optional[float] = None) -> ScheduleRuleset:
     """Un planning : `plein` aux heures d'occupation, `vide` le reste du temps.
 
     `au_jour_de_base` : sa valeur le jour où se dimensionne le chauffage (voir rayflect.puissance).
     Un usage aux jours ouvrés ferme ses jours fériés (`u.feries`) : une règle par jour, en tête, la plus forte. Une
     année bissextile, il ouvre du 1er janvier au 28 février les jours `u.jours_ouvres_avant_mars` d'EnergyPlus, qui y a
-    1 jour d'avance sur l'année réelle (rayflect.horloge), et ferme les autres.
+    1 jour d'avance sur l'année réelle (rayflect.horloge), et ferme les autres. Ses vacances (`u.vacances`) sont
+    fermées à toute heure, à la valeur `en_vacances` (par défaut `vide`) : une règle par période, après les fériés.
     """
     ouvre = ScheduleDay.from_values_at_timestep(
         f"{nom}_ouvre", [plein if u.heures[0] <= h < u.heures[1] else vide for h in range(24)])
@@ -750,9 +909,18 @@ def _occupation(u: Usage, plein: float, vide: float, nom: str, au_jour_de_base: 
         ferie = ScheduleRule(ferme, start_date=Date(mois, jour), end_date=Date(mois, jour))
         ferie.apply_all = True
         regles.append(ferie)
+    if u.vacances:
+        en_conge = ferme if en_vacances is None or en_vacances == vide else ScheduleDay(f"{nom}_vacances",
+                                                                                       [en_vacances])
+        for (m1, j1), (m2, j2) in u.vacances:
+            conge = ScheduleRule(en_conge, start_date=Date(m1, j1), end_date=Date(m2, j2))
+            conge.apply_all = True
+            regles.append(conge)
+    ouvres_par_semaine = 6 if u.samedi_ouvre else 5
     if u.jours_ouvres_seuls and u.jours_ouvres_avant_mars:
         avant_mars = ScheduleRule(ouvre, start_date=Date(1, 1), end_date=Date(2, 28))
-        for j in u.jours_ouvres_avant_mars:
+        avance = u.jours_ouvres_avant_mars[0] % 7          # le lundi réel, en jour d'EnergyPlus
+        for j in sorted(set(u.jours_ouvres_avant_mars) | {(k + avance) % 7 for k in range(ouvres_par_semaine)}):
             avant_mars.apply_day_by_name(_JOURS_DE_HONEYBEE[j])
         hors = ScheduleRule(ferme, start_date=Date(1, 1), end_date=Date(2, 28))
         hors.apply_all = True
@@ -764,11 +932,18 @@ def _occupation(u: Usage, plein: float, vide: float, nom: str, au_jour_de_base: 
     semaine = ScheduleRule(ouvre)
     if u.jours_ouvres_seuls:
         semaine.apply_weekday = True
+        semaine.apply_saturday = u.samedi_ouvre
     else:
         semaine.apply_all = True
     regles.append(semaine)
     return ScheduleRuleset(nom, ferme, regles, limite, winter_designday_schedule=ScheduleDay(
         f"{nom}_au_jour_de_base", [au_jour_de_base]))
+
+
+def en_vacances(u: Usage, jour) -> bool:
+    """Le jour (une date, ou ce qui a un mois et un jour) tombe-t-il dans les vacances posées sur l'usage ?"""
+    cle = (jour.month, jour.day)
+    return any(debut <= cle <= fin for debut, fin in u.vacances)
 
 
 def heures_occupees(u: Usage, premier_jour_lundi_0: int = 6, horloge=None) -> List[bool]:
@@ -783,8 +958,10 @@ def heures_occupees(u: Usage, premier_jour_lundi_0: int = 6, horloge=None) -> Li
     for heure in range(8760):
         jour = heure // 24
         semaine = (jour + premier_jour_lundi_0) % 7
-        ouvre = (not u.jours_ouvres_seuls) or semaine < 5
+        ouvre = (not u.jours_ouvres_seuls) or semaine < (6 if u.samedi_ouvre else 5)
         if u.ferme_l_ete and 187 <= jour <= 242:            # du 7 juillet au 31 août, année de 365 jours
+            ouvre = False
+        if u.vacances and en_vacances(u, Date.from_doy(jour + 1)):
             ouvre = False
         masque.append(ouvre and u.heures[0] <= heure % 24 < u.heures[1])
     return masque
@@ -878,17 +1055,32 @@ def appliquer(modele, hypotheses: Hypotheses) -> None:
     else:
         par_m2 = debit_de_fuite_m3_s_par_m2(p["q4pa"])
     fuites = Infiltration("infiltration", par_m2, toujours) if dehors > 0 else None
+    # En vacances scolaires (un usage qui les suit, et une étude qui les pose), le chauffage et la climatisation passent
+    # au réduit long de la RE2020 (consignes_en_vacances) ; sinon rien ne change.
+    vacances = hypotheses.les_consignes_en_vacances()
+    chaud_vac, froid_vac = (vacances[0], vacances[1]) if vacances is not None else (None, None)
+    if froid_vac is not None and froid_reduit is not None:
+        froid_vac = max(froid_vac, froid_reduit)
+    if reduit is not None or chaud_vac is not None:
+        chauffage = _occupation(u, chaud, chaud if reduit is None else reduit, "chauffage", au_jour_de_base=chaud,
+                                limite=limites.temperature, en_vacances=chaud_vac)
+    else:
+        chauffage = ScheduleRuleset.from_constant_value("chauffage", chaud, limites.temperature)
+    if not hypotheses.climatisation:
+        refroidissement = ScheduleRuleset.from_constant_value("froid", FROID_HORS_D_ATTEINTE_C, limites.temperature)
+    elif froid_reduit is not None or froid_vac is not None:
+        refroidissement = _occupation(u, froid, froid if froid_reduit is None else froid_reduit, "froid",
+                                      au_jour_de_base=froid, limite=limites.temperature, en_vacances=froid_vac)
+    else:
+        refroidissement = ScheduleRuleset.from_constant_value("froid", froid, limites.temperature)
     consignes = Setpoint(
         "consignes",
         # Avec un réduit, la consigne baisse hors occupation ; au jour de base, elle est tenue toute la journée.
-        (ScheduleRuleset.from_constant_value("chauffage", chaud, limites.temperature) if reduit is None else
-         _occupation(u, chaud, reduit, "chauffage", au_jour_de_base=chaud, limite=limites.temperature)),
+        chauffage,
         # Sans climatisation, la consigne de froid est mise hors d'atteinte : la température monte librement. Avec
         # `froid_reduit_c`, elle monte hors occupation, aux heures des occupants (heure légale, jours fériés) ; au jour
         # de base du chauffage, elle reste celle de l'occupation, comme sans la clé.
-        (ScheduleRuleset.from_constant_value("froid", froid if hypotheses.climatisation else FROID_HORS_D_ATTEINTE_C,
-                                             limites.temperature) if froid_reduit is None else
-         _occupation(u, froid, froid_reduit, "froid", au_jour_de_base=froid, limite=limites.temperature)))
+        refroidissement)
     regle_fenetres = VentilationControl(
         OUVERTURE_T_INTERIEURE_MIN_C, 100.0, OUVERTURE_T_EXTERIEURE_MIN_C, 100.0, OUVERTURE_ECART_MIN_K,
         toujours if hypotheses.aeration_nocturne else presence)

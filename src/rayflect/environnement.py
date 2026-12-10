@@ -28,7 +28,10 @@ SERVICE = "https://data.geopf.fr/wfs/ows"
 COUCHE = "BDTOPO_V3:batiment"
 RAYON_TERRE_M = 6_371_000.0
 HAUTEUR_PAR_ETAGE_M = 3.0           # [H] quand la hauteur manque mais que le nombre d'étages est donné
-ANGLE_MINIMAL_DEG = 5.0             # [H] un voisin vu sous moins de 5° au-dessus de l'horizon est écarté
+# [H] un voisin vu sous moins de 5° au-dessus de l'horizon est écarté. Part du direct annuel d'une façade verticale
+# reçue quand le soleil est sous 5° : S 0,4 %, E 1,0 %, O 1,0 %, N 3,6 % (sous 10° : 2,9 / 6,6 / 6,6 / 23,3 %).
+# Borne haute de la perte. Ciel clair, Bordeaux, pas de 5 min, pvlib : verification/angle_minimal.py, 10/12/2026.
+ANGLE_MINIMAL_DEG = 5.0
 
 
 @dataclass(frozen=True)

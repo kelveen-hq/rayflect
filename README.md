@@ -62,6 +62,8 @@ Avec une maquette IFC : `rayflect releve batiment.ifc` dit ce qui a été lu et 
   `rayflect proposer` part des objectifs et cherche les mesures qui les tiennent.
 
 Le détail, les modules et les vérifications : [docs/CONTENU.md](docs/CONTENU.md).
+Quelle entrée suffit pour quelle question (chiffres, emprise et hauteur, maquette) :
+[docs/NIVEAU_DE_DETAIL.md](docs/NIVEAU_DE_DETAIL.md).
 ## Un compte rendu réel
 
 Extrait de [exemples/ponts_thermiques](exemples/ponts_thermiques/LISEZMOI.md) : 16 logements sur 4 niveaux à
@@ -70,11 +72,11 @@ Bordeaux, construits entre 1989 et 2000, tels quels puis avec les murs isolés p
 
 | | tel quel | murs isolés par l'extérieur |
 |---|---:|---:|
-| ponts thermiques, W/K | 374 | 131 |
+| ponts thermiques, W/K | 370 | 130 |
 | besoin de chauffage sans ponts, kWh | 29 925 | 25 166 |
-| besoin de chauffage avec ponts, kWh | 39 372 | 28 707 |
+| besoin de chauffage avec ponts, kWh | 39 279 | 28 691 |
 | gain de l'isolation par l'extérieur, sans ponts | | 4 759 kWh (16 %) |
-| gain de l'isolation par l'extérieur, avec ponts | | 10 665 kWh (27 %) |
+| gain de l'isolation par l'extérieur, avec ponts | | 10 588 kWh (27 %) |
 
 Compter les ponts double le gain de l'isolation par l'extérieur dans cet immeuble. Le compte rendu dit aussi ce qui
 est supposé, comme la place des fenêtres dans le mur, marquée `[H]`.

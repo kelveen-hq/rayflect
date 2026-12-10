@@ -67,6 +67,12 @@ EMETTEUR_TYPE = {
     ("logement", False): "radiateurs_a_eau", ("logement", True): "radiateurs_a_eau",
     ("sante", False): "radiateurs_a_eau", ("sante", True): "radiateurs_a_eau",
     ("activite", False): "soufflage", ("activite", True): "soufflage",
+    # Les 3 usages du 10/12/2026, par analogie [H, validés le 10/12/2026] : l'hôtel
+    # comme le logement et la santé, par des radiateurs à eau ; le commerce comme le bureau, radiateurs à eau sans
+    # climatisation, air soufflé avec ; l'industrie en 3 × 8 h comme le local d'activité, de l'air soufflé.
+    ("hebergement", False): "radiateurs_a_eau", ("hebergement", True): "radiateurs_a_eau",
+    ("commerce", False): "radiateurs_a_eau", ("commerce", True): "soufflage",
+    ("industrie_3x8", False): "soufflage", ("industrie_3x8", True): "soufflage",
 }
 # Un usage absent de la table garde le soufflage : rien ne change pour lui, et le compte rendu le dit.
 EMETTEUR_SANS_TYPE = "soufflage"

@@ -32,3 +32,17 @@ def test_l_etude_garde_les_cles_de_parois_ecrites(tmp_path):
     fichier.write_text('usage = "bureau"\n[batiment]\nlongueur_m = 10.0\nlargeur_m = 10.0\n[parois]\ninertie = "legere"\n',
                        encoding="utf-8")
     assert etude.lire(fichier).parois_donnees == ("inertie",)
+
+
+def test_les_poids_de_la_note_de_confiance_sont_tous_mesures():
+    from rayflect.io import confiance
+
+    assert all(source.startswith("[D : verification/poids_des_hypotheses.py")
+               for _poids, source in confiance.POIDS_DES_VALEURS_CLES.values())
+    # Le poids d'une valeur est le plus grand écart, du chauffage ou des degrés-heures, de ses variantes (÷2 ou ×2).
+    poids = {nom: p for nom, (p, _s) in confiance.POIDS_DES_VALEURS_CLES.items()}
+    assert poids["hauteur"] == 0.94 and "sur le chauffage" in confiance.POIDS_DES_VALEURS_CLES["hauteur"][1]
+    assert poids["vitrage"] == 0.19 and "sur les degrés-heures" in confiance.POIDS_DES_VALEURS_CLES["vitrage"][1]
+    assert poids["usage"] == 1.02                                                     # apports ×2 : +102 % en été
+    assert poids["année de construction"] == 1.20                                     # 0,47 + 0,32 + 0,41, au chauffage
+    assert poids["position"] == 0.01                                                  # 111 m : moins de 1 %

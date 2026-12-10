@@ -4,7 +4,8 @@ Une étude s'écrit dans un fichier TOML, pour être rejouée et partagée telle
 
     maquette = "ecole.ifc"              # chemin relatif au fichier d'étude ; ou un plan .dxf, ou un bâtiment
                                         # commun .json (voir rayflect.io.lecture_batiment_commun)
-    usage = "enseignement"              # bureau, enseignement, logement, sante ou activite
+    usage = "enseignement"              # bureau, enseignement, logement, sante, activite, hebergement, commerce ou
+                                        # industrie_3x8
     periode = "1975_1988"               # période de construction, voir rayflect.hypotheses
     fenetres = "ouvrables"              # fermees, ouvrables ou nuit
     type_d_ouvrant = "francaise"        # francaise (le défaut), anglaise, italienne, soufflet, oscillo_battant ou
@@ -12,6 +13,9 @@ Une étude s'écrit dans un fichier TOML, pour être rejouée et partagée telle
     zones = false                       # découper les grands plateaux en zones de façade et noyau
     voisins = true                      # entourer le bâtiment de ceux de la BD TOPO (France)
     fourchette_des_occupants = false    # true : chaque scénario joué 3 fois, jamais, mesuré, toujours (rayflect.fourchette)
+    fourchette_bureaux_loi_de_rijal = true  # en option : un bureau non climatisé joue au point mesuré la loi de
+                                            # Rijal et al. 2008, à la place des 60 % des jours ouverts ; le chauffage
+                                            # en sort en borne haute (rayflect.fourchette)
 
     [lieu]
     adresse = "12 rue des Écoles, Bordeaux"     # ou latitude = 44.84 et longitude = -0.57
@@ -74,12 +78,16 @@ Le sol, le vent sur les parois et la météo se règlent aussi :
                                             # défaut celle de la météo quand elle en a une seule (une année
                                             # réelle, ete_le_plus_chaud, futur_chaud), sinon 2017, la convention
                                             # (rayflect.horloge)
+    vacances_scolaires = true               # enseignement : fermé pendant les vacances de sa zone, chauffé à 7 °C
+                                            # (RE2020) ; false : l'ancien comportement, fermé du 7 juillet au 31 août
+    zone_scolaire = "B"                     # A, B ou C ; par défaut déduite du département (son académie)
 
 Le carbone des matériaux ajoutés se règle (rayflect.carbone) :
 
     [carbone]
     facteurs = { aluminium = 2.3 }          # kg CO2e par kg, pour un matériau fait autrement
     masses_kg_m2 = { bois = 18.0 }          # kg par m² de protection
+    facteurs_m2_r = { fibre_de_bois = 2.3 } # un isolant : kg CO2e par m² et par m².K/W
     materiaux = { casquette = "bois" }      # et dans un scénario : [scenario.carbone], ou carbone_kg = 950
 
 Le retour sur investissement d'un scénario se compte sur le coût que l'étude donne (rayflect.rentabilite) ; aucun coût,
@@ -90,9 +98,11 @@ aucun taux, aucune dérive n'est supposé, et sans [scenario.cout] rien n'est re
     # et dans [energie], pour la valeur actuelle nette, par exemple : taux_d_actualisation = 0.04 et
     # derive_du_prix_de_l_energie = 0.02 (fractions par an, à choisir soi-même)
 
-Les 5 usages suivent les scénarios conventionnels de la RE2020 (rayflect.hypotheses) : bureau, enseignement (primaire),
-logement (collectif), sante (établissement sanitaire avec hébergement, occupé jour et nuit) et activite (industrie ou
-artisanat de 8 h à 18 h : atelier, entrepôt chauffé, sans apport de procédé). L'usage se règle, quand on en sait plus
+Les 8 usages suivent les scénarios conventionnels de la RE2020 (rayflect.hypotheses) : bureau, enseignement (primaire,
+fermé pendant les vacances scolaires de sa zone), logement (collectif), sante (établissement sanitaire avec
+hébergement, occupé jour et nuit), activite (industrie ou artisanat de 8 h à 18 h : atelier, entrepôt chauffé, sans
+apport de procédé), hebergement (hôtel, partie nuit des chambres), commerce (du lundi au samedi, de 7 h à 22 h) et
+industrie_3x8 (industrie ou artisanat occupé jour et nuit, sans apport de procédé). L'usage se règle, quand on en sait plus
 que ses valeurs par défaut (les machines d'un atelier : apports_w_m2, un élément `appareil` ou `apport_horaire`) :
 
     [usage_regle]
@@ -109,6 +119,8 @@ que ses valeurs par défaut (les machines d'un atelier : apports_w_m2, un élém
                                             # occupation (RE2020, Th-BCE 2020 p. 24 et 25), ou une consigne en °C, de
                                             # froid_c à 50 (aucun froid hors occupation) ; sans cette clé, la consigne
                                             # de froid tient à toute heure, nuit et week-end compris
+    chauffage_vacances_c = 12.0             # enseignement : le chauffage pendant les vacances scolaires ; sans cette
+                                            # clé, 7 °C, le réduit long de la RE2020 (Th-BCE 2020 p. 24)
     # et : froid_c, part_hors_occupation, jours_ouvres_seuls, ferme_l_ete
 
 La maquette peut aussi être un plan DXF. Ce qu'un plan en 2D ne dit pas se donne alors dans [plan] :
@@ -145,9 +157,11 @@ Le bâtiment se décrit plus finement, et ses besoins se convertissent en énerg
     inertie = "lourde"                      # lourde ou legere
     # ou directement : u_mur, u_toit, u_plancher, u_vitrage, g_vitrage, n50
 
-    [ponts_thermiques]                      # ou ponts_thermiques = true, avant toute table ; sans cette clé, les
-                                            # ponts ne sont pas comptés (rayflect.ponts_thermiques, 3CL §3.4)
-    logements = 16                          # un immeuble de logements : la longueur forfaitaire des refends
+    [ponts_thermiques]                      # les ponts thermiques sont comptés par défaut (rayflect.ponts_thermiques,
+                                            # 3CL §3.4) ; ponts_thermiques = false, avant toute table, rend l'ancien
+                                            # calcul, sans eux ; cette table dit ce qu'on en sait
+    logements = 16                          # un immeuble de logements : la longueur forfaitaire des refends ; sans
+                                            # elle, les refends ne sont pas comptés et le compte rendu la demande
     # et au besoin : murs, plancher_bas, plancher_haut ("non_isole", "iti", "ite", "itr" pour les murs),
     # menuiseries ("nu_exterieur", "tunnel", "nu_interieur"), dormant_cm (5 ou 10), retour_d_isolant
 
@@ -163,7 +177,11 @@ Le bâtiment se décrit plus finement, et ses besoins se convertissent en énerg
     # "chaudiere_gaz_condensation"... (systemes.GENERATEURS), puis :
     # [energie.installation]
     # emetteur = "radiateurs"               # radiateurs_basse_temperature, plancher_chauffant, soufflage...
-    # puissance_generateur_kw = 12          # PAC : à +7 °C dehors ; sinon dimensionnée sur la référence
+    # puissance_generateur_kw = 12          # PAC : à +7 °C dehors (et 35 °C de départ pour l'air-eau) ; sinon
+                                            # dimensionnée sur la référence
+    # puissance_par_la_convention = true    # PAC air-eau : la convention de la Th-BCE (un majorant) prise pour le calcul,
+                                            # au lieu de la régression sur des machines certifiées
+    # puissance_par_la_courbe_air_air = true  # PAC air-eau : l'ancienne courbe d'une PAC air-air, avant le 10/12/2026
     # scop = 3.2, temperature_de_depart_c = 55, annee_du_generateur = 2018, reseau = "collectif"
     # climatiseur = "split"                 # vrv, eau_glacee : EER de l'heure ; seer = 6.0
 
@@ -367,6 +385,7 @@ from rayflect import moteur
 from rayflect import resultats as format_des_resultats
 from rayflect import trajectoire
 from rayflect.io import climats
+from rayflect.config import calendrier as calendrier_scolaire
 from rayflect import rentabilite
 from rayflect import sondes
 from rayflect import systemes
@@ -472,6 +491,10 @@ class Etude:
     jours_feries: bool = horloges.FERIES_PAR_DEFAUT
     fuseau: Optional[str] = None                            # None : déduit du lieu (la France, par l'IGN)
     annee_du_calendrier: Optional[int] = None               # None : celle de la météo, sinon la convention
+    # Les vacances scolaires d'un usage qui les suit (l'enseignement) : [lieu] vacances_scolaires (false : l'ancien
+    # comportement) et zone_scolaire (A, B ou C ; None : déduite du département). Voir rayflect.horloge.
+    vacances_scolaires: bool = True
+    zone_scolaire: Optional[str] = None
     # L'émetteur de chauffage et sa part rayonnante (rayflect.emetteur) ; None : l'émetteur type de l'usage.
     emetteur: Optional[str] = None
     part_rayonnante: Optional[float] = None
@@ -483,8 +506,13 @@ class Etude:
     # True : les fenêtres d'une étude climatisée suivent la seule règle de la RE2020, même quand il fait plus chaud dehors
     # que la consigne de froid (l'ancienne règle) ; voir rayflect.aeration, SOUS CLIMATISATION.
     fenetres_ouvertes_sous_climatisation: bool = False
-    # Les ponts thermiques de liaison (rayflect.ponts_thermiques) ; None : non comptés, l'ancien comportement.
-    ponts_thermiques: Optional[ponts.PontsThermiques] = None
+    # En option, avec la fourchette : un bureau non climatisé joue au point « mesure » la loi de Rijal et al. 2008 à
+    # la place des 60 % des jours ouverts (rayflect.fourchette).
+    fourchette_bureaux_loi_de_rijal: bool = False
+    # Les ponts thermiques de liaison (rayflect.ponts_thermiques), comptés par défaut ; None (ponts_thermiques = false
+    # dans l'étude) : non comptés, l'ancien calcul. `ponts_thermiques_donnes` : la clé est dans l'étude, à vrai.
+    ponts_thermiques: Optional[ponts.PontsThermiques] = field(default_factory=ponts.PontsThermiques)
+    ponts_thermiques_donnes: bool = False
     point_des_occupants: Optional[str] = None               # le point joué ; None : les comportements du fichier
 
     def la_vmc(self) -> ventilation.VMC:
@@ -538,10 +566,19 @@ class Etude:
             raise EtudeInvalide(f"type_d_ouvrant : « {self.type_d_ouvrant} » inconnu. Connus : {', '.join(hyp.OUVRANTS)}")
         if not isinstance(self.fourchette_des_occupants, bool):
             raise EtudeInvalide("fourchette_des_occupants : true ou false")
+        if self.fourchette_bureaux_loi_de_rijal and not (self.fourchette_des_occupants and self.usage == "bureau"
+                                                         and not self.climatisation):
+            pourquoi = ("sans fourchette des occupants (fourchette_des_occupants = true ou --fourchette)"
+                        if not self.fourchette_des_occupants else
+                        f"hors bureau (usage = \"{self.usage}\" : la loi est mesurée dans des bureaux)"
+                        if self.usage != "bureau" else
+                        "sous climatisation (la source exclut ses bâtiments climatisés)")
+            raise EtudeInvalide(f"fourchette_bureaux_loi_de_rijal : refusé {pourquoi} ; il ne change que le point « mesuré » "
+                                f"de la fourchette d'un bureau non climatisé")
         if self.fenetres_ouvertes_sous_climatisation and not self.climatisation:
             raise EtudeInvalide("fenetres_ouvertes_sous_climatisation : sans climatisation, il ne change rien ; à retirer, "
                                 "ou à garder avec climatisation = true")
-        if self.ponts_thermiques is not None and any(
+        if self.ponts_thermiques_donnes and self.ponts_thermiques is not None and any(
                 isinstance(e, ps.Balcon) and e.le_psi is not None for s in self.scenarios for e in s.elements):
             raise EtudeInvalide("ponts_thermiques et un balcon qui porte son pont thermique (psi_w_m_k ou "
                                 "isolation_du_mur) : la liaison plancher intermédiaire / mur serait comptée 2 fois ; "
@@ -592,6 +629,14 @@ class Etude:
                                 f"{', '.join(horloges.HEURES)}")
         if not isinstance(self.jours_feries, bool):
             raise EtudeInvalide("[lieu] jours_feries : vrai ou faux")
+        if not isinstance(self.vacances_scolaires, bool):
+            raise EtudeInvalide("[lieu] vacances_scolaires : vrai ou faux")
+        if self.zone_scolaire is not None and self.zone_scolaire not in calendrier_scolaire.ZONES_SCOLAIRES:
+            raise EtudeInvalide(f"[lieu] zone_scolaire : « {self.zone_scolaire} » n'est pas A, B ou C (la Corse et "
+                                f"l'outre-mer ont leur propre calendrier, non couvert)")
+        if self.zone_scolaire is not None and not hyp.USAGES[self.usage].suit_les_vacances_scolaires:
+            raise EtudeInvalide(f"[lieu] zone_scolaire : l'usage {self.usage} ne suit pas les vacances scolaires (seul "
+                                f"l'enseignement les suit) ; à retirer")
         if self.fuseau is not None:
             try:
                 horloges.decalage_normal_h(str(self.fuseau))
@@ -691,7 +736,7 @@ def lire(chemin) -> Etude:
                "plan", "climatisation", "parois", "energie", "dimensionnement", "consigne", "batiment", "usage_regle", "sol",
                "convection_exterieure", "terrain", "ombres_tous_les_n_jours", "calculs_en_meme_temps", "carbone",
                "objectifs", "propositions", "emetteur", "part_rayonnante", "type_d_ouvrant", "fourchette_des_occupants",
-               "fenetres_ouvertes_sous_climatisation", "ponts_thermiques"}
+               "fenetres_ouvertes_sous_climatisation", "ponts_thermiques", "fourchette_bureaux_loi_de_rijal"}
     inconnues = sorted(set(donnees) - connues)
     if inconnues:
         raise EtudeInvalide(f"clés inconnues : {', '.join(inconnues)}. Connues : {', '.join(sorted(connues))}")
@@ -780,11 +825,16 @@ def lire(chemin) -> Etude:
         heure_des_horaires=str(ou.get("heure_des_horaires", horloges.HEURE_PAR_DEFAUT)),
         jours_feries=ou.get("jours_feries", horloges.FERIES_PAR_DEFAUT),
         fuseau=str(ou["fuseau"]) if "fuseau" in ou else None, annee_du_calendrier=ou.get("annee_du_calendrier"),
+        vacances_scolaires=ou.get("vacances_scolaires", True),
+        zone_scolaire=str(ou["zone_scolaire"]).upper() if "zone_scolaire" in ou else None,
         emetteur=donnees.get("emetteur"), part_rayonnante=donnees.get("part_rayonnante"),
         fourchette_des_occupants=donnees.get("fourchette_des_occupants", False),
         fenetres_ouvertes_sous_climatisation=booleen(donnees.get("fenetres_ouvertes_sous_climatisation", False),
                                                      "fenetres_ouvertes_sous_climatisation"),
-        ponts_thermiques=les_ponts)
+        fourchette_bureaux_loi_de_rijal=booleen(donnees.get("fourchette_bureaux_loi_de_rijal", False),
+                                                "fourchette_bureaux_loi_de_rijal"),
+        ponts_thermiques=les_ponts,
+        ponts_thermiques_donnes=donnees.get("ponts_thermiques", False) is not False)
 
 
 def consigne_lue(donnee, usage: Optional[str] = None) -> Tuple[float, List[str]]:
@@ -865,7 +915,7 @@ def _scenarios(fiche: Dict[str, Any], parois_de_l_etude: hyp.Parois, dossier: Op
 
 # Les clés que lisent les tables [lieu] et [ventilation] : une autre est refusée, au lieu d'être ignorée en silence.
 CLES_DU_LIEU = {"adresse", "latitude", "longitude", "meteo", "climat", "albedo_du_sol", "heure_des_horaires",
-                "jours_feries", "fuseau", "annee_du_calendrier"}
+                "jours_feries", "fuseau", "annee_du_calendrier", "vacances_scolaires", "zone_scolaire"}
 CLES_DE_LA_VENTILATION = {"double_flux", "surventilation", "recuperation"}
 PARAMETRES_DU_PLAN = {"etages", "hauteur_d_etage_m", "allege_m", "hauteur_de_baie_m", "nord_deg", "unite",
                       "calques_murs", "calques_baies", "calque_emprise"}
@@ -911,7 +961,8 @@ def relever(etude: Etude):
 
 MODELE = '''# Une étude Rayflect. La lancer : rayflect etude ce_fichier.toml
 maquette = "batiment.ifc"           # chemin relatif à ce fichier
-usage = "bureau"                    # bureau, enseignement, logement, sante ou activite
+usage = "bureau"                    # bureau, enseignement, logement, sante, activite, hebergement, commerce ou
+                                    # industrie_3x8
 periode = "1975_1988"               # avant_1948, 1949_1974, 1975_1988, 1989_2000, 2001_2005, 2006_2012,
                                     # 2013_2020 ou 2021_et_apres
 fenetres = "ouvrables"              # fermees, ouvrables ou nuit (ouvertes aussi la nuit)
@@ -1213,6 +1264,7 @@ class _Pret:
     aire_equipee_m2: float = 0.0            # le plancher des pièces qui ont les équipements de l'usage
     puissance_crete_kw: float = 0.0         # celle des panneaux photovoltaïques posés
     capteur: Optional[dict] = None          # le capteur solaire à air : l'élément, ses murs, l'air neuf qu'il remplace
+    ponts: Optional[Tuple[List[str], dict]] = None  # les ponts thermiques : ce qu'on en dit, le décompte en W/K
 
 
 @dataclass
@@ -1304,7 +1356,8 @@ def _cadrer(etude: Etude, sortie, dire: Callable[[str], None],
     try:
         horloge = horloges.de_l_etude(etude.heure_des_horaires, etude.jours_feries, etude.fuseau, lieu.departement,
                                       float(epw.location.time_zone),
-                                      hyp.usage_regle(etude.usage, etude.reglages_d_usage), annee, origine)
+                                      hyp.usage_regle(etude.usage, etude.reglages_d_usage), annee, origine,
+                                      etude.vacances_scolaires, etude.zone_scolaire)
     except ValueError as erreur:
         raise EtudeInvalide(f"[lieu] : {erreur}") from erreur
     for ligne in horloge.dits:
@@ -1314,7 +1367,8 @@ def _cadrer(etude: Etude, sortie, dire: Callable[[str], None],
                                (c, tuple(v) if isinstance(v, list) else v) for c, v in etude.reglages_d_usage.items())),
                            zone=climat.zone(lieu.departement), feries=horloge.feries_du_planning(),
                            emetteur=etude.emetteur, part_rayonnante=etude.part_rayonnante,
-                           jours_ouvres_avant_mars=horloge.jours_ouvres_avant_mars())
+                           jours_ouvres_avant_mars=horloge.jours_ouvres_avant_mars(),
+                           vacances=horloge.vacances_du_planning())
     vmc = etude.la_vmc()
     carte = _carte_des_voisins(lieu.latitude, lieu.longitude, 200.0) if etude.voisins else None
     # Un seul réglage des ombres pour tous les scénarios comparés : sinon l'écart entre 2 méthodes se lit
@@ -1412,16 +1466,18 @@ def _construire(cadre: _Cadre, scenario: Scenario, contexte: Dict[str, Any]):
     hyp.appliquer(modele, du_scenario)
     if etude.ponts_thermiques is not None:
         try:
+            # Un balcon qui porte son propre pont l'emporte sur la liaison plancher / mur sous sa dalle.
+            balcons = [e for e in scenario.elements if isinstance(e, ps.Balcon) and e.le_psi is not None]
             dits_des_ponts, decompte = ponts.poser(modele, etude.ponts_thermiques, etude.periode, du_scenario.parois,
-                                                   etude.usage, tuple(rendu.non_chauffees))
+                                                   etude.usage, tuple(rendu.non_chauffees), balcons)
         except ValueError as erreur:
             raise EtudeInvalide(f"scénario « {scenario.nom} » : {erreur}") from erreur
-        dit += dits_des_ponts
-        contexte["ponts_thermiques_w_k"] = decompte
+        contexte.setdefault("ponts_thermiques", {})[scenario.nom] = (dits_des_ponts, decompte)
     if scenario.parois:
-        volume = _isolant_ajoute(modele, avant, apres)
-        if volume > 0:
-            mesures.append(carbone_construit.Mesure("isolant", volume, "m³ d'isolant"))
+        aire_par_r = _isolant_ajoute(modele, avant, apres)
+        if aire_par_r > 0:
+            mesures.append(carbone_construit.Mesure("isolant", aire_par_r, "m² × m².K/W (aire des parois × résistance "
+                                                                           "ajoutée)"))
         if any(scenario.parois.get(c) != getattr(etude.parois, c) for c in ("vitrage", "u_vitrage", "g_vitrage")
                if c in scenario.parois):
             mesures.append(carbone_construit.Mesure("vitrage", _aire_des_baies(modele), "m² de vitrage remplacés"))
@@ -1467,7 +1523,8 @@ def _construire(cadre: _Cadre, scenario: Scenario, contexte: Dict[str, Any]):
                                          fermer_sous_climatisation=fermer)[0])
         else:                               # la fourchette des occupants manœuvre aussi les fenêtres de l'étude
             from rayflect import fourchette
-            texte, a_dire = aeration.poser(modele, fourchette.ouvrants(de_l_etude, etude.point_des_occupants),
+            bureaux = fourchette.loi_des_bureaux(etude.usage, etude.climatisation, etude.fourchette_bureaux_loi_de_rijal)
+            texte, a_dire = aeration.poser(modele, fourchette.ouvrants(de_l_etude, etude.point_des_occupants, bureaux),
                                            du_scenario.l_usage(), cadre.horloge, contexte["dossier"],
                                            list(cadre.epw.dry_bulb_temperature.values), cadre.canicule,
                                            etude.type_d_ouvrant, fermer)
@@ -1587,7 +1644,10 @@ def _mesurer(type_: str, modele, ombres_avant: float, baies_avant: Dict[str, str
 
 
 def _isolant_ajoute(modele, avant: Dict[str, tuple], apres: Dict[str, tuple]) -> float:
-    """Le volume d'isolant qu'il faut ajouter pour passer de U à U' : (1/U' − 1/U) × λ × l'aire des parois."""
+    """L'isolant ajouté pour passer de U à U' : (1/U' − 1/U) × l'aire des parois, en m² × m².K/W.
+
+    Une épaisseur donnée (isolant_des_murs_cm...) est déjà passée en U par la conductivité du modèle,
+    hypotheses.CONDUCTIVITE_ISOLANT (0,040 W/m.K, Th-U Ex) : la résistance ajoutée en découle."""
     from honeybee.boundarycondition import Ground, Outdoors
 
     aires = {"u_mur": 0.0, "u_toit": 0.0, "u_plancher": 0.0}
@@ -1598,11 +1658,11 @@ def _isolant_ajoute(modele, avant: Dict[str, tuple], apres: Dict[str, tuple]) ->
         cle = "u_mur" if nom == "Wall" else "u_toit" if nom == "RoofCeiling" else "u_plancher" if nom == "Floor" else None
         if cle is not None:
             aires[cle] += face.area - sum(baie.area for baie in face.apertures)
-    volume = 0.0
+    aire_par_r = 0.0
     for cle, aire in aires.items():
         if cle in avant and cle in apres and 0 < apres[cle][0] < avant[cle][0]:
-            volume += (1.0 / apres[cle][0] - 1.0 / avant[cle][0]) * hyp.CONDUCTIVITE_ISOLANT * aire
-    return volume
+            aire_par_r += (1.0 / apres[cle][0] - 1.0 / avant[cle][0]) * aire
+    return aire_par_r
 
 
 def _ecrire(cadre: _Cadre, scenario: Scenario, contexte: Dict[str, Any]) -> _Pret:
@@ -1659,7 +1719,8 @@ def _ecrire(cadre: _Cadre, scenario: Scenario, contexte: Dict[str, Any]) -> _Pre
     noms = {identifiant.upper(): etiquette for identifiant, etiquette in rendu.etiquettes.items()
             if identifiant not in rendu.non_chauffees}
     return _Pret(scenario, dossier, idf, noms, dit, moteur.reglages_en_clair(reglages), modele.floor_area, etendus,
-                 mesures, aire_equipee, ps.puissance_crete_kw(modele), _du_capteur(cadre, scenario, modele, contexte))
+                 mesures, aire_equipee, ps.puissance_crete_kw(modele), _du_capteur(cadre, scenario, modele, contexte),
+                 contexte.get("ponts_thermiques", {}).pop(scenario.nom, None))
 
 
 def _du_capteur(cadre: _Cadre, scenario: Scenario, modele, contexte: Dict[str, Any]) -> Optional[dict]:
@@ -1742,11 +1803,15 @@ def _lire(cadre: _Cadre, pret: _Pret, sql, contexte: Dict[str, Any]) -> _Lu:
         lu.instants = list(serie.datetimes)
         en_occupation = [t for t, o in zip(serie.values, cadre.occupe) if o]
         lu.heures_chaudes[pret.noms.get(zone, (0, zone, "?"))] = sum(1 for t in en_occupation if t > SEUIL_DE_CHALEUR_C)
+    parts = aeration.parts_de_la_loi(resultats)
+    if parts:                               # la loi de la pièce (rayflect.aeration) : ce qu'elle a ouvert, par saison
+        pret.dit.append(aeration.dire_les_parts(parts))
     for serie in resultats.data_collections_by_output_name(T_AIR):
         zone = str(serie.header.metadata.get("Zone", "?")).upper()
         if zone in lu.temperatures:
             lu.air[zone] = list(serie.values)
-    for zone, jour in lumiere.lire(resultats, cadre.occupe).items():
+    baies_a_2_etats = contexte.get(fermetures.BAIES_A_2_ETATS, {}).get(scenario.nom)
+    for zone, jour in lumiere.lire(resultats, cadre.occupe, baies_a_2_etats).items():
         if zone.upper() not in pret.noms:
             continue
         lu.autonomie[pret.noms.get(zone.upper(), (0, zone, "?"))] = jour["autonomie_300_lux"]
@@ -1883,6 +1948,16 @@ def _assembler(cadre: _Cadre, version, ensemble: int, prets: Dict[str, _Pret], l
         for piece, part in lus[nom].autonomie.items():
             clair.setdefault(piece, {})[nom] = part
     changements = {nom: list(dict.fromkeys(prets[nom].dit)) for nom in ordre if prets[nom].dit}
+    # Les ponts thermiques : 1 ligne dans les hypothèses, celle du premier scénario ; un scénario dont les ponts
+    # diffèrent (une isolation par l'extérieur) le dit dans ce qu'il change.
+    des_ponts = [(nom, prets[nom].ponts) for nom in ordre if prets[nom].ponts is not None]
+    dits_des_ponts = ([des_ponts[0][1][0][0] + (f" (« {des_ponts[0][0]} »)" if len(ordre) > 1 else "")]
+                      if des_ponts else [])
+    for nom, (_ligne, decompte) in des_ponts[1:]:
+        if abs(decompte["ponts"] - des_ponts[0][1][1]["ponts"]) >= 0.5:
+            changements.setdefault(nom, []).append(
+                f"ponts thermiques : {decompte['ponts']:.0f} W/K ici, {des_ponts[0][1][1]['ponts']:.0f} dans "
+                f"« {des_ponts[0][0]} »")
     du_calcul = prets[ordre[-1]].reglages
     rendu = contexte["rendu"]
 
@@ -1893,6 +1968,10 @@ def _assembler(cadre: _Cadre, version, ensemble: int, prets: Dict[str, _Pret], l
     # d'une étude qui ne la donnait pas (parité des bureaux, 24/11/2026).
     a_demander += hyp.hypotheses_lourdes_non_donnees(etude.periode, etude.parois, cadre.choix.zone, etude.parois_donnees,
                                                      etude.reglages_d_usage)
+    if (des_ponts and etude.usage == "logement" and etude.ponts_thermiques is not None
+            and etude.ponts_thermiques.logements is None):
+        a_demander.append("nombre de logements : sans lui, les refends ne sont pas comptés dans les ponts thermiques "
+                          "([ponts_thermiques] logements = ...)")
     sur_la_version = moteur.remarque_sur_la_version(version)
     if sur_la_version:
         a_demander.append(sur_la_version)
@@ -1958,7 +2037,7 @@ def _assembler(cadre: _Cadre, version, ensemble: int, prets: Dict[str, _Pret], l
         "meteo_a_savoir": cadre.controle.remarques,
         "hypotheses": (cadre.choix.justification() + list(etude.dits_de_la_consigne) + _dit_des_fenetres(etude)
                        + [ligne for ligne in [etude.dire_la_vmc()] if ligne]
-                       + list(cadre.horloge.dits if cadre.horloge else ()) + du_dehors),
+                       + list(cadre.horloge.dits if cadre.horloge else ()) + du_dehors + dits_des_ponts),
         "heures_d_occupation": int(sum(cadre.occupe)), "scenarios": ordre,
         "repris": {"zones": rendu.zones, "baies": rendu.baies_reposees, "aire_reposee_m2": rendu.aire_reposee_m2,
                    "aire_relevee_m2": rendu.aire_relevee_m2, "baies_ecartees": len(rendu.baies_ecartees),
@@ -1966,6 +2045,7 @@ def _assembler(cadre: _Cadre, version, ensemble: int, prets: Dict[str, _Pret], l
                    "niveaux_non_chauffes": [n.nom for n in cadre.releve.niveaux if not n.chauffe],
                    "murs_mitoyens": rendu.murs_mitoyens, "aire_mitoyenne_m2": rendu.aire_mitoyenne_m2},
         "voisins": voisinage, "bso_manuels": contexte.get("bilan_bso_manuels"), "a_demander": a_demander,
+
         "heures_au_dessus_de_26": {" | ".join(map(str, k)): v for k, v in sorted(chaud.items())},
         "autonomie_300_lux": {" | ".join(map(str, k)): v for k, v in sorted(clair.items())},
         "chauffage_kwh": chauffages, "emetteur": _emetteur(cadre, lus, ordre),
@@ -1983,6 +2063,8 @@ def _assembler(cadre: _Cadre, version, ensemble: int, prets: Dict[str, _Pret], l
         "moteur": {"versions": connues, "reglages": du_calcul,
                    "avertissements": {nom: avertissements[nom] for nom in ordre}, "calculs_en_meme_temps": ensemble},
     }
+    if getattr(cadre.releve, "confiance", None):     # un bâtiment relevé par adresse (rayflect.io.confiance)
+        bilan["confiance_du_releve"] = cadre.releve.confiance
     du_toit = toit_frais.resumer(bilan, etude.scenarios)
     if du_toit:
         bilan["toit_frais"] = du_toit
@@ -2008,6 +2090,9 @@ def _assembler(cadre: _Cadre, version, ensemble: int, prets: Dict[str, _Pret], l
     des_extensions = {nom: lus[nom].des_extensions for nom in ordre if lus[nom].des_extensions}
     if des_extensions:
         bilan["extensions"] = des_extensions
+    if des_ponts:       # les ponts thermiques, par scénario : le détail liaison par liaison, le décompte en W/K
+        bilan["ponts_thermiques"] = {nom: {"dit": dits, "w_k": {cle: round(v, 1) for cle, v in decompte.items()}}
+                                     for nom, (dits, decompte) in des_ponts}
     # UN RÉSULTAT QUI NE SUIT PAS SON FORMAT N'EST PAS ÉCRIT (rayflect.resultats) : un autre logiciel le lirait de
     # travers sans que rien ne le dise.
     format_des_resultats.controler(bilan)

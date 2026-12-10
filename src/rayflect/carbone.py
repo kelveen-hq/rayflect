@@ -9,14 +9,18 @@ CHAQUE ÉLÉMENT SE MESURE DANS LE MODÈLE, au moment où il est posé (rayflect
     ombres ajoutées, en m² ;
   - une protection qui se manœuvre (BSO, lames pilotées) : la surface des baies équipées, en m² ;
   - une variante de façade : la surface de vitrage ajoutée, en m² ;
-  - des parois mieux isolées : le volume d'isolant ajouté, depuis l'écart de résistance et la surface des parois ;
+  - des parois mieux isolées : l'aire des parois multipliée par la résistance thermique ajoutée (m² × m².K/W) ;
   - du photovoltaïque : sa production, par le facteur du kWh photovoltaïque sur tout son cycle de vie.
-La masse vient de la masse par m² du matériau choisi ; le carbone, de son facteur par kg.
+La masse vient de la masse par m² du matériau choisi ; le carbone, de son facteur par kg. Un isolant fait exception :
+son carbone se lit par m² de paroi et par m².K/W de résistance, comme le déclarent les FDES et les données
+environnementales par défaut du ministère (INIES) ; un isolant connu seulement par kg y passe par sa masse volumique et
+la conductivité du modèle.
 
 TOUT SE CHANGE dans le fichier d'étude, pour un matériau fait autrement (bas carbone, réemploi, biosourcé) :
 
     [carbone]
     facteurs = { aluminium = 2.3 }              # kg CO2e par kg : un aluminium recyclé, par exemple
+    facteurs_m2_r = { laine_minerale = 1.39 }   # kg CO2e par m² et par m².K/W : l'A1-A3 d'une FDES divisé par sa R
     masses_kg_m2 = { bois = 18.0 }              # kg par m² de protection
     materiaux = { casquette = "bois" }          # le matériau de chaque type d'élément
 
@@ -48,14 +52,16 @@ from typing import Dict, List, Optional, Sequence
 @dataclass(frozen=True)
 class Materiau:
     nom: str
-    kgco2e_par_kg: float
+    kgco2e_par_kg: Optional[float]           # None pour un isolant déclaré par m² et par résistance
     source: str
     masse_kg_m2: Optional[float] = None     # pour une protection plane : kg par m² de surface
     masse_source: str = ""
-    masse_volumique: Optional[float] = None  # pour un isolant, kg/m³
+    masse_volumique: Optional[float] = None  # pour un isolant connu par kg, kg/m³
+    kgco2e_par_m2_r: Optional[float] = None  # pour un isolant : kg CO2e par m² de paroi et par m².K/W de résistance
 
 
 ADEME = "ADEME, Base Empreinte, lue le 23/11/2026"
+INIES = "INIES, base-inies.fr/infos-produit, lue le 10/12/2026"
 ICE = "ICE V3 (Hammond et Jones), cité par IStructE, « A brief guide to calculating embodied carbon », 2020, tableau 2"
 MATERIAUX: Dict[str, Materiau] = {
     "aluminium": Materiau("aluminium primaire produit en France", 5.193, f"[S] {ADEME}",
@@ -72,12 +78,30 @@ MATERIAUX: Dict[str, Materiau] = {
     "verre": Materiau("verre plat flotté", 1.26, f"[S] {ADEME}", 20.0,
                       "[D] double vitrage, 2 verres de 4 mm à 2 500 kg/m³"),
     "pvc": Materiau("PVC", 1.87, f"[S] {ADEME}"),
-    "laine_minerale": Materiau("laine minérale", 1.28, "[H] ordre de grandeur, à confirmer dans INIES",
-                               masse_volumique=30.0),
+    # Les isolants : par m² et par m².K/W, depuis une donnée environnementale par défaut du ministère (majorée par
+    # construction : elle pénalise l'absence de FDES), préférée à la fiche d'un fabricant.
+    "laine_minerale": Materiau("laine de verre", None,
+                               f"[D] {INIES}, donnée environnementale par défaut n° 29165 « Isolants thermiques et "
+                               "acoustiques pour murs (ITI) en laine de verre [R=5 m².K/W] », v1.3, NF EN 15804+A1, unité "
+                               "fonctionnelle 1 m² à R = 5 m².K/W : réchauffement climatique 8,13 kg CO2e en production "
+                               "(A1-A3), carbone biogénique du produit 0 kgC ; 8,13 / 5 = 1,63. La FDES collective "
+                               "n° 52616 (ITI, R = 3,75) donne (5,19 fossile + 0,0112 occupation des sols) / 3,75 = 1,39, "
+                               "15 % de moins ; la donnée par défaut de la laine de roche (ITI, n° 34377) donne 26,6 / 5 "
+                               "= 5,32",
+                               kgco2e_par_m2_r=1.63),
     "polystyrene": Materiau("polystyrène expansé", 2.83, f"[S] {ADEME}, plastique PS (le polymère, sans l'expansion)",
                             masse_volumique=20.0),
-    "fibre_de_bois": Materiau("fibre de bois, hors carbone stocké", 0.6, "[H] ordre de grandeur, à confirmer dans INIES",
-                              masse_volumique=140.0),
+    "fibre_de_bois": Materiau("laine et fibre de bois, hors carbone stocké", None,
+                              f"[D] {INIES}, donnée environnementale par défaut n° 47649 « Isolant thermique et "
+                              "acoustique pour murs (ITE) en laine et fibre de bois [R= 5 m².K/W] [Gestion durable] », "
+                              "v1.3, NF EN 15804+A2, unité fonctionnelle 1 m² à R = 5 m².K/W : changement climatique "
+                              "total 4,51 kg CO2e en production (A1-A3), ses lignes fossile, biogénique et occupation des "
+                              "sols non données ; carbone biogénique du produit 3,759 kgC, soit 3,759 × 44 / 12 = 13,78 "
+                              "kg CO2 captés, comptés en A1-A3 par la norme et remis ici [H : rien d'autre de biogénique "
+                              "en A1-A3] ; (4,51 + 13,78) / 5 = 3,66. La FDES d'un seul fabricant n° 54290 (panneaux "
+                              "rigides de 240 mm, R = 6,15) donne (14,2 fossile + 0,0466 occupation des sols) / 6,15 = "
+                              "2,32, 37 % de moins",
+                              kgco2e_par_m2_r=3.66),
 }
 PHOTOVOLTAIQUE_KG_PAR_KWH = 0.0439      # [S] ADEME, Base Empreinte : électricité photovoltaïque, cycle de vie
 # L'électricité du réseau que le photovoltaïque remplace : le DPE ne donne pas de facteur pour elle. Celui de
@@ -107,7 +131,7 @@ class Mesure:
     """Ce qu'un élément a ajouté au bâtiment, mesuré dans le modèle."""
     type: str
     quantite: float
-    unite: str                          # « m² d'ombres », « m² de baies », « m² de vitrage », « m³ d'isolant », « kWh/an »
+    unite: str                          # « m² d'ombres », « m² de baies », « m² de vitrage », « m² × m².K/W », « kWh/an »
 
 
 @dataclass
@@ -116,9 +140,11 @@ class Reglages:
     facteurs: Dict[str, float] = field(default_factory=dict)
     masses_kg_m2: Dict[str, float] = field(default_factory=dict)
     materiaux: Dict[str, str] = field(default_factory=dict)
+    facteurs_m2_r: Dict[str, float] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
-        for nom, table in (("facteurs", self.facteurs), ("masses_kg_m2", self.masses_kg_m2)):
+        for nom, table in (("facteurs", self.facteurs), ("masses_kg_m2", self.masses_kg_m2),
+                           ("facteurs_m2_r", self.facteurs_m2_r)):
             for cle, valeur in table.items():
                 if cle not in MATERIAUX:
                     raise ValueError(f"[carbone] {nom} : matériau « {cle} » inconnu. Connus : {', '.join(MATERIAUX)}")
@@ -133,13 +159,29 @@ class Reglages:
         """Ces réglages, complétés et remplacés par ceux d'un scénario ([scenario.carbone])."""
         propre = lire_les_reglages(table)
         return Reglages({**self.facteurs, **propre.facteurs}, {**self.masses_kg_m2, **propre.masses_kg_m2},
-                        {**self.materiaux, **propre.materiaux})
+                        {**self.materiaux, **propre.materiaux}, {**self.facteurs_m2_r, **propre.facteurs_m2_r})
 
     def facteur(self, materiau: str) -> tuple:
         if materiau in self.facteurs:
             return float(self.facteurs[materiau]), "[U] donné dans l'étude"
         m = MATERIAUX[materiau]
         return m.kgco2e_par_kg, m.source
+
+    def facteur_isolant(self, materiau: str) -> Optional[tuple]:
+        """kg CO2e par m² de paroi et par m².K/W ajouté, ses sources, et la masse par m² et par m².K/W si elle est
+        connue ; None si le matériau n'a ni facteur par m² et par résistance, ni facteur par kg avec sa masse volumique."""
+        if materiau in self.facteurs_m2_r:
+            return float(self.facteurs_m2_r[materiau]), ["[U] donné dans l'étude, par m² et par m².K/W"], None
+        m = MATERIAUX[materiau]
+        if materiau not in self.facteurs and m.kgco2e_par_m2_r is not None:
+            return m.kgco2e_par_m2_r, [m.source], None
+        par_kg, source = self.facteur(materiau)
+        if par_kg is None or m.masse_volumique is None:
+            return None
+        from .hypotheses import CONDUCTIVITE_ISOLANT      # ici : le module des hypothèses charge honeybee
+        masse = m.masse_volumique * CONDUCTIVITE_ISOLANT
+        return par_kg * masse, [source, f"[D] {m.masse_volumique:g} kg/m³ × {CONDUCTIVITE_ISOLANT} m par m².K/W "
+                                        f"(la conductivité du modèle, W/m.K) = {masse:g} kg par m² et par m².K/W"], masse
 
     def masse(self, materiau: str) -> tuple:
         if materiau in self.masses_kg_m2:
@@ -153,10 +195,12 @@ class Reglages:
 
 def lire_les_reglages(table: Optional[dict]) -> Reglages:
     table = dict(table or {})
-    inconnues = sorted(set(table) - {"facteurs", "masses_kg_m2", "materiaux"})
+    inconnues = sorted(set(table) - {"facteurs", "masses_kg_m2", "materiaux", "facteurs_m2_r"})
     if inconnues:
-        raise ValueError(f"[carbone] : clés inconnues : {', '.join(inconnues)}. Connues : facteurs, masses_kg_m2, materiaux")
-    return Reglages(dict(table.get("facteurs", {})), dict(table.get("masses_kg_m2", {})), dict(table.get("materiaux", {})))
+        raise ValueError(f"[carbone] : clés inconnues : {', '.join(inconnues)}. Connues : facteurs, masses_kg_m2, "
+                         "materiaux, facteurs_m2_r")
+    return Reglages(dict(table.get("facteurs", {})), dict(table.get("masses_kg_m2", {})), dict(table.get("materiaux", {})),
+                    dict(table.get("facteurs_m2_r", {})))
 
 
 def _ligne(element: str, materiau: str, masse_kg: float, facteur: float, d_ou: List[str], quantite: str) -> dict:
@@ -190,10 +234,16 @@ def chiffrer(mesures: Sequence[Mesure], reglages: Reglages, production_kwh: Opti
             continue
         if m.type == "isolant":
             materiau = reglages.materiau("isolant")
-            facteur, source = reglages.facteur(materiau)
-            densite = MATERIAUX[materiau].masse_volumique or 30.0
-            lignes.append(_ligne("isolant", materiau, m.quantite * densite, facteur,
-                                 [source, f"[H] {densite:g} kg/m³"], f"{m.quantite:.1f} {m.unite}"))
+            lu = reglages.facteur_isolant(materiau)
+            if lu is None:
+                non_chiffres.append(f"isolant : pas de facteur par m² et par m².K/W pour « {materiau} » ; le donner dans "
+                                    f"[carbone] facteurs_m2_r")
+                continue
+            facteur, sources, masse = lu
+            lignes.append({"element": "isolant", "materiau": MATERIAUX[materiau].nom,
+                           "quantite": f"{m.quantite:.1f} {m.unite}",
+                           "masse_kg": round(m.quantite * masse) if masse is not None else None,
+                           "kgco2e": round(m.quantite * facteur), "sources": sources})
             continue
         if m.type == "vitrage":
             verre, source_verre = reglages.facteur("verre")
@@ -215,6 +265,9 @@ def chiffrer(mesures: Sequence[Mesure], reglages: Reglages, production_kwh: Opti
             continue
         materiau = reglages.materiau(m.type)
         facteur, source = reglages.facteur(materiau)
+        if facteur is None:
+            non_chiffres.append(f"{m.type} : « {materiau} » n'a pas de facteur par kg ; le donner dans [carbone] facteurs")
+            continue
         if m.type in ("bso", "lames_pilotees") and materiau not in reglages.masses_kg_m2:
             masse_m2, source_masse = BSO_KG_M2, f"[H] {BSO_KG_M2:g} kg par m² de baie équipée"
         else:

@@ -1,8 +1,10 @@
 """Un bâtiment depuis une adresse. Aucun essai ne sort sur le réseau : les réponses sont rejouées.
 
 `adresse_hotel_de_ville_merignac.json` : les réponses du géocodeur de l'IGN, du RNB, de la BD TOPO et de la BDNB
-pour le numéro de l'hôtel de ville de Mérignac, demandées le 09/12/2026 et réduites aux champs lus. Un bâtiment
-public ; aucune donnée personnelle. Les autres cas sont fictifs et écrits ici.
+pour le numéro de l'hôtel de ville de Mérignac, demandées le 09/12/2026 et réduites aux champs lus, et le DPE
+représentatif des logements de son groupe dans la BDNB, demandé le 10/12/2026 (ses champs `type_batiment_dpe` et
+`pourcentage_surface_baie_vitree_exterieur`, « immeuble » et 0,18454..., ajoutés le même jour pour le ticket 9, lus
+dans la même API). Un bâtiment public ; aucune donnée personnelle. Les autres cas sont fictifs et écrits ici.
 """
 
 import json
@@ -21,7 +23,7 @@ ENREGISTRE = Path(__file__).with_name("adresse_hotel_de_ville_merignac.json")
 
 def merignac() -> da.Reponses:
     brut = json.loads(ENREGISTRE.read_text(encoding="utf-8"))
-    return da.Reponses(brut["adresse"], brut["geocodage"], brut["rnb"], brut["bdtopo"], brut["bdnb"])
+    return da.Reponses(brut["adresse"], brut["geocodage"], brut["rnb"], brut["bdtopo"], brut["bdnb"], dpe=brut["bdnb_dpe"])
 
 
 def _carre(x0, y0, cote, lat0=44.0, lon0=-0.5):
@@ -75,14 +77,17 @@ def test_chaque_valeur_dit_sa_source(batiment):
     assert any(m.startswith("usage : ") for m in batiment["manques"])
 
 
-def test_la_part_vitree_est_supposee_et_dite_comme_telle(batiment):
+def test_la_part_vitree_du_dpe_est_lue_et_sa_reserve_dite(batiment):
+    """Ticket 9 : la part vitrée du DPE représentatif du groupe (0,18454, un immeuble) remplace les 0,2 supposés."""
     libres = [f for f in batiment["facades"] if not f["mitoyenne"]["valeur"]]
-    assert libres and all(f["vitrage_m2"]["provenance"] == "supposee" for f in libres)
+    assert libres and all(f["vitrage_m2"]["provenance"] == "bdnb" for f in libres)
     for f in libres:
-        assert f["vitrage_m2"]["valeur"] == pytest.approx(0.2 * f["longueur_m"]["valeur"] * 11.9, rel=1e-3)
-    assert any("part vitrée : 0.2 supposée" in m for m in batiment["manques"])
-    # Le champ de la BDNB, de définition non lue, est rapporté sans être repris.
-    assert any("pourcentage_surface_baie_vitree_exterieur" in m and "pas reprise" in m for m in batiment["manques"])
+        assert f["vitrage_m2"]["valeur"] == pytest.approx(0.18454 * f["longueur_m"]["valeur"] * 11.9, rel=1e-3)
+        assert "DPE représentatif des logements du groupe bdnb-bg-MWR1-S7KY-8JEU" in f["vitrage_m2"]["detail"]
+        assert "baies / (murs extérieurs + baies + portes)" in f["vitrage_m2"]["detail"]
+    dite = [m for m in batiment["manques"] if m.startswith("part vitrée : 0.185 lue dans le DPE")]
+    assert len(dite) == 1 and "pas forcément de ce bâtiment : à confirmer" in dite[0]
+    assert not any("supposée" in m for m in batiment["manques"] if m.startswith("part vitrée"))
 
 
 def test_le_batiment_commun_est_lu_comme_une_etude_le_lira(batiment):
@@ -93,7 +98,8 @@ def test_le_batiment_commun_est_lu_comme_une_etude_le_lira(batiment):
     assert releve.latitude == pytest.approx(44.8452, abs=1e-3) and releve.longitude == pytest.approx(-0.6572, abs=1e-3)
     vitrage = sum(f["vitrage_m2"]["valeur"] for f in batiment["facades"] if "vitrage_m2" in f)
     assert sum(b.aire_m2 for b in releve.baies) == pytest.approx(vitrage, rel=0.02)
-    assert any("supposé" in m for m in releve.manques)
+    # La part vitrée lue reste à confirmer, et le lecteur le redit (avant le ticket 9 : « supposé »).
+    assert any(m.startswith("part vitrée : 0.185 lue") and "à confirmer" in m for m in releve.manques)
 
 
 def test_l_azimut_de_chaque_facade_regarde_vers_le_dehors(batiment):
@@ -134,7 +140,7 @@ def test_le_compte_rendu_separe_lu_deduit_suppose_et_cite_les_licences(batiment)
     assert texte.count("Licence Ouverte 2.0") == 4
     lu = texte.split("DÉDUIT")[0]
     assert "hauteur_m = 11.9" in lu and "[BD TOPO]" in lu and "[BDNB]" in lu
-    assert "vitrage_m2" in texte.split("SUPPOSÉ [H]")[1].split("À DEMANDER")[0]
+    assert "vitrage_m2" in lu and "vitrage_m2" not in texte.split("SUPPOSÉ [H]")[1].split("À DEMANDER")[0]
     assert chr(0x2014) not in texte
 
 
@@ -211,14 +217,18 @@ def test_seules_l_adresse_sa_cle_et_des_coordonnees_sortent(monkeypatch):
             return enregistre.rnb
         if url.startswith(da.BDNB):
             return enregistre.bdnb
+        if url.startswith(da.BDNB_DPE):
+            return enregistre.dpe
         return enregistre.bdtopo
 
     monkeypatch.setattr(da, "_obtenir", noter)
-    da.interroger(enregistre.adresse)
-    assert len(demandes) == 4
+    reponses = da.interroger(enregistre.adresse)
+    assert len(demandes) == 5
     assert "cle_interop_ban=33281_1870_00060" in demandes[1]
     assert "cle_interop_adr=eq.33281_1870_00060" in demandes[2]
-    assert "BBOX=" in demandes[3]
+    assert demandes[3].startswith(da.BDNB_DPE) and "batiment_groupe_id=eq.bdnb-bg-MWR1-S7KY-8JEU" in demandes[3]
+    assert "BBOX=" in demandes[4]
+    assert reponses.dpe == enregistre.dpe
 
 
 def test_la_commande_ecrit_le_batiment_commun(monkeypatch, tmp_path, capsys):
@@ -255,10 +265,199 @@ def test_un_contour_en_l_garde_ses_baies_tournees_vers_le_dehors():
 
 def test_le_compte_rendu_dit_la_part_des_valeurs_cles_lues():
     bc = da.construire(merignac(), le="2026-12-09")
-    phrase = ("4 valeurs clés sur 8 lues dans une base, 2 déduites de valeurs lues (position, mitoyenneté), "
-              "2 supposées ou absentes (usage, vitrage)")
+    phrase = ("5 valeurs clés sur 8 lues dans une base, 2 déduites de valeurs lues (position, mitoyenneté), "
+              "1 supposées ou absentes (usage)")
     assert da.phrase_de_completude(bc) == phrase
     assert f"COMPLÉTUDE : {phrase}" in da.compte_rendu(bc).split("\n")
     donne = da.construire(fictif(), part_vitree=0.3, le="2026-12-09")
     assert da.completude(donne) == {"lue": ["emprise", "hauteur", "niveaux", "année de construction", "usage"],
                                     "donnee": ["vitrage"], "deduite": ["position", "mitoyenneté"], "supposee": []}
+
+
+# ── Ticket 8 : la période de construction, recoupée par le DPE ──────────────────
+
+def avec_bdnb(annee_bdnb=None, date_bd_topo=None, dpe=None) -> da.Reponses:
+    """Le cas fictif, avec une réponse simulée de la BDNB (son groupe et son DPE représentatif des logements)."""
+    reponses = fictif()
+    proprietes = reponses.bdtopo["features"][0]["properties"]
+    proprietes.pop("date_d_apparition")
+    if date_bd_topo:
+        proprietes["date_d_apparition"] = date_bd_topo
+    reponses.bdnb = [{"batiment_groupe_id": "bdnb-bg-ESSA-IESS-AIES", "annee_construction": annee_bdnb}]
+    reponses.dpe = [{"batiment_groupe_id": "bdnb-bg-ESSA-IESS-AIES", **(dpe or {})}]
+    return reponses
+
+
+def test_les_3_desaccords_du_banc_sont_reconnus():
+    """Les 3 immeubles du banc des consommations mesurées dont l'année contredit le DPE (LISEZMOI, 10/12/2026)."""
+    assert da.periodes_du_dpe("1948-1974") == ("1948-1974", ["avant_1948", "1949_1974"])
+    assert da.periode(2009) not in da.periodes_du_dpe("1948-1974", 1972)[1]          # LVTH
+    assert da.periode(1900) not in da.periodes_du_dpe(None, 1971)[1]                 # C79T
+    assert da.periode(1916) not in da.periodes_du_dpe("1978-1982")[1]                # KZ2J
+    assert da.periodes_du_dpe("avant 1948")[1] == ["avant_1948"]
+    assert da.periodes_du_dpe("après 2021")[1] == ["2021_et_apres"]
+    assert da.periodes_du_dpe("inconnue") == ("inconnue", [])
+
+
+def test_une_annee_que_le_dpe_contredit_est_a_demander_et_dite_en_desaccord():
+    bc = da.construire(avec_bdnb(annee_bdnb=2009, dpe={"periode_construction_dpe": "1948-1974"}), le="2026-12-10")
+    assert bc["enveloppe"]["annee_construction"] == {
+        "valeur": 2009, "provenance": "bdnb", "detail": bc["enveloppe"]["annee_construction"]["detail"]}
+    a_demander = [m for m in bc["manques"] if m.startswith("PÉRIODE DE CONSTRUCTION À CONFIRMER")]
+    assert len(a_demander) == 1
+    assert "2009 pour la BDNB (période 2006_2012)" in a_demander[0] and "dit 1948-1974" in a_demander[0]
+    assert "periode = " in a_demander[0]
+    assert len(bc["desaccords"]) == 1 and bc["desaccords"][0].startswith("année de construction : 2009 pour la BDNB")
+    texte = da.compte_rendu(bc)
+    assert "PÉRIODE DE CONSTRUCTION À CONFIRMER" in texte.split("À DEMANDER")[1].split("DÉSACCORDS")[0]
+    assert "dit 1948-1974, soit avant_1948 ou 1949_1974" in texte.split("DÉSACCORDS ENTRE SOURCES")[1]
+    # L'année de la BD TOPO est recoupée de même.
+    bd = da.construire(avec_bdnb(date_bd_topo="1965-01-01Z", dpe={"annee_construction_dpe": 2010}), le="2026-12-10")
+    assert any("1965 pour la BD TOPO (période 1949_1974)" in m and "dit 2010" in m for m in bd["manques"])
+
+
+def test_un_dpe_d_accord_ou_muet_ne_dit_rien_de_plus():
+    d_accord = da.construire(avec_bdnb(annee_bdnb=2009, dpe={"periode_construction_dpe": "2006-2012"}), le="2026-12-10")
+    muet = da.construire(avec_bdnb(annee_bdnb=2009), le="2026-12-10")
+    for bc in (d_accord, muet):
+        assert "desaccords" not in bc and not any("PÉRIODE" in m for m in bc["manques"])
+    seul = da.construire(avec_bdnb(dpe={"periode_construction_dpe": "1978-1982"}), le="2026-12-10")
+    assert any(m.startswith("année de construction : le DPE") and "1978-1982" in m for m in seul["manques"])
+
+
+def test_a_merignac_le_dpe_contredit_l_annee_de_la_bdnb():
+    """Mesuré le 10/12/2026 : 2017 pour le groupe de la BDNB, période 1948-1974 pour son DPE."""
+    bc = da.construire(merignac(), le="2026-12-10")
+    assert any(m.startswith("PÉRIODE DE CONSTRUCTION À CONFIRMER : 2017 pour la BDNB (période 2013_2020)")
+               and "1948-1974" in m for m in bc["manques"])
+
+
+# ── Ticket 17 : la note de confiance ────────────────────────────────────────────
+
+def _pauvre() -> da.Reponses:
+    """Le cas fictif sans RNB ni BDNB, et une BD TOPO qui ne dit que les contours."""
+    reponses = fictif()
+    for element in reponses.bdtopo["features"]:
+        element["properties"] = {"cleabs": element["properties"]["cleabs"]}
+    return reponses
+
+
+def test_un_releve_complet_et_un_releve_pauvre_ont_des_notes_nettement_ecartees():
+    complet = da.construire(fictif(), part_vitree=0.3, le="2026-12-10")
+    pauvre = da.construire(_pauvre(), le="2026-12-10")
+    n_complet, n_pauvre = da.note_de_confiance(complet), da.note_de_confiance(pauvre)
+    # Poids sur le chauffage ou la surchauffe : 99 et 16 (99 et 18 sur le chauffage seul ; 98 et 30 avec les 6 poids
+    # supposés d'avant la mesure).
+    assert (n_complet["note"], n_pauvre["note"]) == (99, 16)
+    # La raison dit en clair ce qui fait perdre des points, le plus lourd d'abord.
+    assert n_pauvre["raison"].startswith("perd 25 points : année de construction (valeur supposée ou absente) ; "
+                                         "21 points : usage (valeur supposée ou absente) ; "
+                                         "20 points : hauteur (valeur supposée ou absente)")
+    assert "sur le chauffage ou la surchauffe" in n_pauvre["raison"]
+    for nom in ("hauteur", "niveaux", "usage", "vitrage"):
+        assert f"{nom} (valeur supposée ou absente)" in n_pauvre["raison"]
+    assert "année de construction" not in n_complet["raison"].split(". Pondérée")[0]
+    assert "mesuré [D : verification/poids_des_hypotheses.py" in n_complet["raison"] and "[H]" not in n_complet["raison"]
+    # La note est en tête du compte rendu, avant la complétude.
+    lignes = da.compte_rendu(pauvre).split("\n")
+    assert lignes[1] == f"CONFIANCE : {n_pauvre['note']}/100 ; {n_pauvre['raison']}"
+    assert lignes[2].startswith("COMPLÉTUDE : ")
+    assert chr(0x2014) not in da.compte_rendu(complet)
+
+
+def test_deux_sources_qui_se_contredisent_font_baisser_la_note():
+    d_accord = da.construire(avec_bdnb(annee_bdnb=2009, dpe={"periode_construction_dpe": "2006-2012"}), le="2026-12-10")
+    contredit = da.construire(avec_bdnb(annee_bdnb=2009, dpe={"periode_construction_dpe": "1948-1974"}), le="2026-12-10")
+    n_accord, n_contre = da.note_de_confiance(d_accord), da.note_de_confiance(contredit)
+    assert n_accord["note"] - n_contre["note"] >= 20
+    assert "année de construction (valeur contredite par 2 sources)" in n_contre["raison"]
+    annee = next(v for v in n_contre["valeurs"] if v["nom"] == "année de construction")
+    assert annee["contredite"] is True and annee["credit"] == 0 and annee["poids_source"].startswith("[D")
+    # Mérignac : 78 sans le DPE, 53 avec lui ; 74 et 49 avant le ticket 9, la part vitrée supposée (85 et 56 sur le
+    # chauffage seul). Sans le DPE, la part vitrée vient du champ du groupe de la BDNB, de même valeur.
+    sans_dpe = merignac()
+    sans_dpe.dpe = None
+    assert da.note_de_confiance(da.construire(sans_dpe, le="2026-12-10"))["note"] == 78
+    assert da.note_de_confiance(da.construire(merignac(), le="2026-12-10"))["note"] == 53
+
+
+def test_la_note_passe_au_releve_que_l_etude_ecrit_dans_ses_resultats(batiment):
+    from rayflect import resultats
+
+    releve = commun.depuis(batiment, "batiment.json")
+    assert releve.confiance == da.note_de_confiance(batiment)
+    schema = resultats.lire_le_schema()
+    trouvees = []
+    resultats._controler(releve.confiance, schema["properties"]["confiance_du_releve"], schema, "c", trouvees)
+    assert trouvees == []
+    # Un autre bâtiment commun (pas relevé par adresse) n'a pas de note : ses valeurs clés peuvent être ailleurs.
+    autre = json.loads(json.dumps(batiment))
+    autre["ecrit_par"]["outil"] = "autre"
+    assert commun.depuis(autre, "autre.json").confiance is None
+
+
+# ── Ticket 9 : la part vitrée, lue dans le DPE ou supposée selon le type ────────
+
+def _avec_part(part=None, type_dpe=None, sur_le_groupe=None) -> da.Reponses:
+    """Le cas fictif (un logement de 10 × 10 m, mitoyen à l'est), avec un DPE qui dit (ou non) sa part vitrée."""
+    dpe = {"periode_construction_dpe": "1948-1974"}
+    if part is not None:
+        dpe["pourcentage_surface_baie_vitree_exterieur"] = part
+    if type_dpe:
+        dpe["type_batiment_dpe"] = type_dpe
+    reponses = avec_bdnb(date_bd_topo="1965-01-01Z", dpe=dpe)
+    if sur_le_groupe is not None:
+        reponses.bdnb[0]["pourcentage_surface_baie_vitree_exterieur"] = sur_le_groupe
+    return reponses
+
+
+def test_une_part_vitree_lue_compte_comme_lue_dans_la_note():
+    suppose = da.construire(_avec_part(), le="2026-12-10")
+    lue = da.construire(_avec_part(0.25), le="2026-12-10")
+    libres = [f for f in lue["facades"] if "vitrage_m2" in f]
+    assert all(f["vitrage_m2"]["provenance"] == "bdnb" for f in libres)
+    assert libres[0]["vitrage_m2"]["valeur"] == pytest.approx(0.25 * 10.0 * 6.0, rel=1e-3)
+    assert "vitrage" in da.completude(lue)["lue"] and "vitrage" in da.completude(suppose)["supposee"]
+    # 95 le vitrage supposé, 99 lu (la position et la mitoyenneté restent déduites).
+    assert (da.note_de_confiance(suppose)["note"], da.note_de_confiance(lue)["note"]) == (95, 99)
+    # Une part donnée l'emporte sur celle du DPE.
+    donne = da.construire(_avec_part(0.25), part_vitree=0.4, le="2026-12-10")
+    assert {f["vitrage_m2"]["provenance"] for f in donne["facades"] if "vitrage_m2" in f} == {"saisie"}
+
+
+@pytest.mark.parametrize("part", [0.0, 0.013, 0.955, "0,2", None])
+def test_une_part_vitree_absente_nulle_ou_hors_bornes_n_est_pas_lue_et_c_est_dit(part):
+    bc = da.construire(_avec_part(part), le="2026-12-10")
+    assert {f["vitrage_m2"]["provenance"] for f in bc["facades"] if "vitrage_m2" in f} == {"supposee"}
+    dits = [m for m in bc["manques"] if m.startswith("part vitrée : ")]
+    if isinstance(part, float):
+        assert any(f"= {part:.3f}, hors des bornes plausibles 0.05 à 0.6 [H] : non reprise" in m for m in dits)
+    else:
+        assert "part vitrée : le DPE du groupe de la BDNB ne la dit pas" in dits
+    assert any("supposée sur chaque façade libre" in m and "à donner (--part-vitree)" in m for m in dits)
+
+
+def test_le_champ_du_groupe_sert_quand_le_dpe_ne_dit_pas_la_part():
+    bc = da.construire(_avec_part(sur_le_groupe=0.3), le="2026-12-10")
+    libre = next(f for f in bc["facades"] if "vitrage_m2" in f)
+    assert libre["vitrage_m2"]["provenance"] == "bdnb" and "groupe bdnb-bg-ESSA-IESS-AIES" in libre["vitrage_m2"]["detail"]
+
+
+def test_sans_part_lue_la_part_suit_le_type_de_logement():
+    # Le type du DPE du groupe : un immeuble est un logement collectif.
+    collectif = da.construire(_avec_part(type_dpe="immeuble"), le="2026-12-10")
+    libre = next(f for f in collectif["facades"] if "vitrage_m2" in f)
+    assert libre["vitrage_m2"]["provenance"] == "supposee"
+    assert libre["vitrage_m2"]["valeur"] == pytest.approx(0.19 * 10.0 * 6.0, rel=1e-3)
+    assert "[D : médiane de 80 DPE tirés dans la BDNB le 10/12/2026, pas un recensement]" in libre["vitrage_m2"]["detail"]
+    assert any(m.startswith("part vitrée : 0.19 supposée sur chaque façade libre, pour un logement collectif")
+               and "à donner (--part-vitree)" in m for m in collectif["manques"])
+    # Le nombre de logements du bâtiment (BD TOPO) passe avant le type du DPE de son groupe.
+    maison = _avec_part(type_dpe="immeuble")
+    maison.bdtopo["features"][0]["properties"]["nombre_de_logements"] = 1
+    bc = da.construire(maison, le="2026-12-10")
+    assert next(f for f in bc["facades"] if "vitrage_m2" in f)["vitrage_m2"]["valeur"] == pytest.approx(0.14 * 60.0)
+    assert any("pour une maison (1 logement(s) pour le bâtiment)" in m for m in bc["manques"])
+    # Ni DPE ni nombre de logements (le tertiaire, ou un type inconnu) : 0,2 [H], comme avant.
+    assert "part vitrée de 0.2 supposée [H]" in next(
+        f for f in da.construire(fictif(), le="2026-12-10")["facades"] if "vitrage_m2" in f)["vitrage_m2"]["detail"]

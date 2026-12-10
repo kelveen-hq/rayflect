@@ -99,6 +99,9 @@ def fiche(b: Dict[str, Any]) -> Tuple[str, List[str]]:
         f'usage = "{usage}"',
         f'periode = "{periode(b["annee_construction"])}"',
         "calculs_en_meme_temps = 1",
+        # Le premier passage s'est fait sans ponts thermiques : il les écarte, pour que son tableau garde son sens
+        # (LISEZMOI, partie 8 ; la variante g les compte).
+        "ponts_thermiques = false",
         "[lieu]",
         f"latitude = {b['point'][0]}",
         f"longitude = {b['point'][1]}",

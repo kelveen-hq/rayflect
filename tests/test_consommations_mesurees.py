@@ -193,3 +193,55 @@ def test_e_divise_le_gaz_des_chaufferies_par_les_rendements_lus_de_la_3cl():
     assert V.facteur_e(bureau) == 1.0
     assert V.gaz(logement, 10000.0, "e") == pytest.approx(C.gaz_calcule(logement, 10000.0) / V.facteur_e(logement))
     assert V.gaz(logement, 10000.0, "b") == pytest.approx(C.gaz_calcule(logement, 10000.0))
+
+
+# ── Ticket 7 : les pistes côté compteur (LISEZMOI, partie 9) ─────────────────────────────────────────────────────────
+import consommations_mesurees_compteur as K  # noqa: E402
+
+
+def test_le_nombre_d_adultes_equivalents_suit_la_3cl_des_logements_collectifs():
+    assert K.nadeq_collectif(8.0 * 10, 10) == pytest.approx(10.0)                     # Shmoy < 10 m² : Nmax = 1
+    assert K.nadeq_collectif(30.0 * 10, 10) == pytest.approx(10 * (1.75 - 0.01875 * 20))
+    assert K.nadeq_collectif(100.0 * 10, 10) == pytest.approx(10 * (1.75 + 0.3 * (3.5 - 1.75)))
+
+
+def test_le_besoin_d_eau_chaude_de_2azn_est_celui_calcule_a_la_main_dans_le_plan():
+    b = next(x for x in BANC["batiments"] if x["id"] == "bdnb-bg-2AZN-PJ46-5D4Q")
+    becs = K.besoin_ecs_wh(b["dpe"]["surface_habitable_m2"], b["logements"], 56.0) / 1000.0
+    assert 30000.0 < becs < 32500.0                       # partie 9 : « Becs 31 MWh »
+    assert K.besoin_ecs_wh(1878, 27, 79.0) == pytest.approx(K.besoin_ecs_wh(1878, 27, 56.0) * 79.0 / 56.0)
+
+
+def test_le_retrait_de_la_3cl_croit_de_la_borne_basse_a_la_haute_et_monte_le_rapport():
+    for b in (x for x in BANC["batiments"] if x["classe"] == "logement" and x["eau_chaude_au_gaz"]):
+        basse, centrale, haute = (K.retrait_3cl(b, c)["kwh_pcs"] for c in ("basse", "centrale", "haute"))
+        assert 0 < basse < centrale < haute
+        assert K.mesure(b, "centrale") < b["compteur"]["kwh"]
+        assert 0.0 < K.retrait_3cl(b)["rg_rs"] < 1.0
+
+
+def test_la_chaudiere_par_defaut_suit_le_tableau_de_la_3cl():
+    rpn, qp0 = K.chaudiere("chaudiere gaz condensation", 2012, 100.0)
+    assert rpn == pytest.approx(0.93) and qp0 == pytest.approx(1000.0)
+    rpn, qp0 = K.chaudiere("chaudiere gaz standard", 1993, 100.0)
+    assert rpn == pytest.approx(0.88) and qp0 == pytest.approx(1200.0)
+
+
+def test_la_part_expliquee_va_de_0_a_100_pour_cent():
+    assert K.part_expliquee(0.25, 0.25) == pytest.approx(0.0)
+    assert K.part_expliquee(0.25, 1.0) == pytest.approx(1.0)
+    assert K.part_expliquee(0.25, 0.5) == pytest.approx(0.5)
+    assert K.juger_piste(0.5, 0.56, 1.0, 1.0)["explique"] is True
+    assert K.juger_piste(0.5, 0.54, 1.0, 1.0)["explique"] is False
+
+
+def test_le_rattachement_a_defaut_dit_douteux_une_adresse_partagee_ou_un_voisin_sans_gaz():
+    b = next(x for x in BANC["batiments"] if x["classe"] == "logement")
+    seul = {b["id"]: {"adresses": {"a": []}, "voisins_de_parcelle": [], "logements_ffo": 10, "logements_rpls": None}}
+    assert K.rattachement(b, seul, None, sdes=False)["sur"] is True
+    partage = {b["id"]: {**seul[b["id"]], "adresses": {"a": ["autre"]}}}
+    assert K.rattachement(b, partage, None, sdes=False)["sur"] is False
+    voisin = {b["id"]: {**seul[b["id"]], "voisins_de_parcelle": [{"id": "v", "logements": 12, "usage": None,
+                                                                "gaz_2020": False}]}}
+    assert K.rattachement(b, voisin, None, sdes=False)["sur"] is False
+    assert K.rattachement(b, seul, None, sdes=True)["sur"] is False        # règle déclarée : sans le point de livraison

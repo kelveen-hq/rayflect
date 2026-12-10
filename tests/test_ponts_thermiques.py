@@ -1,5 +1,6 @@
 """Les ponts thermiques de liaison (rayflect.ponts_thermiques) : les ψ de la 3CL, les longueurs lues sur la géométrie,
-la pose dans le U des murs, la clé d'étude. Sans calcul ; EnergyPlus les joue dans test_ponts_thermiques_energyplus.py.
+la pose dans le U des murs, la clé d'étude (comptés par défaut, `false` pour l'ancien calcul). Sans calcul ;
+EnergyPlus les joue dans test_ponts_thermiques_energyplus.py.
 
 Les ψ attendus sont recopiés de la version officielle consolidée d'octobre 2021 de la 3CL-DPE 2021 (§3.4, p. 35 à 37),
 relue le 10/12/2026 : ils ne sont pas relus dans le module qu'on essaie.
@@ -112,9 +113,11 @@ def test_un_mur_mitoyen_ne_porte_pas_de_pont():
 
 
 def test_le_refend_forfaitaire_de_la_3cl():
+    # La hauteur sous plafond : 3 m d'un plancher au suivant, moins les 20 cm du plancher du modèle [H].
     longueur, hsp, niveaux = pt.refend_forfaitaire(_immeuble(3), logements=12)
-    assert (hsp, niveaux) == (pytest.approx(3.0), 3)
-    assert longueur == pytest.approx(2 * 3.0 * (12 - 3))
+    assert (hsp, niveaux) == (pytest.approx(2.8), 3)
+    assert longueur == pytest.approx(2 * 2.8 * (12 - 3))
+    assert pt.hauteur_sous_plafond(_immeuble(3)) == (pytest.approx(2.8), pytest.approx(3.0))
     assert pt.refend_forfaitaire(_immeuble(3), logements=2)[0] == 0.0
 
 
@@ -124,9 +127,9 @@ def test_la_pose_ajoute_psi_fois_l_au_u_fois_a_des_murs():
     avant = pt.deperditions_des_parois(modele)
     menuiseries_m = sum(c["menuiserie"] for c in pt.lineaires(modele).values())
     dit, decompte = pt.poser(modele, pt.PontsThermiques(logements=6), "1949_1974", hyp.Parois(), "logement")
-    # Non isolé (avant 1975) : sol 0,39 ; intermédiaire 0,86 ; haut 0,30 ; refend 0,73 × 2 × 3 × (6 − 2) ; tunnel 0,31.
-    a_la_main = 0.39 * 32 + 0.86 * 32 + 0.30 * 32 + 0.73 * 24 + 0.31 * menuiseries_m
-    assert decompte["refend"] == pytest.approx(0.73 * 24)
+    # Non isolé (avant 1975) : sol 0,39 ; intermédiaire 0,86 ; haut 0,30 ; refend 0,73 × 2 × 2,8 × (6 − 2) ; tunnel 0,31.
+    a_la_main = 0.39 * 32 + 0.86 * 32 + 0.30 * 32 + 0.73 * 22.4 + 0.31 * menuiseries_m
+    assert decompte["refend"] == pytest.approx(0.73 * 22.4)
     assert decompte["ponts"] == pytest.approx(a_la_main)
     assert pt.deperditions_des_parois(modele) == pytest.approx(avant + decompte["ponts"], rel=1e-3)
     assert decompte["parois"] == pytest.approx(avant)
@@ -137,7 +140,29 @@ def test_sans_logements_le_refend_n_est_pas_compte_et_le_dit():
     modele = _immeuble(2)
     hyp.appliquer(modele, hyp.Hypotheses(usage="logement", periode="1949_1974"))
     dit, decompte = pt.poser(modele, pt.PontsThermiques(), "1949_1974", hyp.Parois(), "logement")
-    assert decompte["refend"] == 0 and any("nombre de logements non donné" in d for d in dit)
+    assert decompte["refend"] == 0 and "refends non comptés, faute du nombre de logements" in dit[0]
+    assert "menuiseries en tunnel [H]" in dit[0]
+
+
+def test_un_usage_non_residentiel_emprunte_les_psi_sans_refend():
+    modele = _immeuble(2)
+    hyp.appliquer(modele, hyp.Hypotheses(usage="bureau", periode="1949_1974"))
+    dit, decompte = pt.poser(modele, pt.PontsThermiques(logements=6), "1949_1974", hyp.Parois(), "bureau")
+    assert decompte["refend"] == 0 and decompte["plancher_intermediaire"] == pytest.approx(0.86 * 32)
+    assert "empruntés aux logements pour un usage non résidentiel [H]" in dit[0]
+
+
+def test_un_balcon_qui_porte_son_pont_l_emporte_sur_la_liaison_sous_sa_dalle():
+    """Pas de double compte : la liaison plancher / mur sous la dalle d'un balcon qui porte son ψ n'est pas comptée."""
+    sans = pt.lineaires(_immeuble(3))
+    balcon = ps.Balcon(orientations=("S",), isolation_du_mur="non_isole")
+    avec = pt.lineaires(_immeuble(3), balcons=[balcon])
+    # Le haut du mur sud de chaque niveau porte le balcon : 2 liaisons intermédiaires et le plancher haut, 10 m chacune.
+    assert sum(c["sous_balcon"] for c in avec.values()) == pytest.approx(30.0)
+    for cle in ("plancher_intermediaire", "plancher_haut"):
+        assert sum(c[cle] for c in avec.values()) == pytest.approx(sum(c[cle] for c in sans.values()) - (20 if cle ==
+                                                                   "plancher_intermediaire" else 10))
+    assert sum(c["plancher_bas_sur_le_sol"] for c in avec.values()) == pytest.approx(32.0)
 
 
 @pytest.mark.parametrize("donnee, message", [
@@ -162,7 +187,9 @@ nom = "tel quel"
 '''
     fichier = tmp_path / "e.toml"
     fichier.write_text(base.format(ponts="", element=""), encoding="utf-8")
-    assert etude.lire(fichier).ponts_thermiques is None
+    assert etude.lire(fichier).ponts_thermiques == pt.PontsThermiques()             # comptés par défaut
+    fichier.write_text("ponts_thermiques = false\n" + base.format(ponts="", element=""), encoding="utf-8")
+    assert etude.lire(fichier).ponts_thermiques is None                             # l'ancien calcul
     fichier.write_text(base.format(ponts="[ponts_thermiques]\nlogements = 4", element=""), encoding="utf-8")
     assert etude.lire(fichier).ponts_thermiques == pt.PontsThermiques(logements=4)
     fichier.write_text(base.format(ponts="[ponts_thermiques]\nmurs = 'beton'", element=""), encoding="utf-8")
@@ -172,3 +199,5 @@ nom = "tel quel"
     fichier.write_text(base.format(ponts="[ponts_thermiques]", element=balcon), encoding="utf-8")
     with pytest.raises(etude.EtudeInvalide, match="2 fois"):
         etude.lire(fichier)
+    fichier.write_text(base.format(ponts="", element=balcon), encoding="utf-8")       # par défaut, le balcon l'emporte
+    assert etude.lire(fichier).ponts_thermiques == pt.PontsThermiques()

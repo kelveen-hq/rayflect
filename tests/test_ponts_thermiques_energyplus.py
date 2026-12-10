@@ -32,7 +32,8 @@ from rayflect import etude  # noqa: E402
 
 CHAUFFAGE_C = 19.0                      # la consigne de chauffage du logement
 PSI_L_W_K = 60.0 * 0.31 + 60.0 * 0.75   # pied de mur sur le sol + haut de mur sous le toit, 20 × 10 m de périmètre 60 m
-ETUDE = '''usage = "logement"
+ETUDE = '''{ponts}
+usage = "logement"
 periode = "1975_1988"
 fenetres = "fermees"
 ombres_tous_les_n_jours = 30
@@ -46,7 +47,6 @@ largeur_m = 10.0
 niveaux = 1
 hauteur_d_etage_m = 3.0
 vitrage_m2 = {{ S = 12.0, N = 8.0 }}
-{ponts}
 [[scenario]]
 nom = "tel quel"
 '''
@@ -56,7 +56,8 @@ nom = "tel quel"
 def calculs(tmp_path_factory):
     dossier = tmp_path_factory.mktemp("ponts")
     bilans = {}
-    for nom, ponts in (("sans", ""), ("avec", "[ponts_thermiques]")):
+    # Les ponts sont comptés par défaut ; « false » rend l'ancien calcul.
+    for nom, ponts in (("sans", "ponts_thermiques = false"), ("avec", "")):
         fichier = dossier / f"{nom}.toml"
         fichier.write_text(ETUDE.format(meteo=DENVER, ponts=ponts), encoding="utf-8")
         bilans[nom] = etude.calculer(etude.lire(fichier), dossier / nom, dire=lambda _texte: None)
@@ -80,7 +81,8 @@ def test_les_ponts_montent_le_chauffage_de_l_ordre_de_psi_l_fois_les_degres_heur
 
 
 def test_le_compte_rendu_dit_les_ponts(calculs):
-    dits = calculs["avec"]["changements"]["tel quel"]
-    assert any(d.startswith("ponts thermiques") and f"{PSI_L_W_K:.0f} W/K" in d for d in dits)
-    assert any("plancher haut / mur : ψ = 0.75" in d for d in dits)
-    assert not any("ponts thermiques" in d for d in calculs["sans"].get("changements", {}).get("tel quel", []))
+    # 1 ligne dans les hypothèses : les W/K, la part des pertes, la place des menuiseries [H].
+    dits = [d for d in calculs["avec"]["hypotheses"] if d.startswith("ponts thermiques")]
+    assert len(dits) == 1 and f"{PSI_L_W_K:.0f} W/K" in dits[0] and "menuiseries" in dits[0] and "[H]" in dits[0]
+    assert any("refends" in d for d in calculs["avec"]["a_demander"])
+    assert not any(d.startswith("ponts thermiques") for d in calculs["sans"]["hypotheses"])

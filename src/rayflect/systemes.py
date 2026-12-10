@@ -18,8 +18,15 @@ LE GÉNÉRATEUR.
   - Pompe à chaleur air-air : la forme du COP selon la température du dehors est la courbe générique d'une pompe à
     chaleur à détente directe livrée avec EnergyPlus (HPACHeatEIRFT) ; son niveau est réglé pour que le COP
     saisonnier de la référence vaille le SCOP donné, sinon le SCOP par défaut de la 3CL (§12.4.2 p. 77) [D].
-  - L'une et l'autre perdent de la puissance quand il fait froid (courbe HPACHeatCapFT d'EnergyPlus, prise aussi pour
-    l'air-eau [H]) ; ce qu'elles ne couvrent pas est fourni par un appoint à effet Joule, de rendement 1 (3CL §12.4.1).
+  - L'une et l'autre perdent de la puissance quand il fait froid ; ce qu'elles ne couvrent pas est fourni par un appoint
+    à effet Joule, de rendement 1 (3CL §12.4.1). Air-eau : selon l'air du dehors et le départ d'eau, une régression sur
+    des mesures de certification de PAC à vitesse fixe (hplib, modèle générique), rapportée à 7 °C dehors et 35 °C de
+    départ [S, D] ; au-dessus de 55 °C de départ ou sous -15 °C dehors, hors de son domaine et du côté optimiste, la
+    convention ci-dessous la remplace, plafonnée par sa valeur au bord. À côté, la puissance requise par la matrice par
+    défaut de la méthode Th-BCE (puissance fournie = puissance absorbée × COP, interpolée) [S] : une convention
+    réglementaire qui tient lieu d'essai absent, pénalisante par construction, donc un majorant
+    (`puissance_par_la_convention = true` la prend pour le calcul). Air-air : la courbe HPACHeatCapFT d'EnergyPlus [S],
+    que l'air-eau prenait avant le 10/12/2026 [H] (`puissance_par_la_courbe_air_air = true` rend cet ancien calcul).
   - Chaudières gaz et fioul (classique, standard, basse température, condensation) : le rendement de génération de la
     3CL (§13.2 p. 78-92), ses valeurs par défaut (§13.2.2 p. 86-87), son profil de charge conventionnel (§13.2.1.1),
     pondéré par le rapport entre la puissance de la chaudière et la puissance au jour de base (§13.2.1.2).
@@ -37,7 +44,8 @@ scénario est rendue à côté (`puissance_requise_kw`), avec son écart à la r
 baisse la puissance de ma PAC si j'isole ».
 
 CE QUI N'EST PAS COMPTÉ. Le dégivrage de la PAC air-air (EnergyPlus le modélise à part de la courbe reprise ici : le COP
-est trop haut sous 5 °C environ) ; la charge partielle et les cycles marche-arrêt d'une PAC ou d'un climatiseur ; les
+est trop haut sous 5 °C environ) et de la PAC air-eau (ni la matrice de la Th-BCE ni la régression de hplib ne le
+séparent) ; la charge partielle et les cycles marche-arrêt d'une PAC ou d'un climatiseur ; les
 auxiliaires (pompes, ventilateurs) ; l'eau chaude sanitaire ; les chaudières bois (tableau de la 3CL non repris) ; la
 puissance d'un émetteur à eau selon sa température (seule la puissance que demande la pièce est rendue).
 """
@@ -46,7 +54,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, fields
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 LU_LE = "09/12/2026"
 SOURCE_3CL = ("méthode 3CL-DPE 2021, annexe 1 de l'arrêté du 31 mars 2021, version consolidée « dernière mise à jour "
@@ -59,6 +67,18 @@ SOURCE_DX = ("EnergyPlus 25.2, fichier d'exemple ExampleFiles/HeatPump.idf, cour
              f"HPACCOOLEIRFT (lignes 1083 à 1151), lu le {LU_LE}")
 SOURCE_EAU_GLACEE = ("EnergyPlus 25.2, fichier d'exemple ExampleFiles/ASHRAE901_SchoolSecondary_STD2019_Denver.idf, "
                      f"groupe à condensation par air, courbe AC_2010_PA_EIRFT (lignes 26882 et 30529), lu le {LU_LE}")
+LU_LE_PUISSANCE = "10/12/2026"
+SOURCE_TH_BCE = ("méthode Th-BCE 2020, annexe III de l'arrêté du 4 août 2021, version consolidée du 19 mars 2026 "
+                 "(rt-re-batiment.developpement-durable.gouv.fr, annexeiii_arrete_4_aout_2021_complet_compresse.pdf), "
+                 "fiche C_Gen_Thermodynamique électrique, §8.23.3.3.1 « PAC air extérieur / eau », figure 117 et "
+                 "tableaux 150 à 152 p. 762 à 765, interpolation p. 811 et 812, puissance fournie à pleine charge = "
+                 "puissance absorbée × COP p. 813 ; les mêmes coefficients que la méthode Th-BCE 2012 (annexe à l'arrêté "
+                 f"du 30 avril 2013, §10.21.3.3.1, tableaux 132 et 133 p. 721 à 727), lu le {LU_LE_PUISSANCE}")
+SOURCE_HPLIB = ("hplib, Tjaden, Hoops et Rösken, « RE-Lab-Projects/hplib: heat pump library » v2.0, Zenodo, "
+                "doi:10.5281/zenodo.5521597 (github.com/FZJ-IEK3-VSA/hplib, code sous licence MIT, base hplib_database.csv "
+                "sous licence CC BY 4.0, tirée des mesures de certification Heat Pump Keymark) : modèle générique "
+                "air-eau tout-ou-rien, groupe 4, « Generic_average », coefficients de P_el et du COP recopiés, "
+                f"puissance recalculée ici, lu le {LU_LE_PUISSANCE}")
 
 
 class SystemeInvalide(ValueError):
@@ -234,6 +254,129 @@ def puissance_relative_pac(t_c: float) -> float:
     return 0.758746 + 0.027626 * t + 0.000148716 * t ** 2 + 0.0000034992 * t ** 3
 
 
+# La matrice par défaut des PAC air extérieur / eau de la méthode Th-BCE [S : SOURCE_TH_BCE]. Lignes : le départ d'eau
+# (25, 35, 45, 55, 65 °C ; le tableau les range par leur température aval moyenne, 23,5, 32,5, 42,5, 51 et 60 °C, que
+# le départ suit pas à pas : interpoler sur l'un ou sur l'autre rend la même valeur [D]). Colonnes : l'air du dehors.
+# Pivot : 7 °C dehors, 35 °C de départ. Chaque coefficient Cnn passe d'une valeur de la matrice à sa voisine (tableaux
+# 151 et 152) : la colonne du pivot d'abord, de départ en départ, puis chaque ligne, de 7 °C vers -7, 2, 20 et de -7
+# vers -15 °C.
+AMONT_TH_BCE = (-15.0, -7.0, 2.0, 7.0, 20.0)
+DEPART_TH_BCE = (25.0, 35.0, 45.0, 55.0, 65.0)
+# Puissance absorbée : Cnnav_Pabs(23,5 ; 32,5), (42,5 ; 32,5), (51 ; 42,5), (60 ; 51) ; Cnnam_Pabs(-7 ; 7), (2 ; 7),
+# (20 ; 7), (-15 ; -7), « indépendants de la puissance thermique ».
+CNNAV_PABS = (1.09, 0.9, 0.915, 0.91)
+CNNAM_PABS = (0.86, 0.95, 1.13, 0.92)
+# COP : les mêmes pas ; Cnnam_COP(-7 ; 7) vaut 0,50 sous 100 kW de puissance nominale à 7 °C, 0,60 au-dessus.
+CNNAV_COP = (1.10, 0.8, 0.8, 0.8)
+CNNAM_COP = {False: (0.50, 0.80, 1.25, 0.80), True: (0.60, 0.80, 1.25, 0.80)}
+SEUIL_GROSSE_PAC_KW = 100.0
+
+
+def _matrice(cnnav: Tuple[float, ...], cnnam: Tuple[float, ...]) -> Tuple[Tuple[float, ...], ...]:
+    """La matrice remplie depuis le pivot (valeur 1), comme la méthode le fait (équations 1239 et 1240) : [départ][dehors]."""
+    bas, d45, d55, d65 = cnnav
+    colonne = (bas, 1.0, d45, d45 * d55, d45 * d55 * d65)
+    m7, a2, a20, m15 = cnnam
+    ligne = (m7 * m15, m7, a2, 1.0, a20)
+    return tuple(tuple(c * a for a in ligne) for c in colonne)
+
+
+MATRICE_PABS = _matrice(CNNAV_PABS, CNNAM_PABS)
+MATRICE_COP = {grosse: _matrice(CNNAV_COP, CNNAM_COP[grosse]) for grosse in (False, True)}
+
+
+def _encadrer(x: float, noeuds: Tuple[float, ...]) -> Tuple[int, float]:
+    """L'indice du nœud bas et le poids du nœud haut ; hors de la matrice, la valeur du bord (Th-BCE p. 811)."""
+    if x <= noeuds[0]:
+        return 0, 0.0
+    if x >= noeuds[-1]:
+        return len(noeuds) - 2, 1.0
+    i = next(k for k in range(len(noeuds) - 1) if x <= noeuds[k + 1])
+    return i, (x - noeuds[i]) / (noeuds[i + 1] - noeuds[i])
+
+
+def _bilineaire(matrice: Tuple[Tuple[float, ...], ...], t_c: float, depart_c: float) -> float:
+    ia, ca = _encadrer(t_c, AMONT_TH_BCE)
+    iv, cv = _encadrer(depart_c, DEPART_TH_BCE)
+    return ((1 - ca) * (1 - cv) * matrice[iv][ia] + ca * (1 - cv) * matrice[iv][ia + 1]
+            + cv * (1 - ca) * matrice[iv + 1][ia] + ca * cv * matrice[iv + 1][ia + 1])
+
+
+def puissance_relative_air_eau(t_c: float, depart_c: float, plus_de_100_kw: bool = False) -> float:
+    """La puissance d'une PAC air-eau à pleine charge, rapportée à celle de 7 °C dehors et 35 °C de départ : puissance
+    absorbée × COP, chacun interpolé dans la matrice par défaut de la méthode Th-BCE [S : SOURCE_TH_BCE]. Une
+    convention réglementaire : elle tient lieu d'essai, pénalisante par construction, donc un majorant de la puissance
+    requise, pas une estimation (le défaut est puissance_relative_air_eau_mesuree). `plus_de_100_kw` : la puissance
+    nominale à 7 °C dépasse 100 kW (le COP baisse moins par -7 °C)."""
+    return _bilineaire(MATRICE_PABS, t_c, depart_c) * _bilineaire(MATRICE_COP[plus_de_100_kw], t_c, depart_c)
+
+
+# hplib, groupe 4 « Generic_average » [S : SOURCE_HPLIB] : P_el / P_el_ref = p1 × T_dehors + p2 × T_départ + p3 +
+# p4 × T_ambiant, COP = idem avec ses coefficients ; pour une PAC sur air, T_ambiant = T_dehors.
+HPLIB_P_EL = (96.56705881085576, 0.01319674841249269, 0.3535906972471026, -96.56117435668523)
+HPLIB_COP = (90.49366732386196, -0.06735526224701475, 6.031925874705645, -90.40012474649383)
+# [H] La régression n'est lue que de -15 à 20 °C dehors et de 35 à 55 °C de départ, les 2 températures d'eau des
+# essais de certification (basse et moyenne température). Hors de ce domaine (puissance_relative_air_eau_par_defaut) :
+#   - sous 35 °C de départ (un plancher) et au-dessus de 20 °C dehors, la valeur du bord : la puissance y est un peu
+#     sous-estimée, du côté prudent ;
+#   - au-dessus de 55 °C de départ (des radiateurs anciens) et sous -15 °C dehors, le bord serait optimiste (par -5 °C,
+#     0,53 au bord de 55 °C, 0,38 si l'on prolongeait la régression jusqu'à 65 °C) : la convention de la Th-BCE, une
+#     source lue et prudente, la remplace, plafonnée par la valeur du bord [S, D].
+BORNES_HPLIB = ((-15.0, 20.0), (35.0, 55.0))
+
+
+def _hplib(t_c: float, depart_c: float) -> float:
+    (t_bas, t_haut), (d_bas, d_haut) = BORNES_HPLIB
+    t, d = _borne(t_c, t_bas, t_haut), _borne(depart_c, d_bas, d_haut)
+    p_el = HPLIB_P_EL[0] * t + HPLIB_P_EL[1] * d + HPLIB_P_EL[2] + HPLIB_P_EL[3] * t
+    cop = HPLIB_COP[0] * t + HPLIB_COP[1] * d + HPLIB_COP[2] + HPLIB_COP[3] * t
+    return p_el * cop
+
+
+def puissance_relative_air_eau_mesuree(t_c: float, depart_c: float) -> float:
+    """La puissance d'une PAC air-eau à pleine charge, rapportée à celle de 7 °C dehors et 35 °C de départ, par la
+    régression de hplib sur les mesures de certification de PAC air-eau à vitesse fixe (tout-ou-rien) [S : SOURCE_HPLIB ;
+    D : le rapport à 7 °C et 35 °C]. C'est le défaut : une estimation tirée de machines essayées. Elle baisse moins par
+    grand froid que la convention de la Th-BCE (0,63 contre 0,43 par -7 °C à 35 °C)."""
+    return _hplib(t_c, depart_c) / _hplib(7.0, 35.0)
+
+
+def _au_dela_du_cote_optimiste(t_c: float, depart_c: float) -> bool:
+    (t_bas, _), (_, d_haut) = BORNES_HPLIB
+    return depart_c > d_haut or t_c < t_bas
+
+
+def puissance_relative_air_eau_par_defaut(t_c: float, depart_c: float, plus_de_100_kw: bool = False) -> float:
+    """La puissance relative d'une PAC air-eau que Rayflect prend par défaut, à chaque heure comme au jour de base.
+    Dans le domaine mesuré, et du côté prudent hors de lui (départ sous 35 °C, plus de 20 °C dehors) : la régression
+    de hplib, à la valeur du bord. Au-dessus de 55 °C de départ ou sous -15 °C dehors : la convention de la Th-BCE,
+    plafonnée par la valeur du bord de la régression, pour que sortir du domaine ne donne jamais plus de puissance [S, D].
+    La convention étant sous la régression partout où les 2 sont lues, il y a un saut au bord (par -5 °C : 0,53 à
+    55 °C, 0,26 au-delà ; 0,30 au-dessus de 100 kW) : assumé, la seule source lue au-delà est la convention."""
+    mesuree = puissance_relative_air_eau_mesuree(t_c, depart_c)
+    if _au_dela_du_cote_optimiste(t_c, depart_c):
+        return min(mesuree, puissance_relative_air_eau(t_c, depart_c, plus_de_100_kw))
+    return mesuree
+
+
+def hors_du_domaine_mesure(t_c: float, depart_c: float) -> Optional[str]:
+    """Ce qui sort du domaine lu de la régression de hplib, et ce qui la remplace, dit en clair ; None s'il n'en sort
+    rien."""
+    (t_bas, t_haut), (d_bas, d_haut) = BORNES_HPLIB
+    dits = []
+    if depart_c < d_bas:
+        dits.append(f"départ de {depart_c:g} °C, sous {d_bas:g} °C : la valeur de {d_bas:g} °C est prise, la puissance "
+                    f"un peu sous-estimée [H]")
+    if t_c > t_haut:
+        dits.append(f"{t_c:g} °C dehors, au-dessus de {t_haut:g} °C : la valeur de {t_haut:g} °C est prise [H]")
+    trop = ([f"départ de {depart_c:g} °C, au-dessus de {d_haut:g} °C"] if depart_c > d_haut else []) + (
+        [f"{t_c:g} °C dehors, sous {t_bas:g} °C"] if t_c < t_bas else [])
+    if trop:
+        dits.append(f"{' et '.join(trop)} : la valeur du bord serait optimiste, la convention de la Th-BCE la remplace, "
+                    f"plafonnée par cette valeur [S, D]")
+    return " ; ".join(dits) or None
+
+
 def eir_chaud_pac_air_air(t_c: float) -> float:
     """HPACHeatEIRFT d'EnergyPlus [S : SOURCE_DX] : l'électricité par kWh de chaleur, rapportée au point nominal."""
     t = _borne(t_c, -20.0, 20.0)
@@ -311,7 +454,7 @@ CLIMATISEURS = {"split": "climatiseur split", "vrv": "VRV (débit de réfrigéra
                 "eau_glacee": "groupe d'eau glacée à condensation par air"}
 CLES_DU_CHAUFFAGE = ("emetteur", "reseau", "reseau_isole", "robinets_thermostatiques", "annee_du_generateur",
                      "annee_des_emetteurs", "puissance_generateur_kw", "scop", "temperature_de_depart_c", "veilleuse",
-                     "label_flamme_verte")
+                     "label_flamme_verte", "puissance_par_la_courbe_air_air", "puissance_par_la_convention")
 CLES_DU_FROID = ("climatiseur", "seer", "annee_du_climatiseur")
 
 
@@ -329,6 +472,11 @@ class Installation:
     temperature_de_depart_c: Optional[float] = None  # PAC air-eau : le départ au jour de base, loi d'eau droite
     veilleuse: bool = False                         # chaudière : une veilleuse permanente
     label_flamme_verte: bool = False                # poêle : avec label Flamme verte
+    # PAC air-eau : la puissance selon le dehors et le départ d'eau. Par défaut, la régression sur des machines
+    # certifiées (hplib). true : la convention de la Th-BCE, le majorant réglementaire, prise pour le calcul ;
+    puissance_par_la_convention: bool = False
+    # true : l'ancien calcul, la courbe d'une PAC air-air d'EnergyPlus, empruntée [H]
+    puissance_par_la_courbe_air_air: bool = False
     climatiseur: Optional[str] = None               # split, vrv, eau_glacee
     seer: Optional[float] = None
     annee_du_climatiseur: Optional[int] = None
@@ -366,7 +514,8 @@ class Installation:
             v = getattr(self, nom)
             if v is not None and (isinstance(v, bool) or not isinstance(v, int) or not 1900 <= v <= 2100):
                 raise SystemeInvalide(f"{nom} : {v} n'est pas une année")
-        for nom in ("reseau_isole", "robinets_thermostatiques", "veilleuse", "label_flamme_verte"):
+        for nom in ("reseau_isole", "robinets_thermostatiques", "veilleuse", "label_flamme_verte",
+                    "puissance_par_la_courbe_air_air", "puissance_par_la_convention"):
             if not isinstance(getattr(self, nom), bool):
                 raise SystemeInvalide(f"{nom} : true ou false")
         if self.temperature_de_depart_c is not None and not 25.0 <= self.temperature_de_depart_c <= 80.0:
@@ -378,6 +527,11 @@ class Installation:
             raise SystemeInvalide("scop ne vaut que pour une pompe à chaleur")
         if self.temperature_de_depart_c is not None and generateur.famille != "pac_air_eau":
             raise SystemeInvalide("temperature_de_depart_c ne vaut que pour une pompe à chaleur air-eau")
+        for nom in ("puissance_par_la_courbe_air_air", "puissance_par_la_convention"):
+            if getattr(self, nom) and generateur.famille != "pac_air_eau":
+                raise SystemeInvalide(f"{nom} ne vaut que pour une pompe à chaleur air-eau")
+        if self.puissance_par_la_courbe_air_air and self.puissance_par_la_convention:
+            raise SystemeInvalide("puissance_par_la_courbe_air_air et puissance_par_la_convention : l'une ou l'autre")
         if self.emetteur is not None:
             if self.emetteur not in EMETTEURS:
                 raise SystemeInvalide(f"emetteur inconnu : « {self.emetteur} ». Connus : {', '.join(EMETTEURS)}")
@@ -487,14 +641,23 @@ def _temperature_d_equilibre(besoin: Sequence[float], t_ext: Sequence[float]) ->
     return mt - mq / pente
 
 
-def temperature_de_bivalence(p7_kw: float, puissance_de_base_kw: float, base_c: float,
-                             equilibre_c: Optional[float]) -> Optional[float]:
-    """Où la puissance de la PAC croise la droite de charge, qui va de la puissance au jour de base, à la température
-    de base, à 0 à la température d'équilibre [D]. None si la PAC couvre le jour de base, ou sans droite de charge."""
-    def capacite(t: float) -> float:
-        return p7_kw * puissance_relative_pac(t) / puissance_relative_pac(7.0)
+def _relative_air_air(t_c: float) -> float:
+    return puissance_relative_pac(t_c) / puissance_relative_pac(7.0)
 
-    if capacite(base_c) >= puissance_de_base_kw or equilibre_c is None or equilibre_c <= base_c:
+
+def temperature_de_bivalence(p7_kw: float, puissance_de_base_kw: float, base_c: float,
+                             equilibre_c: Optional[float], relative: Optional[Callable[[float], float]] = None
+                             ) -> Optional[float]:
+    """Où la puissance de la PAC croise la droite de charge, qui va de la puissance au jour de base, à la température
+    de base, à 0 à la température d'équilibre [D]. None si la PAC couvre le jour de base, ou sans droite de charge.
+    `relative(t)` : la puissance de la PAC rapportée à son nominal, selon le dehors (par défaut, celle de l'air-air)."""
+    relative = relative or _relative_air_air
+
+    def capacite(t: float) -> float:
+        return p7_kw * relative(t)
+
+    # 0,01 kW de tolérance : une machine dimensionnée sur le jour de base a sa puissance arrondie au centième [D]
+    if capacite(base_c) + 0.01 >= puissance_de_base_kw or equilibre_c is None or equilibre_c <= base_c:
         return None
 
     def ecart(t: float) -> float:
@@ -545,14 +708,12 @@ def _chaine(installation: Installation, chauffage: str, depart_de_base_c: Option
     return re, rd, rr, dits
 
 
-def _pac(production: Sequence[float], t_ext: Sequence[float], forme: Sequence[float], p7_kw: float,
-         niveau: float) -> Dict[str, Any]:
-    """Une PAC heure par heure : ce qu'elle couvre, l'appoint à effet Joule, l'électricité. `forme` : le COP de l'heure
-    avant le réglage de niveau `niveau`."""
-    reference_7 = puissance_relative_pac(7.0)
+def _pac(production: Sequence[float], capacites: Sequence[float], forme: Sequence[float], niveau: float
+         ) -> Dict[str, Any]:
+    """Une PAC heure par heure : ce qu'elle couvre, l'appoint à effet Joule, l'électricité. `capacites` : sa puissance
+    de l'heure (kW) ; `forme` : le COP de l'heure avant le réglage de niveau `niveau`."""
     elec, pac_kwh, appoint, rapport = [], 0.0, 0.0, 0.0
-    for q, t, c in zip(production, t_ext, forme):
-        cap = p7_kw * puissance_relative_pac(t) / reference_7
+    for q, cap, c in zip(production, capacites, forme):
         couvert = min(q, cap)
         reste = q - couvert
         elec.append(couvert / (niveau * c) + reste / RG_JOULE)
@@ -672,7 +833,8 @@ def _chauffer(generateur: Generateur, chauffage: str, installation: Installation
             "generation": round(rg, 3), "emission": re, "distribution": rd, "regulation": rr, "cop_saisonnier": None,
             "pointe_electrique_kw": pointe, "appoint_kwh": None, "part_sans_appoint": None,
             "puissance_generateur_kw": pn if generateur.famille == "chaudiere" else None,
-            "temperature_de_bivalence_c": None, "puissance_requise_kw": requise}
+            "temperature_de_bivalence_c": None, "puissance_requise_kw": requise,
+            "puissance_requise_par_convention_kw": None}
         rendements[nom][0] = besoin / achete if achete > 0 else rg * chaine
     nom_rg = {"chaudiere": "rendement de génération de la 3CL, profil de charge conventionnel (§13.2) [S, D]",
               "joule": "Rg = 1, effet Joule direct (§12.4.1) [S]", "chaudiere_electrique": "Rg = 0,97 (§12.4.1) [S]",
@@ -697,23 +859,66 @@ def _chauffer_par_pac(generateur, chauffage, installation, ordre, production, pu
     reference = ordre[0]
     re, rd, rr = rendements_chaine
     chaine = re * rd * rr
-    rapport_base = puissance_relative_pac(7.0) / puissance_relative_pac(base_c)
+    air_eau = generateur.famille == "pac_air_eau"
+    # La puissance selon le dehors : « mesure » (air-eau, par défaut, hplib), « convention » (air-eau, Th-BCE, à la
+    # demande), « air_air » (la courbe d'EnergyPlus : la PAC air-air, ou l'ancien calcul de l'air-eau).
+    if not air_eau or installation.puissance_par_la_courbe_air_air:
+        mode = "air_air"
+    else:
+        mode = "convention" if installation.puissance_par_la_convention else "mesure"
+    if air_eau and installation.temperature_de_depart_c is not None:
+        def loi_de_depart(t: float) -> float:
+            return depart_par_loi_droite(t, installation.temperature_de_depart_c, base_c)
+    else:
+        def loi_de_depart(t: float) -> float:
+            return depart_ruhnau(emetteur, t)
+
+    def relative(t: float, grosse: bool = False) -> float:
+        """La puissance de la PAC par t °C dehors, rapportée à son nominal (+7 °C ; départ à 35 °C pour l'air-eau)."""
+        if mode == "mesure":
+            return puissance_relative_air_eau_par_defaut(t, loi_de_depart(t), grosse)
+        if mode == "convention":
+            return puissance_relative_air_eau(t, loi_de_depart(t), grosse)
+        return _relative_air_air(t)
+
+    def selon_le_seuil(p: Optional[float], au_jour_de_base: Callable[[bool], float]) -> Optional[float]:
+        """La puissance requise quand la convention entre en jeu : son COP par -7 °C dépend de la puissance nominale
+        (seuil de 100 kW) ; la plus petite machine qui couvre le jour de base, sa propre colonne prise ; entre les 2,
+        la machine de 100 kW tout juste [D]. Sans convention, les 2 colonnes donnent la même valeur."""
+        if not p:
+            return None
+        besoin = p / chaine
+        petite = besoin / au_jour_de_base(False)
+        if petite <= SEUIL_GROSSE_PAC_KW:
+            return round(petite, 2)
+        return round(max(besoin / au_jour_de_base(True), SEUIL_GROSSE_PAC_KW), 2)
+
+    def requise_par_convention(nom: str) -> Optional[float]:
+        if not air_eau:
+            return None
+        return selon_le_seuil(puissances.get(nom), lambda g: puissance_relative_air_eau(base_c, depart_de_base, g))
 
     def requise(nom: str) -> Optional[float]:
         p = puissances.get(nom)
-        return round(p / chaine * rapport_base, 2) if p else None
+        if not p:
+            return None
+        if mode == "convention":
+            return requise_par_convention(nom)
+        if mode == "mesure":
+            return selon_le_seuil(p, lambda g: relative(base_c, g))
+        return round(p / chaine / relative(base_c), 2)
 
     p7 = installation.puissance_generateur_kw or requise(reference)
     if p7 is None:
         raise SystemeInvalide("pompe à chaleur : la puissance au jour de base de la référence manque ; donner "
                               "puissance_generateur_kw")
-    if generateur.famille == "pac_air_eau":
+    grosse = mode in ("convention", "mesure") and p7 > SEUIL_GROSSE_PAC_KW
+    if air_eau:
+        depart = [loi_de_depart(t) for t in t_ext]
         if installation.temperature_de_depart_c is not None:
-            depart = [depart_par_loi_droite(t, installation.temperature_de_depart_c, base_c) for t in t_ext]
             loi = (f"loi d'eau droite de 20 °C (20 °C dehors) à {installation.temperature_de_depart_c:g} °C au jour de "
                    f"base ({base_c:g} °C) [D]")
         else:
-            depart = [depart_ruhnau(emetteur, t) for t in t_ext]
             loi = ("loi d'eau de Ruhnau et al., " + ("plancher 30 - 0,5 × T" if emetteur == "plancher_chauffant"
                                                        else "radiateurs 40 - T") + f" [S] : {depart_de_base:g} °C au "
                    f"jour de base")
@@ -729,12 +934,31 @@ def _chauffer_par_pac(generateur, chauffage, installation, ordre, production, pu
         forme = [1.0 / eir_chaud_pac_air_air(t) for t in t_ext]
         dits.append(f"  COP de l'heure : forme de la courbe HPACHeatEIRFT [S : {SOURCE_DX}], sans dégivrage (COP trop "
                     f"haut sous 5 °C environ)")
-    dits.append(f"  puissance selon le dehors : courbe HPACHeatCapFT [S : {SOURCE_DX}]"
-                + (", prise aussi pour l'air-eau [H]" if generateur.famille == "pac_air_eau" else "")
-                + " ; ce qui manque est fourni par un appoint à effet Joule, rendement 1 [S, 3CL §12.4.1]")
+    if mode == "mesure":
+        hors = hors_du_domaine_mesure(base_c, depart_de_base)
+        dits.append(f"  puissance selon le dehors et le départ d'eau de l'heure : régression de hplib sur des mesures de "
+                    f"certification de PAC air-eau à vitesse fixe, rapportée à 7 °C dehors et 35 °C de départ "
+                    f"[S : {SOURCE_HPLIB} ; D] ; {relative(base_c, grosse):.2f} de la puissance nominale au jour de "
+                    f"base ({base_c:g} °C dehors, {depart_de_base:g} °C de départ)"
+                    + (f" ; hors du domaine lu (-15 à 20 °C dehors, 35 à 55 °C de départ) : {hors}" if hors else "")
+                    + " ; aux heures hors de ce domaine, la même règle : la valeur du bord du côté prudent, la convention "
+                    "de la Th-BCE plafonnée par cette valeur au-dessus de 55 °C de départ ou sous -15 °C dehors [S, D]. "
+                    "puissance_par_la_convention = true prend la convention de la Th-BCE partout")
+    elif mode == "convention":
+        dits.append(f"  puissance selon le dehors et le départ d'eau de l'heure : puissance absorbée × COP de la matrice "
+                    f"par défaut de la méthode Th-BCE, interpolée, rapportée à 7 °C dehors et 35 °C de départ "
+                    f"[S : {SOURCE_TH_BCE}] ; colonne des machines de {'plus' if grosse else 'moins'} de 100 kW ; "
+                    f"{relative(base_c, grosse):.2f} de la puissance nominale au jour de base ({base_c:g} °C dehors, "
+                    f"{depart_de_base:g} °C de départ). {MARQUE_DE_LA_CONVENTION} : pénalisante par construction")
+    else:
+        dits.append(f"  puissance selon le dehors : courbe HPACHeatCapFT [S : {SOURCE_DX}]"
+                    + (", prise pour l'air-eau [H] : l'ancien calcul (puissance_par_la_courbe_air_air = true)"
+                       if air_eau else ""))
+    dits.append("  ce que la PAC ne couvre pas est fourni par un appoint à effet Joule, rendement 1 [S, 3CL §12.4.1]")
+    capacites = [p7 * relative(t, grosse) for t in t_ext]
     # Le niveau, air-air comme air-eau : le SCOP donné, ou celui de la 3CL ; la machine, réglée sur la référence.
     cible = installation.scop or scop_3cl(chauffage, emetteur, annee, zone)
-    essai = _pac(production[reference], t_ext, forme, p7, 1.0)
+    essai = _pac(production[reference], capacites, forme, 1.0)
     q = sum(production[reference])
     reste = q / cible - essai["appoint_kwh"] if q > 0 else 0.0
     compris = "appoint compris"
@@ -749,20 +973,23 @@ def _chauffer_par_pac(generateur, chauffage, installation, ordre, production, pu
     dits.append(f"  niveau de la courbe : réglé pour que le COP saisonnier de « {reference} », {compris}, vaille "
                 f"le SCOP {origine} : {cible:g} [D] ; la même machine dans tous les scénarios"
                 + ("" if installation.scop else " ; scop = ... le remplace par celui de la machine"))
-    dits.append(f"  puissance de la PAC : {p7:g} kW à +7 °C dehors, "
+    nominal = "à 7 °C dehors et 35 °C de départ" if mode != "air_air" else "à +7 °C dehors"
+    dits.append(f"  puissance de la PAC : {p7:g} kW {nominal}, "
                 + ("donnée" if installation.puissance_generateur_kw else
                    f"dimensionnée pour couvrir sans appoint le jour de base de « {reference} » [D]")
-                + " ; la même dans tous les scénarios")
+                + " ; la même dans tous les scénarios ; sa puissance de chaque heure suit la même loi que la puissance "
+                "requise")
     for nom in ordre:
         prod = production[nom]
         besoin = sum(horaires[nom]["chauffage"])
-        calcul = _pac(prod, t_ext, forme, p7, niveau)
+        calcul = _pac(prod, capacites, forme, niveau)
         elec = sum(calcul["electricite"])
         q = sum(prod)
         p_base = puissances.get(nom)
         bivalence = None
         if p_base:
-            bivalence = temperature_de_bivalence(p7, p_base / chaine, base_c, _temperature_d_equilibre(prod, t_ext))
+            bivalence = temperature_de_bivalence(p7, p_base / chaine, base_c, _temperature_d_equilibre(prod, t_ext),
+                                                 lambda t: relative(t, grosse))
         resultats[nom]["chauffage"] = {
             "generateur": chauffage, "energie": "electricite", "besoin_kwh": round(besoin), "achete_kwh": round(elec),
             "rendement_saisonnier": round(besoin / elec, 3) if elec > 0 else None,
@@ -772,16 +999,34 @@ def _chauffer_par_pac(generateur, chauffage, installation, ordre, production, pu
             "pointe_electrique_kw": round(max(calcul["electricite"]), 2) if calcul["electricite"] else None,
             "appoint_kwh": round(calcul["appoint_kwh"]),
             "part_sans_appoint": round(calcul["pac_kwh"] / q, 4) if q > 0 else None,
-            "puissance_generateur_kw": p7, "temperature_de_bivalence_c": bivalence, "puissance_requise_kw": requise(nom)}
+            "puissance_generateur_kw": p7, "temperature_de_bivalence_c": bivalence, "puissance_requise_kw": requise(nom),
+            "puissance_requise_par_convention_kw": requise_par_convention(nom)}
         rendements[nom][0] = besoin / elec if elec > 0 else (chaine if besoin == 0 else None)
-    dits.append("  puissance requise : la puissance de PAC à +7 °C qui couvre sans appoint le jour de base du scénario, "
-                "pertes d'émission, de distribution et de régulation comprises [D]"
-                + (f", passée de +7 °C au jour de base par la courbe de puissance d'une PAC air-AIR d'EnergyPlus, "
-                   f"empruntée pour l'air-eau [H] (× {1 / rapport_base:.2f} à {base_c:g} °C) : aucune courbe d'air-eau "
-                   f"sourcée n'a été lue" if generateur.famille == "pac_air_eau" else "")
-                + " ; température de bivalence : où la "
-                "puissance de la PAC croise la droite de charge, du jour de base à la température où la droite des besoins "
-                "horaires tombe à 0 [D]")
+    convention = "" if not air_eau else (
+        f"la puissance requise par la convention réglementaire, faute d'essai : la matrice par défaut de la Th-BCE (× "
+        f"{puissance_relative_air_eau(base_c, depart_de_base):.2f} à {base_c:g} °C dehors et {depart_de_base:g} °C de "
+        f"départ, × {puissance_relative_air_eau(base_c, depart_de_base, True):.2f} au-dessus de 100 kW) "
+        f"[S : {SOURCE_TH_BCE}], pénalisante par construction : un majorant")
+    if mode == "mesure":
+        par = ("la convention de la Th-BCE, le jour de base étant hors du domaine de la régression du côté optimiste"
+               if _au_dela_du_cote_optimiste(base_c, depart_de_base) else "la régression de hplib")
+        passage = (f", passée du nominal au jour de base par {par} (× {relative(base_c, grosse):.2f}) [S, D] ; "
+                   f"à côté, {convention} ; la fiche d'essai de la machine retenue tranche")
+    elif mode == "convention":
+        passage = (f", passée du nominal au jour de base par la matrice de la Th-BCE (× {relative(base_c, grosse):.2f}) "
+                   f"[S, D] : la convention réglementaire, faute d'essai, un majorant ; sans "
+                   f"puissance_par_la_convention, la régression de hplib sur des machines certifiées (× "
+                   f"{puissance_relative_air_eau_mesuree(base_c, depart_de_base):.2f}) [S : {SOURCE_HPLIB}]")
+    elif air_eau:
+        passage = (f", passée de +7 °C au jour de base par la courbe de puissance d'une PAC air-AIR d'EnergyPlus, "
+                   f"empruntée pour l'air-eau [H] (× {relative(base_c):.2f} à {base_c:g} °C) : l'ancien calcul ; à "
+                   f"côté, {convention}")
+    else:
+        passage = ""
+    dits.append(f"  puissance requise : la puissance de PAC {nominal} qui couvre sans appoint le jour de base du "
+                f"scénario, pertes d'émission, de distribution et de régulation comprises [D]{passage} ; température de "
+                f"bivalence : où la puissance de la PAC croise la droite de charge, du jour de base à la température où "
+                f"la droite des besoins horaires tombe à 0 [D]")
 
 
 def _refroidir(installation, ordre, horaires, t_ext, zone, resultats, rendements, dits, a_demander) -> None:
@@ -819,11 +1064,31 @@ def _refroidir(installation, ordre, horaires, t_ext, zone, resultats, rendements
 # Le compte rendu.
 # ---------------------------------------------------------------------------------------------------------------
 
+MARQUE_DE_LA_CONVENTION = "La convention réglementaire, faute d'essai, prise pour le calcul (puissance_par_la_convention = true)"
+
+
+def _lignes_de_la_convention(ligne, de, mode: str) -> List[str]:
+    """La ligne de la convention de la Th-BCE sous la puissance requise d'une PAC air-eau, et ce qu'elle veut dire."""
+    if mode == "convention":
+        return ["  (PAC air-eau : puissances à 7 °C dehors et 35 °C de départ ; la requise suit la convention de la "
+                "Th-BCE, faute d'essai, prise pour le calcul : un majorant)"]
+    debut = ("  (PAC air-eau : puissances à +7 °C dehors ; la requise suit la courbe d'une PAC air-air d'EnergyPlus, "
+             "empruntée [H], l'ancien calcul" if mode == "air_air" else
+             "  (PAC air-eau : puissances à 7 °C dehors et 35 °C de départ ; la requise suit une régression sur des "
+             "mesures de certification, hplib")
+    return [ligne("    par convention, faute d'essai, kW", de("chauffage", "puissance_requise_par_convention_kw")),
+            debut + " ; « par convention » : la matrice par défaut de la Th-BCE, pénalisante par construction, un "
+            "majorant ; la fiche d'essai de la machine retenue tranche)"]
+
+
 def dire(rendu: Optional[dict], colonnes: Sequence[str], en_tetes: Dict[str, str]) -> List[str]:
     """Les lignes du compte rendu : une ligne par grandeur, une colonne par scénario."""
     if not rendu:
         return []
     par = rendu["scenarios"]
+    hypotheses = rendu.get("hypotheses", [])
+    mode = ("air_air" if any("puissance_par_la_courbe_air_air = true" in h for h in hypotheses) else
+            "convention" if any(MARQUE_DE_LA_CONVENTION in h for h in hypotheses) else "mesure")
 
     def ligne(titre: str, lecture) -> str:
         valeurs = [lecture(par.get(c, {})) for c in colonnes]
@@ -843,10 +1108,9 @@ def dire(rendu: Optional[dict], colonnes: Sequence[str], en_tetes: Dict[str, str
                    ligne("  pointe électrique, kW", de("chauffage", "pointe_electrique_kw")),
                    ligne("  puissance installée, kW", de("chauffage", "puissance_generateur_kw")),
                    ligne("  puissance requise, kW", de("chauffage", "puissance_requise_kw")),
-                   *(["  (PAC : puissances à +7 °C dehors ; pour l'air-eau, le passage du jour de base à +7 °C suit la "
-                      "courbe d'une PAC air-air d'EnergyPlus, empruntée [H], aucune courbe d'air-eau sourcée lue)"]
-                     if any((p.get("chauffage") or {}).get("generateur") == "pac_air_eau" for p in par.values())
-                     else []),
+                   *(_lignes_de_la_convention(ligne, de, mode)
+                     if any((p.get("chauffage") or {}).get("puissance_requise_par_convention_kw") is not None
+                            for p in par.values()) else []),
                    ligne("  bivalence, °C", de("chauffage", "temperature_de_bivalence_c"))]
     lignes.append(ligne("jour de base, écart, kW", lambda p: p.get("ecart_jour_de_base_kw")))
     if any(p.get("climatisation") for p in par.values()):

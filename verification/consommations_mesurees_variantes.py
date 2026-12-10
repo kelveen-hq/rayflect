@@ -158,6 +158,8 @@ def fiche(b: Dict[str, Any], variante: str) -> Tuple[str, List[str]]:
     ajout = "".join(f"[{nom}]\n" + "".join(f"{cle} = {valeur!r}\n" for cle, valeur in valeurs.items())
                     for nom, valeurs in tables.items())
     debut, fin = texte.split("[[scenario]]", 1)
+    if "ponts_thermiques" in tables:            # g : la table remplace le « false » du premier passage
+        debut = debut.replace("ponts_thermiques = false\n", "")
     return debut + ajout + "[[scenario]]" + fin, provenances + dits
 
 

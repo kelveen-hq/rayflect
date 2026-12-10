@@ -49,13 +49,24 @@ CE QUE LE MONTAGE NE REND PAS (ses limites) :
   - l'état est celui de l'heure entière : une fermeture n'est pas à moitié baissée ;
   - au jour de base du chauffage (21 janvier, rayflect.puissance), le planning est lu à sa date : des volets fermés la
     nuit y sont fermés la nuit, la puissance à installer en tient compte ;
-  - LA LUMIÈRE DU JOUR N'EST PAS JUSTE (mesuré le 09/12/2026, EnergyPlus 25.2) : EnergyPlus calcule ses coefficients
-    de lumière du jour avec l'état de la baie au moment où il les calcule, et les garde jusqu'au calcul suivant. Des
-    volets fermés la nuit donnent ainsi une pièce presque noire toute l'année (300 lux atteints 0 % du temps, contre
-    36 % volets ouverts, sur l'exemple exemples/volets_roulants) ; fermés seulement à la chaleur, une pièce éclairée
-    comme sans volets. Les tableaux de lumière du jour d'un scénario à fermeture ou à store vertical ne se lisent pas ;
-    le compte rendu le dit. Le soleil qui chauffe, lui, est juste (il suit l'état de chaque heure). Rayflect ne compte
-    pas d'éclairage électrique : aucun chiffre d'énergie n'en dépend.
+  - LA LUMIÈRE DU JOUR passe par un détour (ticket 5, 10/12/2026). EnergyPlus calcule ses coefficients de lumière du
+    jour avec l'état de la baie au moment où il les calcule (la 1re heure des jours où il recalcule ses ombres, tous
+    les `ombres_tous_les_n_jours` jours), et les garde jusqu'au calcul suivant : avant ce ticket, des volets fermés
+    la nuit donnaient une pièce noire toute l'année (300 lux atteints 0 % du temps, contre 36 % volets ouverts, sur
+    exemples/volets_roulants). Désormais un programme EMS met les baies à l'état ouvert pendant cette seule heure
+    (_lumiere_baies_ouvertes) : EnergyPlus rend la lumière des baies ouvertes, et la part de chaque baie à 2 états
+    au capteur (« Daylighting Window Reference Point Illuminance »). rayflect.lumiere.lire retire alors, aux heures
+    fermées, ce que la fermeture arrête : toute la part de la baie derrière un tablier plein, (1 − τ) derrière une
+    toile ou une persienne. Mesuré le 10/12/2026, EnergyPlus 25.2 : la lumière brute est celle de la baie nue à
+    toute heure, sur une pièce de 6 × 5 m (baie de 4 m² au sud) et sur exemples/volets_roulants. Le prix : cette
+    heure-là, la chaleur traverse une baie ouverte au lieu de fermée. Ombres tous les 30 jours : chauffage +0,3 kWh
+    sur 2 739 (la pièce), +4 kWh sur 19 659 (l'exemple, 0,02 %), soleil entré inchangé ; ombres tous les jours :
+    +4,8 kWh sur 2 735 pour la pièce (0,2 %). Le 1er pas de temps seul ne suffit pas : certains jours (le 30/06, le
+    30/07 et le 29/08 de l'exemple), EnergyPlus gardait l'état fermé. Limites : la transmission lumineuse d'un
+    tablier ou d'une toile est prise
+    égale à sa transmission solaire [H], la même à toute incidence ; l'éblouissement se déduit de l'éclairement
+    (rayflect.lumiere.fermer_les_baies), exact quand toutes les baies de la pièce se ferment ensemble, approché
+    sinon. Rayflect ne compte pas d'éclairage électrique : aucun chiffre d'énergie n'en dépend.
 
 LES VALEURS, et d'où elles viennent :
   - ΔR PAR TYPE DE FERMETURE [S : méthode 3CL-DPE 2021, annexe 1 de l'arrêté du 31 mars 2021, §3.3.3 « Coefficients
@@ -156,9 +167,13 @@ POSES = ("banne", "vertical")
 DEPLOIEMENTS = ("soleil", "saison", "toujours")
 SEUIL_SOLEIL_W_M2 = 150.0               # le seuil des BSO du dépôt (protections_solaires.BSO), soleil direct ici
 MOIS_DE_SAISON = (5, 9)                 # [H] de mai à septembre, comme les lames saisonnières
-A_SAVOIR_LUMIERE = ("à savoir : lumière du jour fausse dans ce scénario, à ne pas lire ; EnergyPlus garde l'état de la "
-                    "baie (ouverte ou fermée) du moment où il calcule la lumière du jour (rayflect.fermetures). Le "
-                    "chauffage, le froid et le soleil qui entre restent justes")
+A_SAVOIR_LUMIERE = ("lumière du jour : calculée baies ouvertes, puis corrigée heure par heure, aux heures fermées, de "
+                    "ce que la fermeture arrête ; transmission lumineuse prise égale à la transmission solaire [H] ; "
+                    "l'éblouissement s'en déduit (rayflect.fermetures)")
+BAIES_A_2_ETATS = "baies_a_2_etats"     # la clé du contexte : par scénario, par baie, (pièce, états, transmission)
+PROGRAMME_LUMIERE = "RayflectLumiereBaiesOuvertes"
+ECLAIREMENTS_PAR_BAIE = ("Daylighting Window Reference Point 1 Illuminance",
+                         "Daylighting Window Reference Point 2 Illuminance")
 AVANCEE_BANNE_M = 1.5                   # [H]
 INCLINAISON_BANNE_DEG = 20.0            # [H] la toile descend de 20° sous l'horizontale
 
@@ -442,6 +457,14 @@ def _planning(nom: str, valeurs: Sequence[float], horloge, limites):
     return ScheduleFixedInterval(nom, a_ecrire, limites)
 
 
+def _noter(contexte: dict, baie, etats_: Sequence[int], rapport: float) -> None:
+    """Retient, pour la lumière du jour, la pièce de la baie, ses états heure par heure et la part de la lumière qui
+    passe la baie fermée (rayflect.lumiere.lire)."""
+    piece = baie.parent.parent if baie.parent is not None else None
+    par_scenario = contexte.setdefault(BAIES_A_2_ETATS, {}).setdefault(contexte.get("scenario"), {})
+    par_scenario[baie.identifier] = (piece.identifier if piece is not None else None, etats_, rapport)
+
+
 def _a_2_etats(baie, nom: str, u_ws: float, g_ws: float, tl_ws: float, planning, faites: dict) -> None:
     """Pose sur la baie la construction à 2 états : 0 la fenêtre de l'étude, 1 la fenêtre fermée."""
     from honeybee_energy.construction.dynamic import WindowConstructionDynamic
@@ -491,6 +514,7 @@ def poser_fermeture(modele, fermeture: Fermeture, contexte: dict) -> str:
         g_ws = facteur_solaire_ferme(g, u_ws, tau, alpha, fermeture.type.interieur)
         tl_ws = tl * tau
         _a_2_etats(baie, f"fermeture{numero}", u_ws, g_ws, tl_ws, planning, faites)
+        _noter(contexte, baie, valeurs, tau)
         exemples.append((uw, u_ws, g, g_ws))
     quand = []
     if fermeture.la_nuit:
@@ -558,6 +582,7 @@ def poser_store(modele, store: StoreToile, contexte: dict) -> str:
     epw = contexte.get("epw")
     plannings: Dict[int, object] = {}
     heures: Dict[int, int] = {}
+    deployes: Dict[int, List[int]] = {}
     faites: dict = {}
     toile = ShadeConstruction(f"toile_{numero}", rho, rho)
     for baie in baies:
@@ -571,6 +596,7 @@ def poser_store(modele, store: StoreToile, contexte: dict) -> str:
                 soleil = bso_occupants.soleil_direct_sur_facade(epw, float(azimut))
             valeurs = deployee(store, horloge, soleil)
             heures[cle] = sum(valeurs)
+            deployes[cle] = valeurs
             if store.pose == "banne":
                 # La transmission d'une surface d'ombre : 1 toile repliée, celle de la toile déployée [S : EnergyPlus,
                 # Shading:Building:Detailed, « Transmittance Schedule Name », vaut pour le direct et le diffus].
@@ -587,6 +613,7 @@ def poser_store(modele, store: StoreToile, contexte: dict) -> str:
             alpha = 1.0 - tau - rho
             g_ws = facteur_solaire_ferme(g, uw, tau, alpha)
             _a_2_etats(baie, f"toile{numero}", uw, g_ws, tl * tau, plannings[cle], faites)
+            _noter(contexte, baie, deployes[cle], tau)
     quand = {"soleil": f"quand le soleil direct sur la façade dépasse {store.seuil_soleil_w_m2:g} W/m², des mois "
                        f"{store.mois[0]} à {store.mois[1]}",
              "saison": f"des mois {store.mois[0]} à {store.mois[1]}, à toute heure", "toujours": "toute l'année"}
@@ -622,7 +649,54 @@ def retoucher(texte: str, _pose, contexte: dict) -> str:
         return f"{trouve.group(1)}{chemin.name},{trouve.group(3)}"
 
     motif = r"(Schedule:File,\s*[^,]+,\s*!-[^\n]*\n\s*[^,]+,\s*!-[^\n]*\n\s*)([^,\n]+),([^\n]*!- file name)"
-    return re.sub(motif, nommer, texte)
+    return _lumiere_baies_ouvertes(re.sub(motif, nommer, texte), contexte)
+
+
+def _frequence_des_ombres(texte: str) -> int:
+    """Tous les combien de jours EnergyPlus recalcule ses ombres, et avec elles ses coefficients de lumière du jour."""
+    import re
+
+    trouve = re.search(r"^\s*ShadowCalculation\s*,(.*?);", texte, re.DOTALL | re.MULTILINE)
+    if trouve is None:
+        raise ValueError("pas d'objet ShadowCalculation dans le fichier : la lumière du jour des baies à 2 états ne se "
+                         "corrige pas")
+    champs = [ligne.split("!")[0] for ligne in trouve.group(1).splitlines()]
+    champs = [c.strip() for c in ",".join(champs).split(",") if c.strip()]
+    if len(champs) < 3 or champs[1].lower() != "periodic" or not champs[2].isdigit():
+        raise ValueError(f"ShadowCalculation : « Periodic » et un nombre de jours attendus, lu {champs[:3]}")
+    return int(champs[2])
+
+
+def _lumiere_baies_ouvertes(texte: str, contexte: dict) -> str:
+    """Les coefficients de lumière du jour calculés baie ouverte, et l'éclairement de chaque baie à 2 états en sortie.
+
+    EnergyPlus calcule ses coefficients de lumière du jour avec l'état de la baie de cet instant, dans la 1re heure
+    des jours où il recalcule ses ombres (le 1er jour de l'année, puis tous les `ombres_tous_les_n_jours` jours :
+    mesuré le 10/12/2026, EnergyPlus 25.2), et les garde jusqu'au calcul suivant. Un programme met les baies à
+    l'état ouvert à chaque pas de temps de cette heure, avant l'initialisation du bilan (le calcul y voit la baie
+    ouverte ; à un point plus tardif, il la voit fermée) ; celui de Honeybee les remet à leur état ensuite. La lumière
+    rendue est alors celle des baies ouvertes, et rayflect.lumiere.lire retire, heure par heure, ce que chaque baie
+    fermée ne laisse pas passer. Le prix : cette heure-là, tous les n jours, la chaleur traverse une baie ouverte au
+    lieu de fermée (mesuré : voir l'en-tête)."""
+    baies = contexte.get(BAIES_A_2_ETATS, {}).get(contexte.get("scenario"))
+    if not baies or PROGRAMME_LUMIERE in texte:
+        return texte
+    import re
+
+    ouvertes = sorted(set(re.findall(r"SET\s+(Actuator\w+)\s*=\s*(State0\w+ouverte)\s*[,;]", texte)))
+    if not ouvertes:
+        raise ValueError("baies à 2 états sans leur programme d'états dans le fichier")
+    n = _frequence_des_ombres(texte)
+    lignes = [PROGRAMME_LUMIERE, "SET RfJour = DayOfYear - 1", f"SET RfReste = @Mod RfJour {n}",
+              "IF (RfReste == 0) && (Hour == 0)"]
+    lignes += [f"SET {actionneur} = {etat}" for actionneur, etat in ouvertes] + ["ENDIF"]
+    ajout = "\n\nEnergyManagementSystem:Program,\n  " + ",\n  ".join(lignes) + ";\n"
+    ajout += (f"\nEnergyManagementSystem:ProgramCallingManager,\n  {PROGRAMME_LUMIERE}Appel,\n"
+              f"  BeginZoneTimestepBeforeInitHeatBalance,\n  {PROGRAMME_LUMIERE};\n")
+    for baie in sorted(baies):
+        for sortie in ECLAIREMENTS_PAR_BAIE:
+            ajout += f"\nOutput:Variable,\n  {baie},\n  {sortie},\n  Hourly;\n"
+    return texte + ajout
 
 
 def declarer() -> None:

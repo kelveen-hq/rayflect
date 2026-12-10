@@ -71,6 +71,7 @@ class Releve:
     mitoyens_m: List[tuple] = field(default_factory=list)
     provenances: Dict[str, str] = field(default_factory=dict)    # par champ lu : d'où vient sa valeur
     non_lus: List[str] = field(default_factory=list)             # ce que la source dit et que le calcul ne prend pas
+    confiance: Optional[dict] = None    # la note de confiance d'un relevé par adresse (rayflect.io.confiance), sinon None
 
     def vitrage_par_secteur(self) -> dict:
         """Aire vitrée par orientation, baies intérieures exclues."""

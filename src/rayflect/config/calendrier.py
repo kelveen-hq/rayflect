@@ -11,7 +11,8 @@ comportement, conservé pour compatibilité :
     d'heure des horaires humains) ;
   - `calendrier_jours_semaine` : « reels » (le vrai calendrier de l'année) ou « jour0_lundi » (le premier jour
     de la série est un lundi, quelle que soit l'année) ;
-  - `calendrier_scolaire` : « zone_a » (vacances scolaires de la zone A) ou « aucun » (pas de vacances) ;
+  - `calendrier_scolaire` : « zone_a » (vacances scolaires de la zone A), « zone_b », « zone_c » ou « aucun » (pas
+    de vacances) ;
   - `calendrier_commerce` : « lundi_samedi » (samedi ouvré) ou « lundi_vendredi » ;
   - `calendrier_jours_feries` : « feries » (jours fériés fermés) ou « aucun ».
 
@@ -23,6 +24,19 @@ LES SOURCES.
     le calendrier scolaire (Bulletin officiel), dates à revérifier. Hors de la table, une RÈGLE TYPE (voir
     `_vacances_regle_type`), dite comme telle. Le confinement du printemps 2020 n'est PAS modélisé : c'est un
     calendrier type d'exploitation, pas l'histoire d'une année.
+  - Vacances scolaires, zones B et C : le même jeu ouvert, relu le 10/12/2026 (export CSV de
+    `fr-en-calendrier-scolaire`, population « - » ou « Élèves »), années 2017-2018 à 2026-2027 ; dans une zone,
+    toutes les académies du jeu ont les mêmes dates. Les années 2015-2016 et 2016-2017 n'y sont pas, et les arrêtés
+    (Bulletin officiel) n'ont pas pu être relus : hors de la table, la règle type. La zone A est complétée de
+    2026-2027 par le même jeu. Le « Pont de l'Ascension » 2027 y est publié sans durée (début et fin le 7 mai) :
+    recopié tel quel, il ne ferme aucun jour [H : à revoir quand le jeu le précisera].
+  - La règle type, établie sur la zone A, vaut pour les 3 zones [D] : sur 2017-2018 à 2026-2027, les vacances
+    d'hiver commencent en moyenne le 13 février (zone A) ou le 15 (B et C), celles de printemps le 12 avril (A) ou
+    le 13 (B et C) ; les zones tournent d'une année sur l'autre, aucune n'a de place fixe.
+  - La zone d'un département : son académie, lue dans l'annuaire de l'éducation du même ministère (jeu
+    `fr-en-annuaire-education`, champs `code_departement` et `libelle_academie`, relu le 10/12/2026 : 1 académie par
+    département), puis la zone de l'académie dans `fr-en-calendrier-scolaire` (champ `zones`). La Corse et
+    l'outre-mer ont leur propre calendrier : non couverts, la zone n'en est pas déduite.
   - Jours fériés : code du travail, art. L3133-1 (11 jours : 1er janvier, lundi de Pâques, 1er et 8 mai,
     Ascension, lundi de Pentecôte, 14 juillet, 15 août, 1er et 11 novembre, 25 décembre). Bureaux, école et
     industrie fermés ces jours-là ; le commerce, ouvert d'ordinaire les jours fériés, ferme le 1er mai (seul
@@ -39,7 +53,8 @@ from typing import Any, Dict, FrozenSet, List, Optional, Sequence, Tuple
 
 HORAIRES_BASES = ("locale", "utc")
 JOURS_SEMAINE = ("reels", "jour0_lundi")
-CALENDRIERS_SCOLAIRES = ("zone_a", "aucun")
+CALENDRIERS_SCOLAIRES = ("zone_a", "zone_b", "zone_c", "aucun")
+ZONES_SCOLAIRES = ("A", "B", "C")
 CALENDRIERS_COMMERCE = ("lundi_samedi", "lundi_vendredi")
 JOURS_FERIES = ("feries", "aucun")
 
@@ -79,10 +94,96 @@ _VACANCES_ZONE_A: Dict[str, Tuple[Tuple[str, str], ...]] = {
                   ("2025-04-19", "2025-05-05"), ("2025-05-29", "2025-06-02"), ("2025-07-05", "2025-09-01")),
     "2025-2026": (("2025-10-18", "2025-11-03"), ("2025-12-20", "2026-01-05"), ("2026-02-07", "2026-02-23"),
                   ("2026-04-04", "2026-04-20"), ("2026-05-14", "2026-05-18"), ("2026-07-04", "2026-09-01")),
+    "2026-2027": (("2026-10-17", "2026-11-02"), ("2026-12-19", "2027-01-04"), ("2027-02-13", "2027-03-01"),
+                  ("2027-04-10", "2027-04-26"), ("2027-05-07", "2027-05-07"), ("2027-07-03", "2027-09-02")),
 }
+# Zones B et C : jeu ouvert data.education.gouv.fr, relu le 10/12/2026 (voir l'en-tête).
+_VACANCES_ZONE_B: Dict[str, Tuple[Tuple[str, str], ...]] = {
+    "2017-2018": (("2017-10-21", "2017-11-06"), ("2017-12-23", "2018-01-08"), ("2018-02-24", "2018-03-12"),
+                  ("2018-04-21", "2018-05-07"), ("2018-07-07", "2018-09-03")),
+    "2018-2019": (("2018-10-20", "2018-11-05"), ("2018-12-22", "2019-01-07"), ("2019-02-09", "2019-02-25"),
+                  ("2019-04-06", "2019-04-23"), ("2019-05-29", "2019-06-03"), ("2019-07-06", "2019-09-02")),
+    "2019-2020": (("2019-10-19", "2019-11-04"), ("2019-12-21", "2020-01-06"), ("2020-02-15", "2020-03-02"),
+                  ("2020-04-11", "2020-04-27"), ("2020-05-20", "2020-05-25"), ("2020-07-04", "2020-09-01")),
+    "2020-2021": (("2020-10-17", "2020-11-02"), ("2020-12-19", "2021-01-04"), ("2021-02-20", "2021-03-08"),
+                  ("2021-04-10", "2021-04-26"), ("2021-05-13", "2021-05-17"), ("2021-07-06", "2021-09-02")),
+    "2021-2022": (("2021-10-23", "2021-11-08"), ("2021-12-18", "2022-01-03"), ("2022-02-05", "2022-02-21"),
+                  ("2022-04-09", "2022-04-25"), ("2022-05-26", "2022-05-30"), ("2022-07-07", "2022-09-01")),
+    "2022-2023": (("2022-10-22", "2022-11-07"), ("2022-12-17", "2023-01-03"), ("2023-02-11", "2023-02-27"),
+                  ("2023-04-15", "2023-05-02"), ("2023-05-18", "2023-05-22"), ("2023-07-08", "2023-09-04")),
+    "2023-2024": (("2023-10-21", "2023-11-06"), ("2023-12-23", "2024-01-08"), ("2024-02-24", "2024-03-11"),
+                  ("2024-04-20", "2024-05-06"), ("2024-05-09", "2024-05-13"), ("2024-07-06", "2024-09-02")),
+    "2024-2025": (("2024-10-19", "2024-11-04"), ("2024-12-21", "2025-01-06"), ("2025-02-08", "2025-02-24"),
+                  ("2025-04-05", "2025-04-22"), ("2025-05-29", "2025-06-02"), ("2025-07-05", "2025-09-01")),
+    "2025-2026": (("2025-10-18", "2025-11-03"), ("2025-12-20", "2026-01-05"), ("2026-02-14", "2026-03-02"),
+                  ("2026-04-11", "2026-04-27"), ("2026-05-14", "2026-05-18"), ("2026-07-04", "2026-09-01")),
+    "2026-2027": (("2026-10-17", "2026-11-02"), ("2026-12-19", "2027-01-04"), ("2027-02-20", "2027-03-08"),
+                  ("2027-04-17", "2027-05-03"), ("2027-05-07", "2027-05-07"), ("2027-07-03", "2027-09-02")),
+}
+_VACANCES_ZONE_C: Dict[str, Tuple[Tuple[str, str], ...]] = {
+    "2017-2018": (("2017-10-21", "2017-11-06"), ("2017-12-23", "2018-01-08"), ("2018-02-17", "2018-03-05"),
+                  ("2018-04-14", "2018-04-30"), ("2018-07-07", "2018-09-03")),
+    "2018-2019": (("2018-10-20", "2018-11-05"), ("2018-12-22", "2019-01-07"), ("2019-02-23", "2019-03-11"),
+                  ("2019-04-20", "2019-05-06"), ("2019-05-29", "2019-06-03"), ("2019-07-06", "2019-09-02")),
+    "2019-2020": (("2019-10-19", "2019-11-04"), ("2019-12-21", "2020-01-06"), ("2020-02-08", "2020-02-24"),
+                  ("2020-04-04", "2020-04-20"), ("2020-05-20", "2020-05-25"), ("2020-07-04", "2020-09-01")),
+    "2020-2021": (("2020-10-17", "2020-11-02"), ("2020-12-19", "2021-01-04"), ("2021-02-13", "2021-03-01"),
+                  ("2021-04-10", "2021-04-26"), ("2021-05-13", "2021-05-17"), ("2021-07-06", "2021-09-02")),
+    "2021-2022": (("2021-10-23", "2021-11-08"), ("2021-12-18", "2022-01-03"), ("2022-02-19", "2022-03-07"),
+                  ("2022-04-23", "2022-05-09"), ("2022-05-26", "2022-05-30"), ("2022-07-07", "2022-09-01")),
+    "2022-2023": (("2022-10-22", "2022-11-07"), ("2022-12-17", "2023-01-03"), ("2023-02-18", "2023-03-06"),
+                  ("2023-04-22", "2023-05-09"), ("2023-05-18", "2023-05-22"), ("2023-07-08", "2023-09-04")),
+    "2023-2024": (("2023-10-21", "2023-11-06"), ("2023-12-23", "2024-01-08"), ("2024-02-10", "2024-02-26"),
+                  ("2024-04-06", "2024-04-22"), ("2024-05-09", "2024-05-13"), ("2024-07-06", "2024-09-02")),
+    "2024-2025": (("2024-10-19", "2024-11-04"), ("2024-12-21", "2025-01-06"), ("2025-02-15", "2025-03-03"),
+                  ("2025-04-12", "2025-04-28"), ("2025-05-29", "2025-06-02"), ("2025-07-05", "2025-09-01")),
+    "2025-2026": (("2025-10-18", "2025-11-03"), ("2025-12-20", "2026-01-05"), ("2026-02-21", "2026-03-09"),
+                  ("2026-04-18", "2026-05-04"), ("2026-05-14", "2026-05-18"), ("2026-07-04", "2026-09-01")),
+    "2026-2027": (("2026-10-17", "2026-11-02"), ("2026-12-19", "2027-01-04"), ("2027-02-06", "2027-02-22"),
+                  ("2027-04-03", "2027-04-19"), ("2027-05-07", "2027-05-07"), ("2027-07-03", "2027-09-02")),
+}
+_VACANCES_PAR_ZONE = {"A": _VACANCES_ZONE_A, "B": _VACANCES_ZONE_B, "C": _VACANCES_ZONE_C}
 SOURCE_VACANCES = ("vacances scolaires de la zone A (académie de Bordeaux) : jeu ouvert du ministère de "
-                   "l'Éducation nationale fr-en-calendrier-scolaire (2017-2018 à 2025-2026), arrêtés du BO "
+                   "l'Éducation nationale fr-en-calendrier-scolaire (2017-2018 à 2026-2027), arrêtés du BO "
                    "(2015-2016, 2016-2017) ; règle type hors de la table")
+SOURCES_VACANCES_PAR_ZONE = {
+    "A": SOURCE_VACANCES,
+    "B": ("vacances scolaires de la zone B : jeu ouvert du ministère de l'Éducation nationale fr-en-calendrier-scolaire "
+          "(2017-2018 à 2026-2027) ; règle type hors de la table"),
+    "C": ("vacances scolaires de la zone C : jeu ouvert du ministère de l'Éducation nationale fr-en-calendrier-scolaire "
+          "(2017-2018 à 2026-2027) ; règle type hors de la table"),
+}
+
+# La zone de vacances de chaque académie de métropole (jeu fr-en-calendrier-scolaire, champ `zones`), et les
+# départements de chaque académie (jeu fr-en-annuaire-education). Voir l'en-tête.
+ZONE_PAR_ACADEMIE = {
+    "Besançon": "A", "Bordeaux": "A", "Clermont-Ferrand": "A", "Dijon": "A", "Grenoble": "A", "Limoges": "A",
+    "Lyon": "A", "Poitiers": "A",
+    "Aix-Marseille": "B", "Amiens": "B", "Lille": "B", "Nancy-Metz": "B", "Nantes": "B", "Nice": "B",
+    "Normandie": "B", "Orléans-Tours": "B", "Reims": "B", "Rennes": "B", "Strasbourg": "B",
+    "Créteil": "C", "Montpellier": "C", "Paris": "C", "Toulouse": "C", "Versailles": "C",
+}
+DEPARTEMENTS_PAR_ACADEMIE = {
+    "Besançon": ("25", "39", "70", "90"), "Bordeaux": ("24", "33", "40", "47", "64"),
+    "Clermont-Ferrand": ("03", "15", "43", "63"), "Dijon": ("21", "58", "71", "89"),
+    "Grenoble": ("07", "26", "38", "73", "74"), "Limoges": ("19", "23", "87"), "Lyon": ("01", "42", "69"),
+    "Poitiers": ("16", "17", "79", "86"),
+    "Aix-Marseille": ("04", "05", "13", "84"), "Amiens": ("02", "60", "80"), "Lille": ("59", "62"),
+    "Nancy-Metz": ("54", "55", "57", "88"), "Nantes": ("44", "49", "53", "72", "85"), "Nice": ("06", "83"),
+    "Normandie": ("14", "27", "50", "61", "76"), "Orléans-Tours": ("18", "28", "36", "37", "41", "45"),
+    "Reims": ("08", "10", "51", "52"), "Rennes": ("22", "29", "35", "56"), "Strasbourg": ("67", "68"),
+    "Créteil": ("77", "93", "94"), "Montpellier": ("11", "30", "34", "48", "66"), "Paris": ("75",),
+    "Toulouse": ("09", "12", "31", "32", "46", "65", "81", "82"), "Versailles": ("78", "91", "92", "95"),
+}
+ACADEMIE_PAR_DEPARTEMENT = {d: a for a, departements in DEPARTEMENTS_PAR_ACADEMIE.items() for d in departements}
+
+
+def zone_scolaire(departement: Optional[str]) -> Optional[Tuple[str, str]]:
+    """(zone, académie) d'un département de métropole hors Corse, ou None si elle ne se déduit pas."""
+    if not departement:
+        return None
+    academie = ACADEMIE_PAR_DEPARTEMENT.get(str(departement).strip().upper().zfill(2))
+    return (ZONE_PAR_ACADEMIE[academie], academie) if academie else None
 
 
 def _d(s: str) -> date:
@@ -143,24 +244,45 @@ def _vacances_regle_type(debut_annee_scolaire: int) -> Tuple[Tuple[date, date], 
 
 
 @lru_cache(maxsize=64)
-def vacances_zone_a(annee_civile: int) -> Tuple[Tuple[Tuple[date, date], ...], bool]:
-    """Les périodes de vacances qui touchent l'année civile, et si toutes viennent de la table (sinon : règle
-    type pour une partie)."""
+def vacances(zone: str, annee_civile: int) -> Tuple[Tuple[Tuple[date, date], ...], bool]:
+    """Les périodes de vacances de la zone (A, B ou C) qui touchent l'année civile, en (premier jour sans classe,
+    jour de la reprise), et si toutes viennent de la table (sinon : règle type pour une partie)."""
+    if zone not in _VACANCES_PAR_ZONE:
+        raise ValueError(f"zone scolaire inconnue : {zone!r} (attendu : {', '.join(ZONES_SCOLAIRES)})")
+    table_de_la_zone = _VACANCES_PAR_ZONE[zone]
     out: List[Tuple[date, date]] = []
     table = True
     for debut in (annee_civile - 1, annee_civile):
         cle = f"{debut}-{debut + 1}"
-        if cle in _VACANCES_ZONE_A:
-            out.extend((_d(x), _d(y)) for x, y in _VACANCES_ZONE_A[cle])
+        if cle in table_de_la_zone:
+            out.extend((_d(x), _d(y)) for x, y in table_de_la_zone[cle])
         else:
             table = False
             out.extend(_vacances_regle_type(debut))
     return tuple(out), table
 
 
-def en_vacances_scolaires(j: date) -> bool:
-    periodes, _ = vacances_zone_a(j.year)
+def vacances_zone_a(annee_civile: int) -> Tuple[Tuple[Tuple[date, date], ...], bool]:
+    """Les vacances de la zone A (l'ancien nom, gardé)."""
+    return vacances("A", annee_civile)
+
+
+def en_vacances_scolaires(j: date, zone: str = "A") -> bool:
+    periodes, _ = vacances(zone, j.year)
     return any(a <= j < b for a, b in periodes)
+
+
+def jours_de_vacances(zone: str, annee_civile: int) -> Tuple[Tuple[Tuple[date, date], ...], bool]:
+    """Les jours de vacances de l'année civile, en (premier jour, dernier jour) par période, bornés à l'année, et si
+    elles viennent toutes de la table."""
+    periodes, table = vacances(zone, annee_civile)
+    debut_an, fin_an = date(annee_civile, 1, 1), date(annee_civile, 12, 31)
+    jours = []
+    for a, b in periodes:
+        premier, dernier = max(a, debut_an), min(b - timedelta(days=1), fin_an)
+        if premier <= dernier:
+            jours.append((premier, dernier))
+    return tuple(jours), table
 
 
 def fuseau_du_pays(country_code: Optional[str]) -> str:
@@ -198,7 +320,7 @@ def _jour_ouvre(j: date, semaine: int, profil: str, filtre: bool, *, scolaire: s
     if feries == "feries":
         if j in (feries_commerce(j.year) if profil == "DAY6" else jours_feries(j.year)):
             return False
-    if profil == "SCHOOL" and scolaire == "zone_a" and en_vacances_scolaires(j):
+    if profil == "SCHOOL" and scolaire != "aucun" and en_vacances_scolaires(j, scolaire[-1].upper()):
         return False
     return True
 
@@ -255,7 +377,8 @@ def calendrier_horaire(horodatages: Sequence[Any], annee: Optional[int], profil:
     # Le 29 février est écarté de la météo : l'heure qui y tombe en heure légale (le 28 à 23 h UTC) ne compte pas un
     # jour de plus.
     n_jours_ouvres = sum(1 for j, o in jours.items() if o and j.year == an and not (j.month == 2 and j.day == 29))
-    _, table = vacances_zone_a(an)
+    zone = scolaire[-1].upper() if scolaire != "aucun" else "A"
+    _, table = vacances(zone, an)
     infos: Dict[str, Any] = {
         "horaires_base": horaires_base,
         "fuseau": fuseau if horaires_base == "locale" else "UTC",
@@ -265,8 +388,8 @@ def calendrier_horaire(horodatages: Sequence[Any], annee: Optional[int], profil:
         "filtre_jours": bool(filtre_jours),
         "jours_ouvres_an": (n_jours_ouvres if filtre_jours else None),
         "calendrier_scolaire": (scolaire if profil == "SCHOOL" and filtre_jours else None),
-        "vacances_source": ((SOURCE_VACANCES + ("" if table else " ; RÈGLE TYPE pour cette année"))
-                            if profil == "SCHOOL" and filtre_jours and scolaire == "zone_a" else None),
+        "vacances_source": ((SOURCES_VACANCES_PAR_ZONE[zone] + ("" if table else " ; RÈGLE TYPE pour cette année"))
+                            if profil == "SCHOOL" and filtre_jours and scolaire != "aucun" else None),
         "calendrier_commerce": (commerce if profil == "DAY6" and filtre_jours else None),
         "jours_feries": (feries if filtre_jours else None),
     }

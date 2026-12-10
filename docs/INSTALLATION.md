@@ -2,7 +2,9 @@
 
 Ce guide part d'un poste vierge et finit sur un tableau de résultats. Compter 20 minutes, dont l'essentiel en
 téléchargements. Il a été rejoué depuis un dossier neuf le 28/11/2026, sur un poste où Python, Git et EnergyPlus étaient
-déjà là : 13 secondes pour récupérer le code, 6 minutes pour l'installer, 75 secondes pour la première étude.
+déjà là : 13 secondes pour récupérer le code, 6 minutes pour l'installer, 75 secondes pour la première étude. La
+première étude (point 4) et le tableau de ses résultats ont été rejoués le 10/12/2026 sur un autre poste Windows 11 :
+2 minutes 54 pour l'étude telle qu'écrite, et les chiffres du tableau retrouvés à l'identique.
 
 Rayflect se lance en ligne de commande : il n'a pas encore de fenêtre ni de boutons. Il a été joué sous
 Windows 11 avec Python 3.13 et EnergyPlus 25.2. Les commandes pour Linux et macOS sont données quand elles
@@ -64,7 +66,8 @@ Les 3 groupes entre crochets : `energyplus` pour calculer, `maquette` pour lire 
 ## 3. Vérifier que tout est en place
 
 Sous Windows, la commande est `.venv\Scripts\rayflect` ; ailleurs, `.venv/bin/rayflect`. La suite du guide
-écrit `rayflect` tout court.
+écrit `rayflect` tout court (pour l'écrire ainsi, activer l'environnement : `.venv\Scripts\activate` sous Windows,
+`source .venv/bin/activate` ailleurs).
 
 ```bash
 rayflect cache
@@ -77,6 +80,8 @@ installé.
 .venv\Scripts\python -m pytest
 ```
 
+(ailleurs : `.venv/bin/python -m pytest`)
+
 rejoue les essais du dépôt, en 8 minutes environ ; le premier passage prend sur le réseau la météo de référence des
 cas d'épreuve. Une trentaine d'essais « skipped » est normale : ils lisent des maquettes d'essai qui ne sont pas dans
 le dépôt. Sans EnergyPlus, ceux qui en dépendent sont sautés aussi : plusieurs centaines d'essais « skipped » veulent
@@ -87,7 +92,8 @@ droit d'écrire dans son dossier temporaire : lui en donner un autre par `--base
 
 ## 4. Une première étude, sans maquette
 
-Créer un fichier `essai.toml` avec ce contenu. Il décrit un immeuble de bureaux de 2 niveaux à Bordeaux par
+Créer un fichier `essai.toml` avec ce contenu (le tableau de résultats plus bas demande 2 changements, dits après la
+commande). Il décrit un immeuble de bureaux de 2 niveaux à Bordeaux par
 ses chiffres, et compare 4 façons de le tenir au frais.
 
 ```toml
@@ -143,30 +149,43 @@ rayflect etude essai.toml
 
 Le premier lancement demande le réseau : la météo du lieu est prise à PVGIS, le service de la Commission
 européenne, puis gardée dans le cache. La commande annonce ses étapes, puis un pourcentage et le temps restant.
-Sur le poste d'essai, cette étude prend un peu plus d'une minute.
+Cette étude prend de 1 à 3 minutes selon le poste.
 
 À la fin s'affichent : ce qui a été supposé et d'où vient chaque valeur, ce qui reste à demander, puis les
 tableaux. Les mêmes résultats sont écrits dans `sorties/essai/resultats.json`, à côté du fichier d'étude.
 
+Telle qu'écrite, cette étude ne climatise pas : elle rend le besoin de chauffage et les degrés-heures d'inconfort d'été,
+pas de besoin de froid. Pour retrouver le tableau ci-dessous, ajouter `climatisation = true` en haut du fichier (avant
+`[lieu]`) et retirer la ligne `ombres_tous_les_n_jours` ; ce calcul, ombres chaque jour, est bien plus long (de 6 à
+12 minutes pour les 4 scénarios, selon le poste). Pour la colonne « en occupation seule », ajouter aussi `[usage_regle]`
+et `froid_reduit_c = "re2020"` (voir plus bas).
+
 Climatisée (`climatisation = true`), l'étude tient 26 °C à toute heure, nuit et week-end compris, et le compte rendu le
 dit. Le calcul réglementaire ne climatise qu'en occupation : `[usage_regle] froid_reduit_c = "re2020"` monte la
 consigne à 30 °C hors occupation (méthode Th-BCE 2020, p. 24). Sur cette étude, ombres chaque jour, calculée le
-09/12/2026 avec EnergyPlus 25.2, le besoin de froid en kWh par an :
+10/12/2026 avec EnergyPlus 25.2, ponts thermiques comptés (par défaut), le besoin de froid en kWh par an :
 
 | Scénario | Froid à toute heure | Froid en occupation seule | Pointe de froid, kW |
 |---|---:|---:|---:|
-| tel quel | 6 886 | 4 494 (−35 %) | 25,7 → 28,2 |
-| casquettes | 5 066 | 3 405 (−33 %) | 23,3 → 25,1 |
-| nuit ouverte | 3 540 | 2 974 (−16 %) | 24,2 → 24,9 |
-| les 2 | 2 766 | 2 390 (−14 %) | 22,1 → 22,6 |
+| tel quel | 6 988 | 4 459 (−36 %) | 26,4 → 28,8 |
+| casquettes | 5 185 | 3 405 (−34 %) | 24,1 → 25,8 |
+| nuit ouverte | 3 705 | 3 048 (−18 %) | 25,1 → 25,8 |
+| les 2 | 2 913 | 2 458 (−16 %) | 22,9 → 23,5 |
 
-Le chauffage ne change pas (16 338 kWh tel quel). La pointe de froid monte : le bâtiment qui a chauffé la nuit en garde
-la chaleur. Tel quel, elle tombe le 19/7 à 14 h, 37,8 °C dehors.
+Le chauffage est le même dans les 2 colonnes (19 461 kWh tel quel ; 48,6 kW au jour de base) ; les casquettes le
+montent à 21 513 kWh, car elles privent l'hiver du soleil. L'étude telle qu'écrite plus haut (ombres tous les 30 jours,
+sans climatisation) donne un chauffage un peu différent : 20 875 kWh tel quel, 48,9 kW au jour de base. La pointe de froid monte : le bâtiment qui
+a chauffé la nuit en garde la chaleur. Tel quel, elle tombe le 19/7 à 15 h, 38,3 °C dehors.
+
+Les ponts thermiques (166 W/K, 12 % des pertes par l'enveloppe, ψ de la 3CL empruntés aux logements [H]) montent le
+chauffage de 19 % et la puissance au jour de base de 9 % ; le froid bouge de −1 à +5 %. Avec `ponts_thermiques = false`, la
+même étude rend les chiffres d'avant le 10/12/2026 : froid à toute heure 6 886, 5 066, 3 540 et 2 766 kWh, en
+occupation seule 4 494, 3 405, 2 974 et 2 390 kWh, chauffage 16 338 kWh et 44,7 kW au jour de base tel quel.
 
 Climatisée, l'étude ferme les fenêtres tant qu'il fait plus chaud dehors que la consigne de froid de l'heure : elles ne
 laissent entrer que de l'air plus frais que ce que tient la climatisation (rayflect.aeration). Avant le 09/12/2026,
 elles s'ouvraient selon la seule règle de la RE2020, jusqu'à 3 °C de plus dehors que dedans [S], climatisation en
-marche. Sur cette étude, à toute heure, l'ancienne règle donnait 7 335, 5 515, 5 338 et 4 422 kWh de froid, et une
+marche. Sur cette étude, sans ponts thermiques, à toute heure, l'ancienne règle donnait 7 335, 5 515, 5 338 et 4 422 kWh de froid, et une
 pointe de 71,4 kW pour la nuit ouverte (le 13/9 à 11 h) : 12,8 m³/s d'air à 28,5 °C entraient par des ouvrants
 traversants, que la climatisation refroidissait et séchait. Les heures à la fois fenêtres ouvertes et froid appelé
 passent de 340 à 231 tel quel, de 452 à 232 nuit ouverte : il en reste, quand l'air du dehors, plus frais que 26 °C,
@@ -187,6 +206,17 @@ rayflect modele mon_etude.toml
 écrit un fichier d'étude commenté, à remplir : la maquette, l'adresse, l'usage, les scénarios. Tout ce qu'une
 étude peut régler est décrit en tête de `src/rayflect/etude.py`.
 
+Sans maquette, une emprise suffit : un polygone GeoJSON en WGS 84 avec sa hauteur et ses niveaux en attributs
+(`hauteur` ou `height`, `nombre_d_etages` ou `building:levels`) devient un bâtiment commun, sans réseau, que l'étude
+joue par `maquette = "batiment.json"` :
+
+```bash
+rayflect releve emprise.geojson --sortie batiment.json
+```
+
+Ce qui manque au fichier est à demander ; le compte rendu dit les noms d'attributs à ajouter
+([docs/CONTENU.md](CONTENU.md), `rayflect releve --adresse` pour partir d'une adresse française).
+
 ## 6. L'étude de démonstration
 
 Le dépôt porte une étude complète à rejouer : un bâtiment de bureaux réel, 3 scénarios, 3 climats, et la figure du
@@ -198,7 +228,7 @@ README. Elle demande de télécharger une maquette publique, et son calcul prend
 | Ce qui s'affiche | Ce que ça veut dire | Quoi faire |
 |---|---|---|
 | `ÉTUDE NON JOUÉE : ...` | Le fichier d'étude a un défaut ; la suite du message dit lequel | Corriger la ligne nommée |
-| Un message sur EnergyPlus introuvable | EnergyPlus n'est pas installé, ou pas à son emplacement par défaut | L'installer comme au point 1 |
+| `EnergyPlus est introuvable sur ce poste` | EnergyPlus n'est pas installé, ou pas à son emplacement par défaut | L'installer comme au point 1 |
 | `météo inutilisable` | Le fichier rendu par PVGIS a un défaut que le contrôle n'a pas pu réparer | Donner un fichier météo par `meteo = "fichier.epw"` dans `[lieu]` |
 | `lieu à demander` | L'adresse n'a pas été trouvée | Donner `latitude` et `longitude` |
 | `EnergyPlus a rendu un calcul fautif` | EnergyPlus a signalé une erreur grave | Lire le fichier `eplusout.err` du scénario, dont le chemin est donné |

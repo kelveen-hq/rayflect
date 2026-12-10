@@ -47,6 +47,10 @@ code du travail pour un travail physique léger), et `latitude = 50.633`, `longi
 
 ## Ce qu'elle rend
 
+Les chiffres de cet exemple datent d'avant le 10/12/2026, quand Rayflect ne comptait pas les ponts thermiques ; ils ne
+sont pas rejoués. Pour les retrouver, écrire `ponts_thermiques = false` en tête de l'étude ; sans cette ligne, les
+ponts sont comptés et les besoins changent (rayflect.ponts_thermiques).
+
 Calculé le 07/12/2026, EnergyPlus 25.2, ombres chaque jour. Chauffage évité en kWh de besoin par an, et sa part du
 besoin du bâtiment tel quel ; euros : gaz à rendement 0,9 [H], prix Eurostat 2026-S1 hors TVA.
 

@@ -4,7 +4,7 @@
   "title": "Les résultats d'une étude Rayflect (resultats.json), version 1",
   "description": "Ce que la commande « rayflect etude » écrit dans resultats.json. Les grandeurs par scénario sont des objets dont les clés sont les noms des scénarios, dans l'ordre de la clé « scenarios ». Les grandeurs par pièce ont pour clé « rang | niveau | côté » ; la clé « pieces » donne les mêmes pièces en clair. Une valeur inconnue est null, jamais 0. Unités dans le nom de la clé : _kwh par an, _kw, _c en °C, _m2, _s.",
   "x-version": 1,
-  "x-empreinte": "ce5adeefabf45030",
+  "x-empreinte": "465126c8c03819fd",
   "type": "object",
   "required": ["format", "maquette", "lieu", "lieu_fiche", "meteo", "meteo_a_savoir", "hypotheses", "heures_d_occupation",
                "scenarios", "pieces", "repris", "voisins", "bso_manuels", "a_demander", "heures_au_dessus_de_26",
@@ -46,6 +46,8 @@
     "voisins": {"type": ["object", "null"], "description": "Les bâtiments voisins repris de la carte, ou null sans voisins demandés."},
     "bso_manuels": {"type": ["object", "null"], "description": "Ce que les occupants font des stores manuels, ou null."},
     "a_demander": {"$ref": "#/$defs/textes", "description": "Ce qui manque ou reste à confirmer : à montrer avant les chiffres."},
+    "confiance_du_releve": {"type": "object", "description": "La note de confiance d'un bâtiment relevé par adresse (rayflect releve --adresse), absente pour un autre bâtiment : sur 100, la moyenne des crédits de ses 8 valeurs clés (lue ou donnée 1, déduite 0,8, supposée, absente ou contredite par 2 sources 0), pondérée par le poids de chacune, le plus grand écart du chauffage ou des degrés-heures (poids_source : [D] mesuré et la grandeur qui le donne, [H] supposé). Voir rayflect.io.confiance.", "required": ["note", "sur", "raison", "valeurs"], "additionalProperties": false, "properties": {"note": {"type": "integer", "minimum": 0}, "sur": {"const": 100}, "raison": {"type": "string"}, "valeurs": {"type": "array", "items": {"type": "object", "required": ["nom", "origine", "contredite", "poids", "poids_source", "credit"], "additionalProperties": false, "properties": {"nom": {"type": "string"}, "origine": {"type": "string"}, "contredite": {"type": "boolean"}, "poids": {"type": "number", "minimum": 0}, "poids_source": {"type": "string"}, "credit": {"type": "number", "minimum": 0}}}}}},
+    "ponts_thermiques": {"type": "object", "description": "Les ponts thermiques de liaison, par scénario (absent avec ponts_thermiques = false) : le détail liaison par liaison (dit) et le décompte en W/K (w_k : une clé par liaison, ponts, parois sans les ponts, sous_balcon_m en m).", "additionalProperties": {"type": "object", "required": ["dit", "w_k"], "additionalProperties": false, "properties": {"dit": {"$ref": "#/$defs/textes"}, "w_k": {"type": "object", "additionalProperties": {"type": "number"}}}}},
     "heures_au_dessus_de_26": {"$ref": "#/$defs/par_piece", "description": "Heures d'occupation au-dessus de 26 °C ressentis, par an."},
     "autonomie_300_lux": {"$ref": "#/$defs/par_piece", "description": "Part des heures d'occupation avec au moins 300 lux de lumière du jour, de 0 à 1."},
     "chauffage_kwh": {"$ref": "#/$defs/par_scenario_nombre", "description": "Le système idéal et le radiateur rayonnant ensemble."},
@@ -181,7 +183,7 @@
     },
     "systemes": {
       "type": "object",
-      "description": "Avec une installation décrite dans [energie] (rayflect.systemes) : ce que la machine consomme, scénario par scénario, la machine étant celle de la référence `reference`. chauffage (null sans générateur décrit) : besoin_kwh, achete_kwh (énergie achetée, PCI), rendement_saisonnier (besoin / achat), generation (Rg ou COP saisonnier de la production), emission, distribution, regulation (3CL-DPE 2021), cop_saisonnier (PAC, appoint compris), pointe_electrique_kw, appoint_kwh et part_sans_appoint (PAC), puissance_generateur_kw (PAC à +7 °C, chaudière nominale), temperature_de_bivalence_c (PAC, null si elle couvre le jour de base), puissance_requise_kw (la puissance qu'il faudrait à ce scénario). climatisation (null sans climatiseur) : besoin_kwh (vapeur comprise), electricite_kwh, eer_saisonnier, pointe_electrique_kw. jour_de_base_kw et ecart_jour_de_base_kw : la puissance de chauffage au jour de base et son écart à la référence. emetteurs : la puissance au jour de base par niveau et par pièce (clé de `pieces`), kW. hypotheses : les phrases du compte rendu.",
+      "description": "Avec une installation décrite dans [energie] (rayflect.systemes) : ce que la machine consomme, scénario par scénario, la machine étant celle de la référence `reference`. chauffage (null sans générateur décrit) : besoin_kwh, achete_kwh (énergie achetée, PCI), rendement_saisonnier (besoin / achat), generation (Rg ou COP saisonnier de la production), emission, distribution, regulation (3CL-DPE 2021), cop_saisonnier (PAC, appoint compris), pointe_electrique_kw, appoint_kwh et part_sans_appoint (PAC), puissance_generateur_kw (PAC à +7 °C dehors, et 35 °C de départ pour l'air-eau ; chaudière nominale), temperature_de_bivalence_c (PAC, null si elle couvre le jour de base), puissance_requise_kw (la puissance qu'il faudrait à ce scénario ; PAC air-eau : par une régression sur des machines certifiées, hplib, ou par la convention avec puissance_par_la_convention), puissance_requise_par_convention_kw (facultative ; PAC air-eau : la même par la matrice par défaut de la Th-BCE, la convention réglementaire faute d'essai, un majorant ; null sinon). climatisation (null sans climatiseur) : besoin_kwh (vapeur comprise), electricite_kwh, eer_saisonnier, pointe_electrique_kw. jour_de_base_kw et ecart_jour_de_base_kw : la puissance de chauffage au jour de base et son écart à la référence. emetteurs : la puissance au jour de base par niveau et par pièce (clé de `pieces`), kW. hypotheses : les phrases du compte rendu.",
       "required": ["reference", "scenarios", "hypotheses"], "additionalProperties": false,
       "properties": {
         "reference": {"type": "string"},
@@ -204,7 +206,8 @@
                   "appoint_kwh": {"type": ["number", "null"]}, "part_sans_appoint": {"type": ["number", "null"]},
                   "puissance_generateur_kw": {"type": ["number", "null"]},
                   "temperature_de_bivalence_c": {"type": ["number", "null"]},
-                  "puissance_requise_kw": {"type": ["number", "null"]}
+                  "puissance_requise_kw": {"type": ["number", "null"]},
+                  "puissance_requise_par_convention_kw": {"type": ["number", "null"]}
                 }
               },
               "climatisation": {

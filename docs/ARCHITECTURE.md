@@ -16,6 +16,7 @@ flowchart TD
     B -->|quelques chiffres| C[io/releve_par_chiffres]
     B -->|bâtiment commun JSON| J[io/lecture_batiment_commun]
     A[Une adresse<br/>io/depuis_adresse : IGN, RNB, BD TOPO, BDNB] -->|rayflect releve --adresse| JS[bâtiment commun JSON]
+    G[Une emprise GeoJSON<br/>io/depuis_geojson, sans réseau] -->|rayflect releve emprise.geojson| JS
     JS --> J
     J --> R
     I --> R[LE RELEVÉ<br/>io/releve<br/>niveaux, baies, ce qui manque]
@@ -104,7 +105,7 @@ des niveaux, une aire de vitrage par orientation.
 | `[usage_regle]` | Ce qu'on sait de l'usage au-delà de ses valeurs par défaut ; `chauffage_c` peut nommer une température mesurée du catalogue ; `froid_reduit_c` climatise en occupation seule (`"re2020"` : 30 °C hors occupation) | `hypotheses.usage_regle`, `hypotheses.froid_reduit_retenu`, `comportements` |
 | `type_d_ouvrant` | L'aire que libère l'ouvrant des fenêtres (Th-BCE, tableau 44) : française par défaut | `hypotheses.OUVRANTS`, `aeration` |
 | `[parois]` | Isolant, vitrage, inertie | `hypotheses.Parois` |
-| `ponts_thermiques = true`, ou `[ponts_thermiques]` | Les ponts thermiques de liaison de la 3CL-DPE 2021 (§3.4) : plancher bas, intermédiaire et haut, refend et menuiserie / mur, ψ selon le type d'isolation (donné, sinon celui de la période), longueurs lues sur la géométrie, posés dans le U des murs extérieurs ; `murs`, `plancher_bas`, `plancher_haut`, `menuiseries`, `dormant_cm`, `retour_d_isolant`, `logements` ; sans la clé, rien ne change | `ponts_thermiques` |
+| `[ponts_thermiques]`, ou `ponts_thermiques = false` | Comptés par défaut : les ponts thermiques de liaison de la 3CL-DPE 2021 (§3.4) : plancher bas, intermédiaire et haut, refend et menuiserie / mur, ψ selon le type d'isolation (donné, sinon celui de la période), longueurs lues sur la géométrie, posés dans le U des murs extérieurs ; `murs`, `plancher_bas`, `plancher_haut`, `menuiseries`, `dormant_cm`, `retour_d_isolant`, `logements` (sans lui, refends non comptés et demandés ; hauteur sous plafond = pièce du modèle moins 20 cm de plancher [H]) ; hors logement, ψ empruntés [H], refends non comptés ; un balcon qui porte son ψ l'emporte sur la liaison sous sa dalle ; 1 ligne dans les hypothèses du compte rendu, le détail dans `ponts_thermiques` du bilan ; `false` : l'ancien calcul, fichiers d'entrée identiques | `ponts_thermiques` |
 | `[ventilation]` | Double flux et sa récupération (`recuperation`), surventilation de nuit ; une autre clé est refusée | `ventilation`, `etude.Etude.la_vmc` |
 | `[energie]` | L'énergie achetée, pour le CO2 et les euros | `energie` |
 | `[energie] chauffage` parmi `systemes.GENERATEURS`, `[energie.installation]` | Une installation décrite : générateur, émetteur, réseau, années, puissance, SCOP, départ d'eau, climatiseur et SEER ; une clé inconnue est refusée ; sans ces clés, rien ne change | `systemes` |
@@ -119,9 +120,10 @@ des niveaux, une aire de vitrage par orientation.
 | `calculs_en_meme_temps` | Combien de scénarios calculer en même temps : la moitié des processeurs du poste par défaut, 1 pour les jouer l'un après l'autre | `moteur` |
 | `[[scenario]]` | Ce qu'on compare : éléments, parois changées, âges d'une plantation, consigne de chauffage (`chauffage_c`) | `etude`, et les modules du schéma 2 |
 | élément `ouvrants` | Les fenêtres qu'un scénario ouvre : façades, heures, seuils, traversant ou non, part des jours où l'on ouvre (`assiduite`), en plus de l'occupation (`aussi_en_occupation`), part des fenêtres ouvertes mesurée (`part_des_occupants`), loi selon la température du dehors à l'essai (`loi`) | `aeration`, `comportements` |
-| élément `fermeture` | Une fermeture que le bâtiment a déjà (volet roulant, volet battant, persienne, store vénitien extérieur, store intérieur) : sa résistance ajoutée (3CL, ou `delta_r`, ou classe 4 ou 5), sa couleur, fermée la nuit, le jour à la chaleur ou certains mois, part des jours (`assiduite`) et des baies (`part_des_occupants`) ; une baie à 2 états, ouverte ou fermée | `fermetures`, `comportements` |
+| élément `fermeture` | Une fermeture que le bâtiment a déjà (volet roulant, volet battant, persienne, store vénitien extérieur, store intérieur) : sa résistance ajoutée (3CL, ou `delta_r`, ou classe 4 ou 5), sa couleur, fermée la nuit, le jour à la chaleur ou certains mois, part des jours (`assiduite`) et des baies (`part_des_occupants`) ; une baie à 2 états, ouverte ou fermée ; sa lumière du jour calculée ouverte (un programme EMS au recalcul des ombres, une sortie par baie), puis corrigée heure par heure par `lumiere.lire` | `fermetures`, `comportements` |
 | élément `store_toile` | Un store banne (ombre au-dessus de la baie, transparente à la toile) ou vertical (2e état de la baie), déployé au soleil, en saison ou toujours | `fermetures` |
 | `fourchette_des_occupants`, ou `rayflect etude --fourchette` | Chaque scénario joué 3 fois : personne ne manœuvre, comme mesuré, à chaque occasion ; fenêtres, ouvrants et BSO manuels | `fourchette`, `comportements` |
+| `fourchette_bureaux_loi_de_rijal` | En option, un bureau non climatisé joue au point « mesuré » de la fourchette la loi de Rijal et al. 2008 aux heures d'occupation (la part des fenêtres ouvertes selon la température de la pièce et du dehors, dans EnergyPlus), à la place des 60 % des jours ouverts ; le chauffage en sort en borne haute ; refusée sans fourchette, hors bureau ou sous climatisation | `fourchette`, `aeration` |
 | élément `appareil` | Un appareil à heures fixes : puissance, heures, jours, mois, niveau ; plusieurs par scénario | `appareils` |
 | élément `ventilation` | La ventilation mécanique d'un scénario : double flux, surventilation | `ventilation` |
 | élément `capteur_solaire_a_air` | Un capteur solaire à air en façade, tôle perforée, ou pleine à l'essai : orientations, surface ou part de la façade, absorption, émissivité, débit par m², efficacité d'échange, heures de marche, ventilateur ; calculé après le calcul du bâtiment, sur le soleil que reçoivent ses murs | `capteur_solaire_a_air` |
@@ -221,6 +223,8 @@ légale ; EnergyPlus étiquette la même heure par sa fin). Puis `air_c [clé de
 | Lire un nouveau format de bâtiment | `io/releve.py`, puis un des 4 modules de lecture comme exemple |
 | Lire un bâtiment décrit par un autre logiciel, avec la provenance de chaque valeur | `io/lecture_batiment_commun.py` |
 | Partir d'une adresse, sans maquette : ce qui est lu dans les bases publiques, ce qui est supposé | `io/depuis_adresse.py` |
+| Partir d'une emprise GeoJSON : les noms d'attributs lus, la provenance, les cas refusés | `io/depuis_geojson.py` |
+| La note de confiance d'un relevé par adresse ou par emprise, et ses poids | `io/confiance.py` |
 | Ajouter une protection solaire | `protections_solaires.py`, et `etude.TYPES` |
 | Changer la façon dont les fenêtres s'ouvrent, ou le débit qui en sort | `aeration.py` |
 | Relancer un second calcul sur les résultats d'un scénario | `sondes.py`, qui le fait pour la boucle de sol |

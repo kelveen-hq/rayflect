@@ -114,3 +114,28 @@ def test_le_bilan_suit_son_format_et_dit_la_fourchette(joues):
     assert any("renoptim_nuit_selon_canicule" in d for d in avec["changements"]["nuits ouvertes"])
     texte = etude.presenter(avec)
     assert "La fourchette des occupants" in texte and "[jamais ; toujours]" in texte
+
+
+@pytest.fixture(scope="module")
+def avec_la_loi(tmp_path_factory):
+    """L'option des bureaux : le bâtiment tel quel, aux 3 points, le point mesuré par la loi de Rijal."""
+    dossier = tmp_path_factory.mktemp("fourchette_rijal")
+    fichier = dossier / "rijal.toml"
+    fichier.write_text(ETUDE.format(fourchette="true\nfourchette_bureaux_loi_de_rijal = true", meteo=DENVER, autres=""),
+                       encoding="utf-8")
+    return etude.calculer(etude.lire(fichier), dossier / "sortie", dire=lambda _texte: None)
+
+
+def test_l_option_des_bureaux_joue_la_loi_et_dit_sa_limite(avec_la_loi, joues):
+    avec, _sans, _dossier = joues
+    for grandeur in ("chauffage_kwh", "heures_au_dessus_de_26"):         # les 2 bornes ne changent pas
+        for point in ("jamais", "toujours"):
+            assert _valeurs(avec_la_loi, grandeur, "tel quel")[point] == _valeurs(avec, grandeur, "tel quel")[point]
+    # Sans seuil, la loi ouvre aussi l'hiver : plus de chauffage qu'à chaque occasion.
+    v = _valeurs(avec_la_loi, "chauffage_kwh", "tel quel")
+    assert v["mesure"] > v["toujours"] and v["mesure"] != _valeurs(avec, "chauffage_kwh", "tel quel")["mesure"]
+    dits = avec_la_loi["changements"]["tel quel"]
+    assert any("rijal_2008" in d for d in dits) and any("borne haute" in d.lower() and "bande morte" in d for d in dits)
+    assert any(d.startswith("loi de la pièce, relevée dans le calcul") and "hiver" in d for d in dits)
+    assert "rijal" in avec_la_loi["fourchette_des_occupants"]["definitions"]["mesure"]
+    assert "rijal" not in avec["fourchette_des_occupants"]["definitions"]["mesure"]      # le défaut : la part fixe

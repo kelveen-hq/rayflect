@@ -347,7 +347,9 @@ Ce que la décomposition montre :
 - **Une donnée d'entrée fausse** : LVTH est daté de 2009 par les fichiers fonciers, de 1972 par son DPE (période
   1948-1974, fenêtres à Uw 3,1 au lieu de 1,4 dans le modèle). Sur les 15 immeubles du banc, 3 ont une année du
   cadastre qui contredit leur DPE : LVTH (2009 contre 1972), C79T (1900 contre 1971), KZ2J (1916 contre une période
-  1978-1982). Le banc a pris l'année du cadastre, comme écrit en partie 3 : il n'est pas corrigé ici.
+  1978-1982). Le banc a pris l'année du cadastre, comme écrit en partie 3 : il n'est pas corrigé ici. Depuis le
+  10/12/2026, l'extraction écrit aussi ce que dit le DPE (`periode_du_dpe`, avec `desaccord`), par la même règle que
+  `rayflect releve --adresse` ; `banc.json` n'est pas encore réextrait.
 - **Le compteur au-dessus du DPE** : pour 2AZN, le gaz relevé fait 166 kWh PCS par m² habitable, 1,66 fois la
   consommation conventionnelle du DPE (100 kWh/m² en énergie finale, 5 usages, eau chaude comprise) ; pour XM9M, 1,79.
   La convention réglementaire elle-même est loin sous ces compteurs.
@@ -502,9 +504,251 @@ BD TOPO, plancher compris, plus grande qu'une hauteur sous plafond ; c'est un do
 du modèle font alors 2 873 W/K, du même ordre que les 2 852 W/K de murs et de ponts que donne son DPE (partie 7), qui
 ne comptent pourtant ni toit, ni plancher, ni baies : les 2 ne se comparent pas terme à terme.
 
+Corrigé le 10/12/2026, après ce passage : la longueur du refend prend la hauteur sous plafond, celle de la pièce du
+modèle moins l'épaisseur du plancher du modèle (20 cm [H], `rayflect.hypotheses`) ; la 3CL n'en donne pas par défaut.
+Pour LVTH : 2 × 3,80 m × (84 − 4) = 608 m au lieu de 640, refend 499 W/K au lieu de 525, ponts 942 W/K au lieu de 968
+(33 % des pertes par l'enveloppe au lieu de 34) [D]. Les tableaux ci-dessus sont ceux d'avant la correction : g et
+« tout + g » n'ont pas été rejoués ; le refend des immeubles de logements y est surestimé de 0,2 m sur la hauteur
+d'étage du modèle (5 % pour LVTH).
+
+### Les ponts par défaut, et la base de ce banc (10/12/2026)
+
+Depuis le 10/12/2026, Rayflect compte les ponts thermiques dans toute étude ; `ponts_thermiques = false` rend l'ancien
+calcul, aux fichiers d'entrée identiques (empreinte des fichiers d'entrée d'EnergyPlus de 76 scénarios, avant et après).
+La base de ce banc, et les variantes a à f, passent `ponts_thermiques = false` explicitement
+(`verification/consommations_mesurees.py`) : le tableau de la partie 6 et celui de la partie 7 gardent leur sens, celui
+du premier passage, sans ponts. Seules g et « tout + g » les comptent.
+
 ### Rejouer les variantes
 
     python verification/consommations_mesurees_variantes.py
 
 Il lit la base dans `verification/sorties/consommations_mesurees/resultats.json`, reprend les calculs déjà faits
 (`calculs.json`), et écrit `tableau.txt` et `resultats.json` dans `verification/sorties/consommations_mesurees_variantes/`.
+
+## 9. Les 3 pistes du ticket 7 : le plan, écrit avant de jouer (10/12/2026)
+
+Ticket 7 : les logements de 1975 et après restent 2 fois sous le gaz relevé. Cette partie mesure 3 pistes que les
+parties 7 et 8 n'ont pas jouées. C'est une mesure, pas un réglage : aucune valeur de Rayflect ne change, aucune ne se
+choisit d'après son effet, et « cette piste n'explique rien » est un résultat. Le script est
+`verification/consommations_mesurees_compteur.py`. Les déclarations ci-dessous ne se retouchent pas après le
+résultat ; une remarque venue après se date à côté.
+
+### Le point de départ, rejoué sur main avant ce plan
+
+- **La base se rejoue à l'identique.** Sur main (ponts thermiques par défaut depuis le 10/12/2026), le banc passe
+  `ponts_thermiques = false` (partie 8) : XM9M, LVTH et TNAL, rejoués le 10/12/2026, rendent au kWh près le besoin
+  du premier passage (22 495, 9 674 et 1 068 kWh). Les chiffres du ticket, médiane 0,44 et 20 % dans le critère,
+  sont donc ceux de main pour la base.
+- **Les 2 calculs que main change** se rejouent sur main, sans rien d'autre de neuf : g (les ponts de la 3CL, c'est-à-
+  dire Rayflect tel qu'il se lance aujourd'hui) pour les 8 logements de 1975 et après, et « tout + g » pour les 3 du
+  sous-banc (XM9M, 2AZN, V2FK). Ils ont changé depuis la partie 8 : la longueur du refend prend la hauteur sous
+  plafond (partie 8, correction du 10/12/2026). Le 0,60 du ticket est d'avant cette correction.
+
+Chaque piste se lit sur 3 jeux de calculs, sans nouveau calcul de Rayflect : **base** (sans ponts, les 15 logements),
+**g** (le défaut d'aujourd'hui, les 8 logements récents) et **tout + g** (les 3 récents du sous-banc, le majorant de la
+partie 8). Les 7 logements d'avant 1975 servent de **témoin** : une piste qui relève les récents ET les anciens de la
+même part n'explique pas ce qui est propre aux récents.
+
+**Comment se dit la part expliquée.** Sur la médiane du rapport des logements récents, r0 avant la piste, r1 après :
+part = ln(r1 / r0) / ln(1 / r0). 0 % : rien ; 100 % : l'écart au compteur est refermé ; négatif : la piste
+l'agrandit. Le critère, écrit ici : **une piste explique quelque chose** si elle déplace la médiane des récents d'au
+moins 10 % (|ln(r1 / r0)| ≥ ln 1,1) ; **elle explique ce qui est propre aux récents** si, en plus, l'écart entre la
+médiane des récents et celle du témoin se réduit d'au moins 10 %.
+
+### Piste 1 : l'eau chaude collective et sa boucle, au retrait de la 3CL
+
+Aujourd'hui (partie 4, amendement) : retrait de 25 kWh PCS par m² habitable [H], fourchette 15 à 40, ni lu ni
+calibré. La piste le remplace, pour les immeubles dont le DPE dit l'eau chaude collective au gaz, par la
+consommation d'eau chaude conventionnelle de la 3CL-DPE 2021, lue dans la version consolidée d'octobre 2021 (annexe 1
+de l'arrêté du 31 mars 2021, `consolide_annexe_1_arrete_du_31_03_2021_relatif_aux_methodes_et_procedures_applicables.pdf`,
+rt-re-batiment.developpement-durable.gouv.fr, lue le 10/12/2026) :
+
+| Terme | Valeur | Origine |
+|---|---|---|
+| Besoin Becs | 1,163 × Nadeq × 56 × Σ (40 − Tefs) × njj, en Wh ; Nadeq des logements collectifs par la surface habitable moyenne (Sh / logements) | [S] §11.1, p. 71 et 72 ; Sh du DPE [S], logements de la BDNB [S] |
+| Eau froide Tefs | zone H2c (Gironde), altitude ≤ 400 m, mois par mois | [S] §18.2, p. 123 |
+| Rendement de distribution Rd | 0,55 : « réseau collectif isolé sans traçage », pièces contiguës | [S] §11.5.2, p. 74 ; [H] la ligne (le DPE de la BDNB ne dit pas l'isolation de la boucle) |
+| Génération et stockage Rg × Rs | production mixte par la chaudière du chauffage : 1 / (1/Rpn + (1 790 × QP0 + Qg,w) / Becs) | [S] §14.1.2, p. 94 |
+| Rpn, QP0 | chaudière gaz du DPE (condensation, standard, basse température), de l'année de construction, Pn [H] 60 W par m² habitable | [S] §13.2.2, p. 86 ; [H] Pn et l'âge de la chaudière |
+| Stockage Qg,w | 67 662 × Vs^0,55 Wh, Vs [H] 25 litres par logement | [S] §11.6.1, p. 74 ; [H] Vs |
+| Consommation | Cecs = Becs / (Rd × Rg × Rs), en kWh PCI, × 1,11 (`energie.PCS_SUR_PCI_DU_GAZ`) en kWh PCS | |
+
+Fourchette, lue dans les mêmes tableaux : **basse** (moins de retrait) Rd 0,83, « isolé avec traçage » ; **haute** Rd
+0,28, « réseau collectif non isolé », et le comportement « dépensier » de 79 litres par jour au lieu de 56 (§11.1,
+p. 71). Le central est celui qui se juge ; la même ligne de Rd sert à toutes les périodes, pour ne rien choisir
+d'après l'effet.
+
+Ce qu'on en attend, calculé à la main avant de jouer pour 2AZN (27 logements, 1 878 m²) : Becs 31 MWh, soit 17 kWh
+par m² habitable ; Rd × Rg × Rs de l'ordre de 0,42 ; un retrait de l'ordre de 45 kWh PCS par m², au lieu de 25. La part
+chauffage du compteur baisse d'environ 14 %, le rapport des récents monte d'autant, de 0,07 à 0,08 en base, de 0,60
+à 0,70 environ en « tout + g ». **Attendu : explique quelque chose (plus de 10 %), loin de refermer l'écart** ; seule
+la borne haute (boucle non isolée et usage dépensier, plus de 100 kWh PCS par m²) pourrait le refermer, et elle
+relèverait aussi le témoin. Le sens est rappelé : plus d'eau chaude retirée du compteur, moins de chauffage mesuré,
+donc un rapport calculé / mesuré qui MONTE.
+
+Ce que la piste ne compte pas, et qui jouerait dans l'autre sens : la part des pertes de boucle qui chauffe le
+bâtiment en hiver (une boucle en volume chauffé est un apport) ; Rayflect ne la connaît pas, son besoin de chauffage
+en serait encore plus petit.
+
+### Piste 2 : le point de livraison sert-il un autre bâtiment ?
+
+Avec les données enregistrées (export BDNB 2026-02-a du département 33, déjà lu par l'extraction) et le fichier
+d'adresses du SDES de 2020 (piste 3), chaque logement du banc se classe, par une règle écrite ici :
+
+- **R1, l'adresse** : l'adresse du point de livraison (la ligne résidentielle du fichier du SDES de 2020 dont
+  l'identifiant BAN est une adresse du groupe BDNB, et dont la consommation est celle du banc à 1 % près) n'est
+  rattachée, dans la BDNB, à aucun autre groupe de bâtiments.
+- **R2, la parcelle** : aucun autre groupe de bâtiments qui partage une parcelle avec lui n'a de logements (fichiers
+  fonciers, au moins 1) sans relevé de gaz résidentiel à lui en 2020 (un tel voisin peut être chauffé par la même
+  chaufferie).
+- **Sûr** : R1 et R2. **Douteux** : l'un des 2 manque, ou la ligne du SDES ne se retrouve pas.
+
+Rapportés, non jugés, pour chaque bâtiment : le gaz par logement et par m² habitable, le rapport relevé / DPE (déjà
+dans le banc), les logements des fichiers fonciers contre ceux du RPLS quand le bâtiment y est. Ce qu'on en attend :
+si l'écart venait d'un compteur qui sert plus que le bâtiment, les récents sûrs auraient un rapport nettement plus
+proche de 1 que les douteux. **La piste explique quelque chose** si la médiane des récents sûrs dépasse de 25 % au
+moins celle de tous les récents ; avec moins de 3 récents sûrs, elle n'est pas jugée. Attendu : rien de net (le
+contrôle de périmètre de la partie 2 a déjà écarté les compteurs hors de 1/3 à 3 fois le DPE).
+
+### Piste 3 : l'année 2020
+
+Le banc joue la météo réelle de 2020 (ERA5, partie 4) : la rigueur de l'hiver est déjà dans le calcul. Reste
+l'occupation : 2 confinements (du 17 mars au 11 mai, du 30 octobre au 15 décembre 2020), plus de présence, donc plus de
+chauffage et d'eau chaude, que Rayflect, avec ses horaires ordinaires, ne voit pas.
+
+La source est celle d'où vient le compteur du banc : les données locales de consommation de gaz à l'adresse du SDES
+(jeu « Données locales de consommation d'électricité et de gaz naturel et de chaleur et de froid - adresse (à partir
+de 2018) », fichiers gaz de 2018 à 2025, Licence Ouverte), lues par l'API du catalogue du SDES, une requête par
+commune et par année, filtrée sur le nom de la commune. Les lignes se rattachent aux bâtiments du banc par
+l'identifiant BAN de l'adresse retrouvée en 2020 (piste 2). Les fichiers téléchargés contiennent des adresses : ils
+restent dans `verification/sorties/`, hors du dépôt ; rien de ce qui s'écrit ici ne nomme une adresse.
+
+- **3a, 2020 contre les autres années.** Pour chaque immeuble, le gaz de chaque année, sa part chauffage (moins le
+  retrait central de la partie 4) ramenée aux degrés-jours de 2020 (base 18 °C, températures moyennes journalières
+  d'ERA5 par Open-Meteo au point de Bordeaux du banc, une seule requête), et le rapport de 2020 à la moyenne de 2018,
+  2019 et 2021 corrigées. 2022 et après sont rapportées à part : la hausse des prix et la sobriété de l'hiver 2022-2023
+  y baissent les consignes.
+- **3b, la signature.** Pour chaque immeuble qui a au moins 4 années, la droite gaz = a + b × degrés-jours, sur
+  2018 à 2021 puis sur toutes les années : l'ordonnée a, par m² habitable, est la part du compteur qui ne suit pas le
+  froid (eau chaude, boucle, pertes fixes) ; elle se compare au retrait de la partie 4 et à celui de la piste 1.
+  Rapportée, non jugée : 4 à 8 points par droite.
+- Ce qu'on en attend : 2020 au plus 5 à 10 % au-dessus des autres années corrigées. **La piste explique quelque
+  chose** si le gaz de 2020 dépasse de 10 % au moins la moyenne des années voisines corrigées, médiane des récents.
+  Jouer une autre année dans Rayflect n'est pas prévu : si 2020 n'est pas exceptionnelle au compteur, il n'y a rien à
+  rejouer.
+
+**Note du 10/12/2026, écrite après le plan et AVANT tout résultat des pistes 2 et 3.** Le téléchargement des fichiers
+du SDES (`--telecharger`) a été refusé par le poste qui faisait tourner le banc : la piste 3 n'est pas jouée (le
+script est prêt, sa commande est dans « Rejouer les pistes »), et R1 ne peut pas se lire comme déclaré. R1 se lit donc
+**à défaut** sur la BDNB seule : aucune des adresses du groupe n'est rattachée à un autre groupe de bâtiments (plus
+strict que R1, qui ne regarde que l'adresse du point de livraison). Les classements « sûr / douteux » qui suivent sont
+ceux de cette règle à défaut ; ceux de la règle déclarée restent à faire, avec le fichier de 2020.
+
+**Ajout du 10/12/2026, avant résultat : un 2e département, l'extraction seule.** L'export BDNB d'autres départements
+est disponible sur le poste ; l'extraction ne prend que son chemin en paramètre. Elle est lancée, sans aucun calcul de
+Rayflect, sur la Loire-Atlantique (44, climat océanique comme la Gironde), dans un fichier à part (pas `banc.json`).
+Ce qu'on en lit, rien d'autre : combien de logements le tirage retient, et le rapport relevé / DPE (le contrôle de
+périmètre de la partie 2) des logements de 1975 et après contre ceux d'avant. Ce qu'on en attend : si le compteur des
+immeubles récents de Gironde porte plus que le bâtiment, le relevé y dépasse le DPE plus que pour les anciens ; voir si
+c'est aussi le cas en 44. Ce n'est pas le rapport calculé / mesuré : celui-ci demande les 3 heures de calcul du banc.
+
+### Les résultats des pistes (10/12/2026)
+
+**Le point de départ sur main.** La base se rejoue au kWh près (plus haut). Rejoués sur main, 11 calculs, 2 à la fois,
+sans échec : g sur les 8 logements récents (de 11 s à 22 min chacun), « tout + g » sur les 3 du sous-banc ; la
+correction du refend baisse leur besoin de 1 à 2 % (LVTH 21 501 à 21 176 kWh, XM9M 114 661 à 114 507). Médiane du
+rapport des logements de 1975 et après :
+
+| Jeu de calculs | Récents | Témoin, avant 1975 |
+|---|---|---|
+| base, sans ponts (le chiffre du ticket) | 0,08 (8) | 0,64 (7) |
+| g, Rayflect par défaut aujourd'hui | 0,16 (8) | non rejoué |
+| « tout + g », le majorant de la partie 8 | 0,59 (3), 0,60 avant la correction du refend | non rejoué |
+
+Avec les ponts par défaut, aucun des 8 logements récents n'entre dans le critère (de 0,11 à 0,52) ; l'écart à leur
+compteur reste d'un facteur 6.
+
+**Piste 1, l'eau chaude de la 3CL.** Retrait central de 41 à 81 kWh PCS par m² habitable selon l'immeuble, au lieu de
+25 : 14 à 32 kWh/m² de besoin (plus par m² dans les petits logements, où la 3CL compte plus d'occupants par m²), divisé
+par Rd 0,55 et Rg × Rs de 0,65 à 0,90. Il fait de 15 à 87 % du gaz relevé : 87 % pour F4MS (202 logements de 25 m²),
+69 % pour VJUA (296 de 26 m²).
+
+| Jeu | Récents, retrait de la partie 4 | Basse (Rd 0,83) | Centrale (Rd 0,55) | Haute (Rd 0,28, dépensier) | Part expliquée, centrale |
+|---|---|---|---|---|---|
+| base | 0,08 | 0,10 | 0,12 | infini | 16 % |
+| g | 0,16 | 0,20 | 0,25 | infini | 25 % |
+| « tout + g » | 0,59 | 0,60 | 0,67 | 1,48 | 23 % |
+| témoin, base | 0,64 | 0,73 | 0,83 | 1,32 | |
+
+- **Elle explique quelque chose** (plus de 10 % dans les 3 jeux), **pas ce qui est propre aux récents** : le témoin monte
+  presque autant (0,64 à 0,83), l'écart entre récents et anciens ne se réduit que de 7 % (critère : 10 %).
+- **La borne haute est contredite par les compteurs eux-mêmes** : une boucle non isolée et un usage dépensier
+  retireraient plus que tout le gaz relevé dans 8 immeubles sur 13 (rapport infini). Le compteur borne donc le poids de
+  l'eau chaude : pour la plupart de ces immeubles, Rd 0,28 n'est pas possible.
+- La part expliquée dépend beaucoup de l'immeuble : de 0,34 à 1,91 pour F4MS (où le retrait central fait 87 % du gaz),
+  de 0,07 à 0,08 pour XM9M (19 %).
+
+**Piste 2, le rattachement (règle à défaut, note plus haut).** 4 logements récents sûrs (F4MS, VJUA, XM9M, Z231), 4
+douteux (2AZN, LVTH, MCGV, V2FK : un groupe voisin de 18 à 90 logements sur la même parcelle, sans relevé de gaz à lui ;
+V2FK partage aussi une adresse). Médiane des récents : base 0,09 sûrs contre 0,07 douteux (0,08 tous) ; g 0,19 contre
+0,13 (0,16 tous, +19 %, sous les 25 % du critère). **La piste n'explique rien de net** : les sûrs ne sont pas plus
+proches de leur compteur. Rapporté, non jugé : si les 4 douteux chauffaient aussi leur voisin, leur gaz par logement
+tomberait de 3 800 à 11 600 kWh à 2 500 à 4 800, et leur rapport serait multiplié par 1,2 (LVTH) à 2,4 (2AZN) ; XM9M,
+sûr, relève 14 050 kWh par logement et 234 kWh PCS par m² habitable, pour un immeuble de 2012. Ni les logements du
+RPLS (les mêmes que les fichiers fonciers, à 1 près, pour les 3 récents qui y sont) ni le rapport relevé / DPE ne séparent les sûrs
+des douteux.
+
+**Piste 3, l'année 2020 : non jouée.** Le téléchargement a été refusé sur le poste. Le script est prêt (commande plus
+bas). Ce qui se sait sans lui : la météo réelle de 2020 est déjà dans le calcul ; le seul effet manquant est
+l'occupation des confinements. Dans la BDNB de la Gironde, les 15 immeubles n'ont de relevé qu'en 2020 (la table des
+données locales n'y porte pas d'autre année pour eux) ; le SDES publie le gaz à l'adresse de 2018 à 2025.
+
+**Le 2e département, extraction seule.** La Loire-Atlantique donne aussi 15 logements (8 récents, 7 anciens), avec des
+relevés de 2018 à 2024. Rapport relevé / DPE, médiane : récents 0,51, anciens 0,70 ; en Gironde, récents 1,04,
+anciens 0,66. En Gironde, le compteur des immeubles récents dépasse leur DPE ; en Loire-Atlantique, il en fait la
+moitié, comme l'attendent les anciens des 2 départements. Les récents de la Gironde ont donc un compteur haut, pas
+seulement un calcul bas ; ce n'est pas encore un rapport calculé / mesuré (3 heures de calcul, non jouées).
+
+### Ce que les pistes expliquent
+
+| Piste | Attendu | Obtenu | Part de l'écart des récents expliquée |
+|---|---|---|---|
+| Départ : ponts par défaut (g) | | 0,08 → 0,16 | 26 % (base → g) |
+| 1, eau chaude de la 3CL, centrale | plus de 10 %, loin de refermer | 0,08 → 0,12 ; 0,16 → 0,25 ; 0,59 → 0,67 | 16 à 25 %, autant pour le témoin |
+| 1, borne haute | refermerait, et relèverait le témoin | infini pour 8 immeubles sur 13 | exclue par les compteurs |
+| 2, rattachement sûr ou douteux (à défaut) | rien de net | sûrs 0,09 et 0,19, tous 0,08 et 0,16 | non significatif (sous 25 %) |
+| 3, année 2020 | 5 à 10 % | non jouée | inconnue |
+
+**Ce qui reste inexpliqué.** Toutes causes ensemble, ponts et eau chaude de la 3CL compris, les 3 logements récents du
+sous-banc sont à 0,67 : 2/3 du gaz relevé. Avec Rayflect tel qu'il se lance (g) et l'eau chaude de la 3CL, les 8 sont
+à 0,25 : un facteur 4. Ni le retrait de l'eau chaude, ni le rattachement ne le referment ; l'année 2020 n'est pas
+mesurée. Le relevé / DPE de la Loire-Atlantique dit que les compteurs des immeubles récents de Gironde sont hauts
+pour leur DPE ; la cause n'est pas trouvée (occupation, réglage des chaufferies, périmètre, échantillon de 8).
+
+**Ce que le lecteur doit en retenir, pour un logement récent chauffé par une chaufferie collective.** Le gaz de la
+chaufferie n'est pas le chauffage : l'eau chaude et sa boucle en font de 19 à 87 % selon la taille des logements (3CL,
+boucle isolée), et le chauffage seul en est la petite différence. Rayflect, avec ses valeurs par défaut, calcule un
+besoin de chauffage de 4 à 6 fois plus petit que ce que le compteur laisse au chauffage : son chiffre absolu ne se
+compare pas à une facture de chaufferie, même corrigée de l'eau chaude. Comparer des scénarios entre eux reste son
+usage.
+
+### Ce qui aiderait (non joué)
+
+- **Une source ouverte de chauffage seul** : aucune trouvée. Le fichier à l'adresse du SDES ne sépare pas les usages ;
+  les relevés de répartiteurs de frais de chauffage ne sont pas publics, à notre connaissance (non cherché au-delà).
+  Le substitut ouvert est la signature de la piste 3 (plusieurs années, la part qui suit le froid contre celle qui n'en
+  dépend pas), dès que les fichiers 2018 à 2025 sont là.
+- **Un 2e département** : l'export BDNB en paramètre suffit à l'extraction (quelques minutes) ; le calcul des 30
+  bâtiments demande environ 3 heures, 2 calculs à la fois, et la météo réelle d'Open-Meteo ; la zone d'eau froide
+  de la piste 1 (H2c) se changerait (H2b en Loire-Atlantique). Non joué : plus de 30 minutes.
+
+### Rejouer les pistes
+
+    python verification/consommations_mesurees_compteur.py --depart <dossier court>    # g et tout + g sur main, 1 h environ
+    python verification/consommations_mesurees_compteur.py --bdnb open_data_millesime_2026-02-a_dep33_csv.zip
+    python verification/consommations_mesurees_compteur.py --telecharger              # SDES 2018 à 2025, degrés-jours : NON LANCÉ
+    python verification/consommations_mesurees_compteur.py
+
+La dernière commande écrit `tableau.txt` et `resultats.json` dans `verification/sorties/consommations_mesurees_compteur/` ;
+avec les fichiers du SDES, elle joue aussi R1 tel que déclaré et la piste 3.

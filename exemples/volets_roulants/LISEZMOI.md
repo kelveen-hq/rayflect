@@ -32,6 +32,10 @@ rayflect etude exemples/volets_roulants/etude.toml
 
 ## Ce qu'elle rend
 
+Les chiffres de cet exemple datent d'avant le 10/12/2026, quand Rayflect ne comptait pas les ponts thermiques ; ils ne
+sont pas rejoués. Pour les retrouver, écrire `ponts_thermiques = false` en tête de l'étude ; sans cette ligne, les
+ponts sont comptés et les besoins changent (rayflect.ponts_thermiques).
+
 Calculé le 09/12/2026, EnergyPlus 25.2, ombres tous les 30 jours.
 
 | | Volets ouverts | Fermés la nuit | Fermés la nuit et à la chaleur |
@@ -59,9 +63,11 @@ baies sont manœuvrées : c'est une borne haute. Des occupants réels en ferment
 
 ## Ce que les chiffres ne disent pas
 
-- La lumière du jour des 2 scénarios à volets est FAUSSE dans le compte rendu (0 % des heures à 300 lux) : EnergyPlus
-  garde l'état de la baie du moment où il calcule la lumière du jour, ici une nuit. Le compte rendu le dit. Le
-  chauffage, les températures et le soleil qui entre suivent, eux, l'état de chaque heure.
+- La lumière du jour suit l'état des volets depuis le 10/12/2026 (ticket 5) : part des heures d'occupation à 300 lux,
+  à chaque niveau, 36 % volets ouverts, 36 % fermés la nuit, 31 % fermés aussi à la chaleur (avant : 0 % dans les 2
+  scénarios à volets, EnergyPlus gardant l'état d'une nuit). Le détour qui la rend juste ajoute 4 à 5 kWh au
+  chauffage de l'année (0,02 %) : `src/rayflect/fermetures.py`. La transmission lumineuse d'un tablier ajouré est
+  prise égale à sa transmission solaire.
 - Le coffre du volet roulant (son pont thermique, ses fuites d'air) n'est pas compté, ni l'air que le volet fermé
   arrête.
 - ΔR est celui de la 3CL pour des conditions normalisées, le même par vent fort et par nuit calme.

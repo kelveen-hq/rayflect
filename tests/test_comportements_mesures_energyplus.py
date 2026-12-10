@@ -3,6 +3,9 @@
 1. Une salle de bureaux à Denver, à l'heure d'été du lieu : la part des fenêtres ouvertes par la loi de Haldi et
    Robinson, telle qu'EnergyPlus la joue heure par heure, est celle que Rayflect calcule sur la météo ; et les seuils
    de la RE2020 ne s'y ajoutent pas (la fenêtre s'ouvre aussi par temps frais).
+   La loi de Rijal et al. 2008, jouée par un programme EMS : à chaque pas de temps d'occupation, la part ouverte est
+   celle de la loi, sur la température opérative de la pièce au pas précédent et la température du dehors ; fermée
+   hors occupation.
 2. Un bâtiment décrit par ses chiffres, la même météo : une part mesurée des fenêtres ouvertes la nuit se place entre
    toutes et aucune ; une population de BSO toujours baissés rend ce que rend le BSO toujours baissé, une population
    jamais baissée, ce que rend le bâtiment sans BSO. Les noms de ces 2 scénarios n'ont pas d'accent : les plannings
@@ -39,6 +42,7 @@ from ladybug.epw import EPW  # noqa: E402
 from rayflect import aeration, etude, horloge as horloges, hypotheses as hyp  # noqa: E402
 
 HALDI = aeration.Ouvrants(loi="haldi_robinson_2009")
+RIJAL = aeration.Ouvrants(loi="rijal_2008")
 
 
 def _serie(sql, nom: str, cle: str):
@@ -91,6 +95,59 @@ def test_sans_seuil_la_fenetre_s_ouvre_aussi_par_temps_frais(salle):
     assert sum(1 for k in frais if debit[k] > 0) > 0.9 * len(frais)
 
 
+def _au_pas(sql, nom: str, cle: str):
+    with sqlite3.connect(str(sql)) as base:
+        environnement = base.execute("select max(EnvironmentPeriodIndex) from Time").fetchone()[0]
+        return [v for (v,) in base.execute(
+            "select d.Value from ReportData d join ReportDataDictionary k on d.ReportDataDictionaryIndex = "
+            "k.ReportDataDictionaryIndex join Time t on d.TimeIndex = t.TimeIndex where k.Name = ? and "
+            "k.KeyValue = ? and k.ReportingFrequency = 'Zone Timestep' and t.EnvironmentPeriodIndex = ? "
+            "order by d.TimeIndex", (nom, cle, environnement))]
+
+
+@pytest.fixture(scope="module")
+def salle_rijal(tmp_path_factory):
+    dossier = tmp_path_factory.mktemp("rijal")
+    horloge = horloges.Horloge("legale", "America/Denver", horloges.jours_d_ete("America/Denver"))
+    piece = Room.from_box("salle", 8, 6, 3)
+    sud = next(f for f in piece.faces if f.type.name == "Wall" and abs(f.azimuth - 180.0) < 1.0)
+    sud.apertures_by_ratio(0.3)
+    modele = Model("rijal", rooms=[piece])
+    choix = hyp.Hypotheses("bureau", "1975_1988", fenetres_ouvrables=False)
+    hyp.appliquer(modele, choix)
+    ouvrants, dit = aeration.poser(modele, RIJAL, choix.l_usage(), horloge, dossier)
+    idf = dossier / "in.idf"
+    idf.write_text(etude._reglages(EPW(str(DENVER)), False, horloge=horloge).to_idf() + "\n\n"
+                   + modele.to.idf(modele, schedule_directory=str(dossier / "plannings")) + ouvrants
+                   + "\nOutput:Variable, OUVRANTS_LOI_PIECE_1, Schedule Value, Timestep;\n"
+                   + "\nOutput:Variable, OUVRANTS_LOI, Schedule Value, Timestep;\n"
+                   + "\nOutput:Variable, SALLE, Zone Operative Temperature, Timestep;\n"
+                   + "\nOutput:Variable, Environment, Site Outdoor Air Drybulb Temperature, Timestep;\n",
+                   encoding="utf-8")
+    sql = run_idf(str(idf), str(DENVER), silent=True)[0]
+    assert sql is not None, "EnergyPlus n'a rien rendu"
+    return sql, dit
+
+
+def test_la_loi_de_rijal_est_jouee_a_chaque_pas_sur_la_temperature_de_la_piece(salle_rijal):
+    from rayflect import comportements
+
+    sql, dit = salle_rijal
+    part = _au_pas(sql, "Schedule Value", "OUVRANTS_LOI_PIECE_1")
+    loi = _au_pas(sql, "Schedule Value", "OUVRANTS_LOI")
+    dedans = _au_pas(sql, "Zone Operative Temperature", "SALLE")
+    dehors = _au_pas(sql, "Site Outdoor Air Drybulb Temperature", "Environment")
+    assert len(part) == len(loi) == len(dedans) == len(dehors) == 4 * 8760
+    entree = comportements.CATALOGUE["rijal_2008"]
+    joues = [k for k in range(1, len(part)) if loi[k] > 0.5 and loi[k - 1] > 0.5]
+    assert len(joues) > 4 * 2000
+    justes = sum(1 for k in joues if abs(part[k] - comportements.part_ouverte(entree, dehors[k], dedans[k - 1])) < 1e-3)
+    assert justes > 0.99 * len(joues)                   # la température de la pièce au pas précédent, le dehors au pas
+    assert all(p == 0 for p, g in zip(part, loi) if g < 0.5)         # fermée hors des heures de la loi
+    assert max(part) > 0.5 and min(part[k] for k in joues) < 0.2     # largement ouverte l'été, peu l'hiver
+    assert any("rijal_2008" in d for d in dit)
+
+
 ETUDE = '''usage = "bureau"
 fenetres = "fermees"
 ombres_tous_les_n_jours = 30
@@ -122,6 +179,11 @@ nom = "loi de Haldi"
 [[scenario.element]]
 type = "ouvrants"
 loi = "haldi_robinson_2009"
+[[scenario]]
+nom = "loi de Rijal"
+[[scenario.element]]
+type = "ouvrants"
+loi = "rijal_2008"
 [[scenario]]
 nom = "BSO baissés"
 [[scenario.element]]
@@ -166,6 +228,14 @@ def test_la_loi_de_haldi_ouvre_et_le_dit(bilan):
     assert _heures_chaudes(bilan, "loi de Haldi") < _heures_chaudes(bilan, "fermées")
     assert bilan["chauffage_kwh"]["loi de Haldi"] > bilan["chauffage_kwh"]["fermées"]     # ouvert aussi l'hiver
     assert any("haldi_robinson_2009" in d for d in bilan["changements"]["loi de Haldi"])
+
+
+def test_la_loi_de_rijal_ouvre_et_dit_ce_qu_elle_a_ouvert_par_saison(bilan):
+    assert _heures_chaudes(bilan, "loi de Rijal") < _heures_chaudes(bilan, "fermées")
+    assert bilan["chauffage_kwh"]["loi de Rijal"] > bilan["chauffage_kwh"]["fermées"]     # ouvert aussi l'hiver
+    dits = bilan["changements"]["loi de Rijal"]
+    saisons = next(d for d in dits if d.startswith("loi de la pièce, relevée dans le calcul"))
+    assert "hiver" in saisons and "été" in saisons
 
 
 def test_une_population_donnee_rejoue_les_cas_limites(bilan):

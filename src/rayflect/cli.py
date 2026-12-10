@@ -9,6 +9,8 @@
     rayflect releve --adresse "1 place X, Ville" --sortie batiment.json
                                         reconstruit le bâtiment de l'adresse depuis des données publiques
                                         (IGN, RNB, BDNB) et l'écrit en bâtiment commun, à jouer par une étude
+    rayflect releve emprise.geojson --sortie batiment.json
+                                        de même depuis un polygone et ses attributs (hauteur, niveaux...), hors ligne
     rayflect lieu "12 rue X, Ville"       dit où l'adresse a été trouvée, et ce qu'on sait du lieu : commune,
                                         altitude, zone climatique, température de base (un nom de ville suffit)
     rayflect cache                        dit où sont rangés les fichiers téléchargés
@@ -154,6 +156,10 @@ def _releve(arguments) -> int:
         from rayflect.io import depuis_adresse
 
         return depuis_adresse.commande(arguments)
+    from rayflect.io import depuis_geojson
+
+    if depuis_geojson.est_un_geojson(arguments.maquette[0]):
+        return depuis_geojson.commande(arguments)
     try:
         fichiers = [Path(f).resolve() for f in arguments.maquette]
         lu = etude.relever(etude.Etude(maquette=fichiers[0], plan={"etages": fichiers[1:]}))
@@ -222,13 +228,18 @@ def main(argv=None) -> int:
     c = commandes.add_parser("modele", help="écrit un fichier d'étude à remplir")
     c.add_argument("fichier")
     c.set_defaults(action=_modele)
-    c = commandes.add_parser("releve", help="lit une maquette IFC, ou des plans DXF du bas vers le haut")
+    c = commandes.add_parser("releve", help="lit une maquette IFC, des plans DXF du bas vers le haut, ou une emprise "
+                                            "GeoJSON")
     c.add_argument("maquette", nargs="*")
     c.add_argument("--dessin", help="pour un plan DXF : écrit un SVG montrant le contour et les baies lus")
     c.add_argument("--adresse", help="reconstruit le bâtiment de cette adresse depuis des données publiques")
-    c.add_argument("--sortie", help="avec --adresse : le bâtiment commun à écrire (par défaut batiment.json)")
-    c.add_argument("--batiment", help="avec --adresse : l'identifiant RNB ou BD TOPO du bâtiment, s'il y en a plusieurs")
-    c.add_argument("--part-vitree", type=float, help="avec --adresse : la part du mur en verre, de 0 à 0,95")
+    c.add_argument("--sortie", help="avec --adresse ou une emprise GeoJSON : le bâtiment commun à écrire (par défaut "
+                                    "batiment.json)")
+    c.add_argument("--batiment", help="avec --adresse : l'identifiant RNB ou BD TOPO du bâtiment, s'il y en a plusieurs ; "
+                                      "avec une emprise GeoJSON de plusieurs bâtiments : l'identifiant ou le rang (à "
+                                      "partir de 0) de celui à relever")
+    c.add_argument("--part-vitree", type=float, help="avec --adresse ou une emprise GeoJSON : la part du mur en verre, "
+                                                     "de 0 à 0,95")
     c.set_defaults(action=_releve)
     c = commandes.add_parser("lieu", help="cherche une adresse")
     c.add_argument("adresse")

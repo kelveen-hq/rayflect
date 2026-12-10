@@ -8,7 +8,8 @@
 #
 # LE CHAUFFAGE est une pompe à chaleur air-eau sur des radiateurs, posée en 2018 : COP de chaque heure selon l'air du
 # dehors et le départ d'eau (forme de Ruhnau et al. 2019, niveau réglé sur le SCOP par défaut de la 3CL-DPE 2021),
-# puissance qui baisse par grand froid, appoint électrique au-delà.
+# puissance qui baisse par grand froid et quand l'eau est chaude (régression sur des machines certifiées ; à côté, la
+# matrice par défaut de la méthode Th-BCE, un majorant), appoint électrique au-delà.
 # Sa puissance n'est pas donnée : elle est dimensionnée pour couvrir sans appoint le jour de base du bâtiment tel quel,
 # et c'est la même machine dans tous les scénarios. Chaque scénario dit aussi la puissance qu'IL demanderait.
 # LA CLIMATISATION est un split : EER de chaque heure selon le dehors, niveau réglé sur le SEER par défaut de la 3CL.
@@ -43,9 +44,10 @@ emetteur = "radiateurs"             # loi d'eau de radiateurs à basse températ
 annee_du_generateur = 2018
 climatiseur = "split"
 annee_du_climatiseur = 2018
-# puissance_generateur_kw = 20      # à +7 °C ; sans elle, dimensionnée sur le premier scénario
+# puissance_generateur_kw = 20      # à 7 °C dehors et 35 °C de départ ; sans elle, dimensionnée sur le premier scénario
 # scop = 3.2                        # le SCOP de la machine, s'il est connu : il règle le niveau de sa courbe
 # temperature_de_depart_c = 65      # des radiateurs anciens, au jour de base
+# puissance_par_la_convention = true  # la convention de la Th-BCE (un majorant) prise pour le calcul
 
 [[scenario]]
 nom = "tel quel"

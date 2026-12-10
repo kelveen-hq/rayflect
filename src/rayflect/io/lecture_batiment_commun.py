@@ -49,6 +49,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from rayflect import energie as energies, hypotheses as hyp
+from rayflect.io import confiance as confiances
 from rayflect.io.releve import Baie, Niveau, Releve, _azimut, secteur
 from rayflect.io.releve_par_chiffres import repartir
 
@@ -307,7 +308,7 @@ def depuis(donnees: Dict[str, Any], nom: str = "bâtiment commun") -> Releve:
     manques += [str(m) for m in donnees.get("manques", [])]
     if _valeur(donnees.get("enveloppe", {}).get("inertie")) == "moyenne":
         manques.append("inertie « moyenne » (brique, parpaing) : ce calcul ne connaît que lourde et légère ; choisir "
-                       "inertie = \"lourde\" ou \"legere\" dans [parois], sans quoi la période de construction décide")
+                       "inertie = \"lourde\" ou \"legere\" dans [parois], sans quoi l'inertie lourde est prise par défaut")
 
     position = _valeur(donnees.get("lieu", {}).get("position")) or {}
     latitude, longitude = position.get("latitude"), position.get("longitude")
@@ -495,4 +496,15 @@ def depuis(donnees: Dict[str, Any], nom: str = "bâtiment commun") -> Releve:
         n_protections_solaires=int(source.get("n_protections_solaires", 0)),
         altitude_du_zero_m=float(source.get("altitude_du_zero_m", 0.0)),
         n_murs_rideaux=int(source.get("n_murs_rideaux", 0)), manques=manques, mitoyens_m=mitoyens,
-        provenances=provenances, non_lus=_non_lus(donnees))
+        provenances=provenances, non_lus=_non_lus(donnees), confiance=_confiance(donnees))
+
+
+def _confiance(donnees: Dict[str, Any]) -> Optional[dict]:
+    """La note de confiance d'un bâtiment que `rayflect releve --adresse` ou `rayflect releve emprise.geojson` a écrit
+    (`io/confiance`), que l'étude écrit
+    dans `resultats.json`. Pas celle d'un autre bâtiment commun : ses valeurs clés peuvent être ailleurs (des baies
+    décrites plutôt qu'un vitrage par façade), la note les compterait absentes."""
+    outil = (donnees.get("ecrit_par") or {}).get("outil")
+    if outil != "rayflect" or (donnees.get("source_geometrie") or {}).get("type") != "contour_public":
+        return None
+    return confiances.note(donnees)

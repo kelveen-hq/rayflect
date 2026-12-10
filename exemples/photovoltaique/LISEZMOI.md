@@ -29,6 +29,10 @@ près de 8 pour l'est-ouest et ses 26 pans. Chaque scénario photovoltaïque éc
 
 ## Ce qu'elle rend
 
+Les chiffres de cet exemple datent d'avant le 10/12/2026, quand Rayflect ne comptait pas les ponts thermiques ; ils ne
+sont pas rejoués. Pour les retrouver, écrire `ponts_thermiques = false` en tête de l'étude ; sans cette ligne, les
+ponts sont comptés et les besoins changent (rayflect.ponts_thermiques).
+
 Calculé le 07/12/2026, EnergyPlus 25.2, ombres chaque jour. Production après l'onduleur ; consommation : les
 équipements des bureaux seuls (voir plus bas) ; sans batterie. Degrés-heures et heures au-dessus de 26 °C : le dernier
 niveau, sous le toit.

@@ -54,7 +54,15 @@ enseignement, local d'activité) : une règle « fermé » par jour, en tête du
 saisons (feuillage, lames saisonnières) y prendraient leur valeur d'hiver. Les 11 jours du code du travail,
 art. L3133-1, viennent de `rayflect.config.calendrier`, pour la France seule. Le logement et la santé avec
 hébergement, occupés 7 jours sur 7, ne ferment pas. La RE2020 ne connaît pas les jours fériés : ses scénarios
-comptent des semaines (52 par an pour le bureau et le local d'activité) ; les fermer est un choix de Rayflect [H].
+comptent des semaines (52 par an pour le bureau et le local d'activité) ; les fermer est un choix de Rayflect [H]. Le
+commerce, ouvert du lundi au samedi, ne ferme que le 1er mai (code du travail, art. L3133-4), le 1er janvier et le
+25 décembre [H] (`config.calendrier.feries_commerce`).
+
+LES VACANCES SCOLAIRES ferment l'usage qui les suit (l'enseignement), aux dates de la zone A, B ou C du lieu
+(`config.calendrier`) : la zone se déduit du département par son académie, ou se donne par `[lieu] zone_scolaire`.
+Les dates sont des jours entiers, à l'heure des occupants, posés par une règle « fermé » par période dans les
+plannings (rayflect.hypotheses), et relus par `occupees`. Ce qu'y deviennent le chauffage et le froid : voir
+rayflect.hypotheses, VACANCES SCOLAIRES. `[lieu] vacances_scolaires = false` les retire (l'ancien comportement).
 
 L'ANNÉE DU CALENDRIER fait les week-ends, les jours fériés (Pâques en fixe 3) et les jours d'heure d'été. Par défaut
 (`annee_par_defaut`) :
@@ -118,6 +126,10 @@ class Horloge:
     feries: Tuple[date, ...] = ()                       # les jours fériés fermés, de l'année du calendrier
     dits: Tuple[str, ...] = field(default=(), compare=False)    # ce que le compte rendu en dit
     annee: int = ANNEE_DE_CONVENTION                    # l'année du calendrier
+    # Les vacances scolaires de la zone du lieu, dans l'année du calendrier : (premier jour, dernier jour) par période,
+    # pour un usage qui les suit (l'enseignement). Vide : aucune.
+    vacances: Tuple[Tuple[date, date], ...] = ()
+    zone_scolaire: Optional[str] = None
 
     def _jour(self, k: int) -> date:
         """Le jour réel de l'heure k : 365 jours, le 29 février d'une année bissextile retiré comme de la météo."""
@@ -172,6 +184,17 @@ class Horloge:
         """Les jours fériés, en (mois, jour), pour les plannings de rayflect.hypotheses."""
         return tuple((j.month, j.day) for j in self.feries)
 
+    def vacances_du_planning(self) -> Tuple[Tuple[Tuple[int, int], Tuple[int, int]], ...]:
+        """Les vacances, en ((mois, jour), (mois, jour)), pour les plannings de rayflect.hypotheses. Le 29 février, que
+        le calcul retire comme la météo, est ramené au 28 février ou au 1er mars."""
+        rendu = []
+        for debut, fin in self.vacances:
+            a = (3, 1) if (debut.month, debut.day) == (2, 29) else (debut.month, debut.day)
+            b = (2, 28) if (fin.month, fin.day) == (2, 29) else (fin.month, fin.day)
+            if a <= b:
+                rendu.append((a, b))
+        return tuple(rendu)
+
     def jours_ouvres_avant_mars(self) -> Tuple[int, ...]:
         """Les jours de la semaine d'EnergyPlus (0 = lundi) qui sont des jours ouvrés réels du 1er janvier au
         28 février, quand ils diffèrent de lundi à vendredi : une année bissextile, où EnergyPlus a 1 jour d'avance
@@ -205,16 +228,21 @@ class Horloge:
 
 def occupees(usage, horloge: Optional[Horloge] = None) -> List[bool]:
     """Les 8 760 heures (en heure normale, l'ordre des sorties d'EnergyPlus), vraies quand le planning de présence
-    de l'usage vaut 1 : la même règle que le calcul (heure d'été, jours fériés, été fermé, week-end)."""
+    de l'usage vaut 1 : la même règle que le calcul (heure d'été, jours fériés, été fermé, vacances posées sur l'usage,
+    week-end ; le samedi ouvert d'un commerce)."""
     horloge = horloge or Horloge()
     feries = set(horloge.feries) if usage.jours_ouvres_seuls else set()
+    vacances = getattr(usage, "vacances", ())
+    ouvres_par_semaine = 6 if getattr(usage, "samedi_ouvre", False) else 5
     masque = []
     for k in range(HEURES_DE_L_ANNEE):
         jour, heure = horloge.legale(k)
-        ouvre = (not usage.jours_ouvres_seuls) or jour.weekday() < 5
+        ouvre = (not usage.jours_ouvres_seuls) or jour.weekday() < ouvres_par_semaine
         if usage.ferme_l_ete and date(jour.year, 7, 7) <= jour <= date(jour.year, 8, 31):
             ouvre = False
         if jour in feries:
+            ouvre = False
+        if vacances and any(a <= (jour.month, jour.day) <= b for a, b in vacances):
             ouvre = False
         masque.append(ouvre and usage.heures[0] <= heure < usage.heures[1])
     return masque
@@ -234,7 +262,8 @@ def jour_de_la_plage(jour: date, heure: int, heures: Tuple[int, int]) -> Optiona
 
 
 def planning_des_occupants(valeurs: Sequence[float], dossier, nom: str, limites: str, entete: str,
-                           horloge: Optional[Horloge] = None, fichier: Optional[str] = None) -> str:
+                           horloge: Optional[Horloge] = None, fichier: Optional[str] = None,
+                           bornes: Tuple[float, float] = (0, 1)) -> str:
     """Écrit un planning des occupants de 8 760 heures dans `dossier` et rend son texte d'EnergyPlus (ses limites de 0 à
     1 et son Schedule:File). La seule façon de le faire, pour les ouvrants assidus et les appareils.
 
@@ -246,13 +275,15 @@ def planning_des_occupants(valeurs: Sequence[float], dossier, nom: str, limites:
     LE FICHIER EST NOMMÉ SANS SON CHEMIN, et pas par un ScheduleFixedInterval de Honeybee, qui écrit le chemin entier :
     mesuré le 07/12/2026 sur EnergyPlus 25.2, lancé avec « -x » comme le fait rayflect.moteur, un Schedule:File au
     chemin entier n'est pas trouvé quand ce chemin porte un accent ; le nom seul est cherché dans le dossier du
-    calcul, et trouvé."""
+    calcul, et trouvé.
+
+    `bornes` : celles de ses limites, de 0 à 1 par défaut (une part) ; un seuil de température s'y écrit aussi."""
     a_ecrire = horloge.pour_energyplus(valeurs) if horloge is not None else list(valeurs)
     dossier = Path(dossier)
     dossier.mkdir(parents=True, exist_ok=True)
     chemin = dossier / f"{fichier or nom}.csv"
     chemin.write_text(f"{entete}\n" + "".join(f"{v:g}\n" for v in a_ecrire), encoding="utf-8")
-    return (f"\nScheduleTypeLimits,\n  {limites}, 0, 1, Continuous;\n"
+    return (f"\nScheduleTypeLimits,\n  {limites}, {bornes[0]:g}, {bornes[1]:g}, Continuous;\n"
             f"\nSchedule:File,\n  {nom}, {limites}, {chemin.name}, 1, 1, {len(a_ecrire)}, Comma, No, 60;\n")
 
 
@@ -329,9 +360,14 @@ def decalage_normal_h(fuseau: str, annee: int = ANNEE_DE_CONVENTION) -> float:
 
 def de_l_etude(heure: str, feries: bool, fuseau_donne: Optional[str], departement: Optional[str],
                fuseau_de_la_meteo: float, usage, annee: int = ANNEE_DE_CONVENTION,
-               origine_de_l_annee: str = "la convention de Honeybee [H]") -> Horloge:
+               origine_de_l_annee: str = "la convention de Honeybee [H]", vacances_scolaires: bool = True,
+               zone_scolaire: Optional[str] = None) -> Horloge:
     """L'horloge d'une étude : son réglage, le lieu (le département que l'IGN a trouvé, en France), la météo, et
-    l'année du calendrier (`annee_par_defaut`)."""
+    l'année du calendrier (`annee_par_defaut`). Pour un usage qui suit les vacances scolaires : celles de la zone
+    donnée (`zone_scolaire`), sinon de celle du département ; `vacances_scolaires = False` : aucune (l'ancien
+    comportement)."""
+    if zone_scolaire is not None and zone_scolaire not in calendrier.ZONES_SCOLAIRES:
+        raise ValueError(f"zone scolaire : « {zone_scolaire} » n'est pas dans {', '.join(calendrier.ZONES_SCOLAIRES)}")
     if heure not in HEURES:
         raise ValueError(f"heure des horaires : « {heure} » n'est pas dans {', '.join(HEURES)}")
     if not annee_valide(annee):
@@ -379,13 +415,51 @@ def de_l_etude(heure: str, feries: bool, fuseau_donne: Optional[str], departemen
         dits.append("jours fériés : aucun, ceux du lieu ne sont connus que pour la France")
     elif not usage.jours_ouvres_seuls:
         dits.append(f"jours fériés : sans effet, l'usage {usage.nom} est occupé tous les jours")
+    elif getattr(usage, "samedi_ouvre", False):
+        jours = tuple(sorted(calendrier.feries_commerce(annee)))
+        dits.append(f"jours fériés fermés : {', '.join(_date(j) for j in jours)} {annee} ; le 1er mai, seul jour férié "
+                    f"chômé d'office (code du travail, art. L3133-4 [S]), et le 1er janvier et le 25 décembre [H : un "
+                    f"commerce ouvre d'ordinaire les autres jours fériés]")
     else:
         jours = tuple(sorted(calendrier.jours_feries(annee)))
         dits.append(f"jours fériés fermés : les {len(jours)} du {SOURCE_FERIES}, en {annee} : "
                     + ", ".join(_date(j) for j in jours)
                     + (" ; ceux propres à l'outre-mer ne sont pas comptés [H]" if outre_mer else ""))
+    vacances, zone, dit = _vacances_de_l_etude(usage, vacances_scolaires, zone_scolaire, departement, annee)
+    if dit:
+        dits.append(dit)
     dits.append(dire_l_annee(annee, origine_de_l_annee))
-    return Horloge(heure, fuseau, ete, jours, tuple(dits), annee)
+    return Horloge(heure, fuseau, ete, jours, tuple(dits), annee, vacances, zone)
+
+
+ANCIEN_ETE_FERME = "fermé du 7 juillet au 31 août seulement [H], comme avant"
+
+
+def _vacances_de_l_etude(usage, vacances_scolaires: bool, zone_donnee: Optional[str], departement: Optional[str],
+                         annee: int) -> Tuple[Tuple[Tuple[date, date], ...], Optional[str], str]:
+    """(les vacances de l'année, la zone, ce qu'en dit le compte rendu) pour un usage qui les suit."""
+    if not getattr(usage, "suit_les_vacances_scolaires", False):
+        return (), None, ""
+    if not vacances_scolaires:
+        return (), None, (f"vacances scolaires : non posées (réglage de l'étude, [lieu] vacances_scolaires = false) ; "
+                          f"{ANCIEN_ETE_FERME}")
+    if zone_donnee is not None:
+        zone, origine = zone_donnee, "donnée dans l'étude, [lieu] zone_scolaire"
+    else:
+        trouvee = calendrier.zone_scolaire(departement)
+        if trouvee is None:
+            pourquoi = (f"le département {departement} (Corse ou outre-mer) a son propre calendrier, non couvert"
+                        if departement else "le lieu n'a pas de département connu")
+            return (), None, (f"vacances scolaires : la zone ne se déduit pas ({pourquoi}) ; à donner par [lieu] "
+                              f"zone_scolaire = \"A\", \"B\" ou \"C\" ; en attendant, {ANCIEN_ETE_FERME}")
+        zone, academie = trouvee
+        origine = f"académie de {academie}, d'après le département {departement} [D]"
+    jours, table = calendrier.jours_de_vacances(zone, annee)
+    texte = (f"vacances scolaires de la zone {zone} ({origine}), fermées en {annee} : "
+             + ", ".join(f"du {_date(a)} au {_date(b)}" for a, b in jours)
+             + f" ; {calendrier.SOURCES_VACANCES_PAR_ZONE[zone]}"
+             + ("" if table else f" ; RÈGLE TYPE pour une partie de {annee} [H : hors des années publiées]"))
+    return jours, zone, texte
 
 
 def annee_valide(annee) -> bool:

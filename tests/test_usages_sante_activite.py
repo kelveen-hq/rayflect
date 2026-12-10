@@ -16,8 +16,9 @@ def _ouvertes(masque, jour: date):
     return [h for h in range(24) if masque[k0 + h]]
 
 
-def test_les_5_usages():
-    assert set(hyp.USAGES) == {"bureau", "enseignement", "logement", "sante", "activite"}
+def test_les_8_usages():
+    assert set(hyp.USAGES) == {"bureau", "enseignement", "logement", "sante", "activite", "hebergement", "commerce",
+                               "industrie_3x8"}
     assert all(nom == u.nom for nom, u in hyp.USAGES.items())
 
 

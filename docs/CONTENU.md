@@ -70,15 +70,36 @@ rayflect proposer mon_etude.toml   # cherche les mesures qui tiennent les object
 rayflect releve batiment.ifc       # dit ce qui a été lu dans la maquette, et ce qui manque
 rayflect releve rdc.dxf --dessin controle.svg    # de même depuis un plan, avec un dessin à contrôler à l'œil
 rayflect releve --adresse "1 place X, Ville" --sortie batiment.json   # reconstruit le bâtiment d'une adresse
+rayflect releve emprise.geojson --sortie batiment.json   # de même depuis un polygone et ses attributs, hors ligne
 ```
 
 Sans maquette, une adresse française suffit pour partir : `rayflect releve --adresse` demande au géocodeur de l'IGN,
 au RNB, à la BD TOPO et à la BDNB ce qu'ils savent du bâtiment, et écrit un bâtiment commun, que l'étude joue par
 `maquette = "batiment.json"`, au lieu du bâtiment lui-même (sa position passe avant le point de l'adresse, souvent
-sur la voie). Le compte rendu sépare ce qui est lu, déduit et supposé. Le contour, la hauteur, les
-niveaux, la période et les murs mitoyens sont lus ou déduits ; la part vitrée n'est dans aucune base : elle se donne
-(`--part-vitree`), sinon 0,2 est supposé et demandé. Quand l'adresse désigne plusieurs bâtiments, le plus grand est
+sur la voie). Le compte rendu sépare ce qui est lu, déduit et supposé, et commence par une note de confiance sur 100
+(`io/confiance.py`) : chaque valeur clé compte selon son poids sur le chauffage ou la surchauffe, mesuré par
+`verification/poids_des_hypotheses.py` ; une valeur que 2 sources contredisent ne compte pas. L'étude qui joue ce bâtiment
+écrit la note dans `resultats.json` (`confiance_du_releve`). L'année de construction est recoupée par le DPE du
+groupe de la BDNB : un désaccord de période est à demander. Le contour, la hauteur, les
+niveaux, la période et les murs mitoyens sont lus ou déduits. La part vitrée (baies / aire brute de chaque façade
+libre) se donne (`--part-vitree`) ; sinon elle est lue dans le DPE du groupe de la BDNB quand il la porte
+(`pourcentage_surface_baie_vitree_exterieur`, baies / (murs opaques + baies + portes) : le même dénominateur, recalculé
+sur 32 DPE), comptée lue et dite à confirmer, car c'est celle d'un logement ou de l'immeuble du groupe ; sinon elle
+est supposée et demandée : 0,14 pour une maison, 0,19 pour un logement collectif (médianes de 80 DPE chacun tirés dans
+la BDNB le 10/12/2026, pas un recensement, `verification/part_vitree_bdnb.py`), 0,2 [H] pour le tertiaire ou un type
+inconnu. Quand l'adresse désigne plusieurs bâtiments, le plus grand est
 pris et les autres sont listés (`--batiment` pour en choisir un). Voir l'en-tête de `io/depuis_adresse.py`.
+
+Une emprise GeoJSON (un polygone en WGS 84, longitude puis latitude, comme les données ouvertes de bâtiments en
+diffusent) donne le même bâtiment commun, par le même chemin et sans réseau : `rayflect releve emprise.geojson`. Sont
+lus la hauteur (`hauteur` de la BD TOPO, `height` d'OpenStreetMap), les niveaux (`nombre_d_etages`, `building:levels`,
+`nb_niveau` de la BDNB), l'année (`date_d_apparition`, `start_date`, `annee_construction`), l'usage (`usage_1`,
+`building`, `usage_niveau_1_txt`), le nombre de logements (`nombre_de_logements`, `building:flats`, qui avec `building`
+dit le type de logement de la part vitrée supposée) et l'altitude du sol (`altitude_minimale_sol`) ; ce qui manque est à demander, avec
+les noms à ajouter au fichier. Ces valeurs ont la provenance « autre_source » (le détail nomme le fichier et
+l'attribut) et comptent comme données dans la note de confiance. Un fichier de plusieurs bâtiments est refusé tant que
+`--batiment` n'en désigne pas un ; les autres disent alors ses murs mitoyens. Des coordonnées qui ne sont pas des degrés
+(un ancien membre `crs`, des mètres) sont refusées. Voir l'en-tête de `io/depuis_geojson.py`.
 
 Une étude tient dans un fichier TOML, qu'on peut rejouer et partager. Son format est décrit en tête de
 `src/rayflect/etude.py`. Chaque scénario du fichier change le bâtiment et se compare au bâtiment tel qu'il est :
@@ -90,7 +111,7 @@ Une étude tient dans un fichier TOML, qu'on peut rejouer et partager. Son forma
 | planter | `arbre`, `pergola`, `grimpante`, `mur_vegetal` (des modules plantés devant les murs pleins) |
 | changer la toiture | `toit` (toit frais : absorption solaire, émissivité, état neuf, vieilli ou entretenu ; le froid évité, le chauffage en plus et le net de l'année, [exemples/toit_frais](../exemples/toit_frais/LISEZMOI.md)), `photovoltaique` (à plat, en rangées inclinées ou est-ouest ; production heure par heure, part consommée sur place et surplus) |
 | changer le vitrage d'une façade ou les parois | `facade`, et la table `[scenario.parois]` |
-| ouvrir les fenêtres autrement, chaque jour ou 1 nuit sur 2 (`assiduite`), comme les occupants mesurés (`part_des_occupants`), avec leur type d'ouvrant (`type_d_ouvrant`) ; `loi`, à l'essai : la part trouvée ouverte selon la température du dehors, traduite en aire ouverte, surestime l'air d'hiver (chauffage de +18 à +79 % sur l'étude du guide selon l'ouvrant) | `ouvrants` |
+| ouvrir les fenêtres autrement, chaque jour ou 1 nuit sur 2 (`assiduite`), comme les occupants mesurés (`part_des_occupants`), avec leur type d'ouvrant (`type_d_ouvrant`) ; `loi`, à l'essai : la part trouvée ouverte selon la température du dehors (`haldi_robinson_2009`), traduite en aire ouverte, surestime l'air d'hiver (chauffage de +18 à +79 % sur l'étude du guide selon l'ouvrant), ou selon la température de la pièce et du dehors (`rijal_2008`, bureaux, jouée dans EnergyPlus à chaque pas de temps) | `ouvrants` |
 | changer la ventilation mécanique | `ventilation` |
 | préchauffer l'air neuf par un capteur solaire à air en façade, tôle perforée, ou pleine à l'essai (son efficacité d'échange est supposée, aucune mesure indépendante lue : la donner d'après un essai) (calculé heure par heure après le calcul du bâtiment : chauffage évité, part du besoin, chaleur non utilisée, ventilateur, comparé à la double flux dans [exemples/capteur_solaire_a_air](../exemples/capteur_solaire_a_air/LISEZMOI.md)) | `capteur_solaire_a_air` |
 | transformer une allège en mur Trombe | `mur_trombe` |
@@ -109,8 +130,8 @@ Une étude tient dans un fichier TOML, qu'on peut rejouer et partager. Son forma
 | `horloge` | L'heure des occupants : heure légale (heure d'été comprise) et jours fériés français, la météo et le soleil restant à l'heure normale |
 | `energie` | Des besoins à l'énergie achetée, au CO2 et aux euros ; prix moyens d'Eurostat, ou ceux qu'on donne |
 | `protections_solaires` | Casquette, joues, lames horizontales et verticales, lames à 2 positions, lames pilotées, BSO, balcon et le pont thermique de sa dalle |
-| `ponts_thermiques` | Sur demande (`ponts_thermiques = true`), les ponts thermiques de liaison de la 3CL-DPE 2021 : ψ selon l'isolation, longueurs lues sur la géométrie ([exemples/ponts_thermiques](../exemples/ponts_thermiques/LISEZMOI.md)) |
-| `fermetures` | Les fermetures existantes (volets, persiennes, stores) et les stores en toile : une baie à 2 états, ouverte ou fermée, heure par heure, selon les occupants |
+| `ponts_thermiques` | Comptés par défaut depuis le 10/12/2026 (`ponts_thermiques = false` rend l'ancien calcul), les ponts thermiques de liaison de la 3CL-DPE 2021 : ψ selon l'isolation, longueurs lues sur la géométrie, refends seulement si le nombre de logements est donné, ψ empruntés [H] hors logement ([exemples/ponts_thermiques](../exemples/ponts_thermiques/LISEZMOI.md)) |
+| `fermetures` | Les fermetures existantes (volets, persiennes, stores) et les stores en toile : une baie à 2 états, ouverte ou fermée, heure par heure, selon les occupants ; la lumière du jour suit l'état de chaque heure |
 | `bso_occupants` | Des BSO manœuvrés par une population d'occupants tirée de la littérature |
 | `lumiere` | Lumière du jour au centre et à 1 m de la baie : autonomie à 300 lux, excès au-dessus de 2 000 et 3 000 lux, éblouissement (indice DGI au-dessus de 22) |
 | `etude`, `cli` | Le fichier d'étude et la commande `rayflect` |
@@ -121,16 +142,18 @@ Une étude tient dans un fichier TOML, qu'on peut rejouer et partager. Son forma
 | `vegetation` | Arbres, pergola, plante grimpante : un feuillage décrit par son indice foliaire, et une taille qui suit l'âge depuis la plantation |
 | `io/releve_par_chiffres` | Le même relevé sans maquette ni plan : un pavé, ses niveaux, son vitrage par orientation |
 | `io/depuis_adresse` | Le bâtiment d'une adresse, reconstruit depuis des données publiques et écrit en bâtiment commun |
+| `io/depuis_geojson` | Le même bâtiment commun depuis une emprise GeoJSON et ses attributs, sans réseau |
+| `io/confiance` | La complétude et la note de confiance d'un bâtiment relevé par adresse ou par emprise, pondérée par le poids de chaque valeur |
 | `io/lecture_batiment_commun` | Le même relevé depuis un bâtiment décrit par un autre logiciel (format JSON « bâtiment commun », version 1), avec la provenance de chaque valeur, le niveau non chauffé et le mur mitoyen |
 | `climat` | Zone climatique et température extérieure de base d'un lieu, par son département et son altitude |
 | `exterieur` | Le sol sous le plancher, mois par mois, le vent sur les parois (loi d'EnergyPlus ou NF EN ISO 6946) et l'albédo du sol (0,2 d'EnergyPlus tant que `[lieu] albedo_du_sol` n'est pas donné ; un sol végétal l'été renvoie plutôt 0,15 à 0,18) |
 | `apports` | Un apport de chaleur donné heure par heure dans un fichier : un procédé, ou l'effet d'un dispositif calculé ailleurs |
 | `canicule` | Les jours de canicule d'une météo, par les indicateurs biométéorologiques du département (seuils de 2005, InVS) |
-| `comportements` | Le catalogue des comportements d'occupants mesurés, chacun avec sa source : la part des fenêtres ouvertes la nuit, selon la canicule ou non ; la température d'hiver mesurée en logement ; une loi selon la température du dehors, à l'essai |
+| `comportements` | Le catalogue des comportements d'occupants mesurés, chacun avec sa source : la part des fenêtres ouvertes la nuit, selon la canicule ou non ; la température d'hiver mesurée en logement ; une loi selon la température du dehors, et une loi des bureaux selon la température de la pièce et du dehors (Rijal et al. 2008, en option au point « mesuré » de la fourchette des bureaux non climatisés), à l'essai |
 | `appareils` | Un appareil qui chauffe les locaux à heures fixes, décrit par sa puissance, ses heures, ses jours et ses mois |
 | `extensions` | Le point d'extension : un autre paquet déclare son propre type d'élément de scénario |
 | `puissance` | La puissance à installer : chauffage au jour de base, pointes de chauffage et de froid de l'année |
-| `systemes` | Les systèmes réels, à la demande (`[energie] chauffage = "pac_air_eau"`... et `[energie.installation]`) : PAC air-eau et air-air au COP de chaque heure, appoint et bivalence, chaudières gaz et fioul, effet Joule, réseau de chaleur et poêles par la méthode 3CL-DPE 2021, climatiseur split, VRV ou groupe d'eau glacée à l'EER de chaque heure ; la puissance de PAC qu'il faudrait à chaque scénario et son écart à la référence, la puissance des émetteurs par niveau et par pièce ([exemples/systemes](../exemples/systemes/LISEZMOI.md)) |
+| `systemes` | Les systèmes réels, à la demande (`[energie] chauffage = "pac_air_eau"`... et `[energie.installation]`) : PAC air-eau et air-air au COP de chaque heure, appoint et bivalence, chaudières gaz et fioul, effet Joule, réseau de chaleur et poêles par la méthode 3CL-DPE 2021, climatiseur split, VRV ou groupe d'eau glacée à l'EER de chaque heure ; la puissance de PAC qu'il faudrait à chaque scénario et son écart à la référence (air-eau : régression sur des machines certifiées, hplib, et à côté la matrice par défaut de la méthode Th-BCE, un majorant), la puissance des émetteurs par niveau et par pièce ([exemples/systemes](../exemples/systemes/LISEZMOI.md)) |
 | `emetteur` | L'émetteur de chauffage et sa part rayonnante : radiateurs, plancher chauffant ou soufflage, l'émetteur type de chaque usage |
 | `bilan` | D'où vient la chaleur et où elle part, poste par poste et façade par façade, par mois ; ce que chaque scénario change |
 | `evaporation` | L'eau qu'un mur végétalisé évapore heure par heure (Penman-Monteith verticalisé, Hoffmann et al. 2023) et la température de ses modules |

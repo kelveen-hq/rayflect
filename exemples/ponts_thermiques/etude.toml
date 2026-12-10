@@ -6,10 +6,11 @@
 #
 #     rayflect etude exemples/ponts_thermiques/etude.toml
 #
-# LES PONTS THERMIQUES (table [ponts_thermiques], rayflect.ponts_thermiques) : les 5 liaisons de la 3CL, avec les ψ de
-# son §3.4 selon le type d'isolation, et les longueurs lues sur la géométrie du modèle. Le compte rendu dit, scénario
-# par scénario, chaque liaison (ψ, longueur, W/K) et la part des ponts dans les pertes par l'enveloppe. Pour comparer au
-# même immeuble sans ponts, retirer les 2 lignes de la table : rien d'autre ne change.
+# LES PONTS THERMIQUES (rayflect.ponts_thermiques), comptés dans toute étude : les 5 liaisons de la 3CL, avec les ψ de
+# son §3.4 selon le type d'isolation, et les longueurs lues sur la géométrie du modèle. Le compte rendu en dit 1 ligne
+# (W/K, part des pertes par l'enveloppe) ; le détail, liaison par liaison, est dans `ponts_thermiques` de
+# resultats.json. Pour comparer au même immeuble sans ponts : retirer la table [ponts_thermiques] et écrire
+# ponts_thermiques = false en tête du fichier.
 
 usage = "logement"
 periode = "1989_2000"
@@ -27,7 +28,7 @@ hauteur_d_etage_m = 2.7
 vitrage_m2 = { S = 60.0, N = 40.0, E = 12.0, O = 12.0 }
 
 # Le nombre de logements donne la longueur forfaitaire des refends (3CL p. 33) ; sans lui, les refends ne sont pas
-# comptés, et le compte rendu le dit. Les autres clés, toutes facultatives : murs, plancher_bas, plancher_haut
+# comptés, et le compte rendu le demande. Les autres clés, toutes facultatives : murs, plancher_bas, plancher_haut
 # ("non_isole", "iti", "ite", "itr" pour les murs), menuiseries ("nu_exterieur", "tunnel", "nu_interieur"),
 # dormant_cm (5 ou 10), retour_d_isolant (true ou false).
 [ponts_thermiques]

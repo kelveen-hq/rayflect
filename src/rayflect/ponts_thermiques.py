@@ -1,14 +1,18 @@
-"""Les ponts thermiques de liaison, à la demande : `ponts_thermiques = true` dans l'étude, ou une table du même nom.
+"""Les ponts thermiques de liaison, comptés par défaut depuis le 10/12/2026 ; `ponts_thermiques = false` dans l'étude
+rend l'ancien calcul, qui ne compte que les parois (U × A), avec des fichiers d'entrée identiques à ceux d'avant. Une
+table `[ponts_thermiques]` dit ce qu'on sait (isolation, menuiseries, nombre de logements).
 
-Sans la clé, rien ne change : le modèle ne compte que les parois (U × A), comme avant. Avec elle, les 5 liaisons de la
-méthode 3CL-DPE 2021 sont comptées, chacune avec son coefficient linéique ψ (W/m.K) et sa longueur lue sur la
-géométrie du modèle :
+Les 5 liaisons de la méthode 3CL-DPE 2021 sont comptées, chacune avec son coefficient linéique ψ (W/m.K) et sa longueur
+lue sur la géométrie du modèle :
 
   - plancher bas / mur : le pied des murs extérieurs d'une pièce posée sur le sol, le dehors ou un local non chauffé ;
   - plancher intermédiaire / mur : le pied des murs extérieurs d'une pièce posée sur un autre niveau chauffé ;
   - plancher haut / mur : le haut des murs extérieurs d'une pièce sous un toit ou sous un local non chauffé ;
   - refend / mur : la longueur forfaitaire de la 3CL pour un immeuble de logements, 2 × Hsp × (logements − niveaux),
-    quand le nombre de logements est donné (les cloisons du modèle sont légères : la 3CL les néglige) ;
+    seulement quand le nombre de logements est donné : il n'est dans aucune donnée du modèle, et aucun nombre n'est
+    supposé ; sans lui, le compte rendu le met dans « à demander » (les cloisons du modèle sont légères : la 3CL les
+    néglige). Hsp, la hauteur sous plafond, est la hauteur des pièces du modèle (d'un plancher au suivant) moins
+    l'épaisseur du plancher du modèle (20 cm [H], rayflect.hypotheses) : la 3CL n'en donne pas par défaut ;
   - menuiserie / mur : le tour des fenêtres des murs extérieurs, et celui des portes sans leur seuil.
 
 SOURCE [S] : méthode 3CL-DPE 2021, annexe 1 de l'arrêté du 31 mars 2021, version consolidée « Dernière mise à jour -
@@ -20,6 +24,12 @@ les mêmes que dans la version de février 2021 ; seules les pages ont glissé d
     par l'extérieur (en sous-face) à partir de 2001, les autres planchers sont isolés par l'extérieur ;
   - « les murs en ossature bois sont traités comme des murs à isolation répartie » (p. 33) ; « seuls les murs et
     planchers constitués d'un matériau lourd » portent les ponts de plancher et de refend (p. 35 et 36).
+
+UN USAGE NON RÉSIDENTIEL : la 3CL est la méthode des logements. Les ψ des liaisons plancher / mur et menuiserie / mur
+sont empruntés tels quels [H] ; le refend n'est pas compté (sa longueur forfaitaire compte des logements).
+
+UN BALCON QUI PORTE SON PROPRE PONT (psi_w_m_k ou isolation_du_mur) l'emporte sur la liaison plancher / mur sous sa
+dalle : elle n'est pas comptée ici. Avec `ponts_thermiques` donné explicitement, l'étude est refusée (rayflect.etude).
 
 OÙ VA LE PONT : chaque pièce reçoit la somme de ses ψ × L, posée dans le U de ses murs extérieurs (ΔU = Σ ψ L / aire
 opaque des murs), comme le pont du balcon (rayflect.protections_solaires.Balcon) : la chaleur part bien vers le dehors,
@@ -111,10 +121,11 @@ class PontsThermiques:
 
 
 def lire(donnee) -> Optional[PontsThermiques]:
-    """La clé d'étude : true, false, ou une table. Lève ValueError."""
-    if donnee is None or donnee is False:
+    """La clé d'étude : absente (les ponts par défaut), true, false (l'ancien calcul, sans ponts), ou une table.
+    Lève ValueError."""
+    if donnee is False:
         return None
-    if donnee is True:
+    if donnee is None or donnee is True:
         return PontsThermiques()
     if isinstance(donnee, dict):
         try:
@@ -231,14 +242,47 @@ def _voisine(face) -> Optional[str]:
     return objets[-1] if objets else None
 
 
-def lineaires(modele, non_chauffees: Sequence[str] = ()) -> Dict[str, Dict[str, float]]:
-    """Par pièce chauffée : les longueurs de chaque liaison (m), et l'aire opaque de ses murs extérieurs (m²)."""
+def _segments_a(face_geometrie, z: float):
+    return [s for s in face_geometrie.boundary_segments
+            if abs(s.p1.z - z) < TOLERANCE_M and abs(s.p2.z - z) < TOLERANCE_M]
+
+
+def _cle(segment) -> tuple:
+    """Un côté horizontal, quel que soit son sens : pour reconnaître le haut d'un mur au pied du mur du dessus."""
+    a = (round(segment.p1.x, 2), round(segment.p1.y, 2))
+    b = (round(segment.p2.x, 2), round(segment.p2.y, 2))
+    return (min(a, b), max(a, b), round(segment.p1.z, 2))
+
+
+def sous_un_balcon(modele, balcons: Sequence = ()) -> set:
+    """Les côtés hauts des murs qui portent un balcon dont le pont est compté par le balcon lui-même
+    (rayflect.protections_solaires.Balcon, psi_w_m_k ou isolation_du_mur) : la même règle que sa pose."""
+    from rayflect.protections_solaires import secteur
+
+    cles = set()
+    for balcon in balcons:
+        for piece in modele.rooms:
+            for face in piece.faces:
+                if face.type.name != "Wall" or face.boundary_condition.name != "Outdoors" or not face.apertures:
+                    continue
+                if balcon.orientations is not None and secteur(face.azimuth) not in balcon.orientations:
+                    continue
+                cles |= {_cle(s) for s in _segments_a(face.geometry, face.geometry.max.z)}
+    return cles
+
+
+def lineaires(modele, non_chauffees: Sequence[str] = (), balcons: Sequence = ()) -> Dict[str, Dict[str, float]]:
+    """Par pièce chauffée : les longueurs de chaque liaison (m), et l'aire opaque de ses murs extérieurs (m²).
+
+    `balcons` : les balcons qui portent leur propre pont ; la liaison plancher / mur sous leur dalle n'est pas comptée
+    ici (clé « sous_balcon », pour le dire), le balcon l'emporte."""
+    retires = sous_un_balcon(modele, balcons)
     par_piece: Dict[str, Dict[str, float]] = {}
     for piece in modele.rooms:
         if piece.identifier in non_chauffees:
             continue
         compte = dict.fromkeys(("plancher_bas_sur_le_sol", "plancher_bas_autre", "plancher_intermediaire",
-                                "plancher_haut", "menuiserie", "aire_opaque_m2"), 0.0)
+                                "plancher_haut", "menuiserie", "aire_opaque_m2", "sous_balcon"), 0.0)
         for face in piece.faces:
             if face.type.name != "Wall" or face.boundary_condition.name != "Outdoors":
                 continue
@@ -247,9 +291,17 @@ def lineaires(modele, non_chauffees: Sequence[str] = ()) -> Dict[str, Dict[str, 
             if dessous is not None:
                 cle = {"sol": "plancher_bas_sur_le_sol", "autre": "plancher_bas_autre",
                        "niveau": "plancher_intermediaire"}[dessous]
-                compte[cle] += _horizontale_a(face.geometry, bas)
+                for s in _segments_a(face.geometry, bas):
+                    if cle == "plancher_intermediaire" and _cle(s) in retires:
+                        compte["sous_balcon"] += s.length
+                    else:
+                        compte[cle] += s.length
             if _de_dessus(piece, haut, non_chauffees):
-                compte["plancher_haut"] += _horizontale_a(face.geometry, haut)
+                for s in _segments_a(face.geometry, haut):
+                    if _cle(s) in retires:
+                        compte["sous_balcon"] += s.length
+                    else:
+                        compte["plancher_haut"] += s.length
             compte["menuiserie"] += sum(_perimetre(b.geometry) for b in face.apertures)
             # Une porte : son tour sans le seuil, que la 3CL ne compte pas (p. 37).
             compte["menuiserie"] += sum(_perimetre(p.geometry) - _horizontale_a(p.geometry, p.geometry.min.z)
@@ -259,13 +311,24 @@ def lineaires(modele, non_chauffees: Sequence[str] = ()) -> Dict[str, Dict[str, 
     return par_piece
 
 
+def hauteur_sous_plafond(modele, non_chauffees: Sequence[str] = ()) -> Tuple[float, float]:
+    """(hauteur sous plafond moyenne, hauteur des pièces du modèle) en m : la hauteur d'une pièce du modèle va d'un
+    plancher au suivant ; la hauteur sous plafond en ôte l'épaisseur du plancher du modèle (rayflect.hypotheses,
+    PLANCHER_INTERMEDIAIRE, 20 cm [H])."""
+    from rayflect.hypotheses import PLANCHER_INTERMEDIAIRE
+
+    pieces = [p for p in modele.rooms if p.identifier not in non_chauffees and p.floor_area > 0]
+    plancher = sum(p.floor_area for p in pieces)
+    hauteur = sum(p.volume for p in pieces) / plancher if plancher > 0 else 0.0
+    return max(0.0, hauteur - PLANCHER_INTERMEDIAIRE["epaisseur"]), hauteur
+
+
 def refend_forfaitaire(modele, logements: int, non_chauffees: Sequence[str] = ()) -> Tuple[float, float, int]:
     """(longueur du refend, hauteur sous plafond moyenne, niveaux) : 2 × Hsp × (logements − niveaux) [S] 3CL p. 33,
     nul quand il n'y a pas plus de logements que de niveaux."""
     pieces = [p for p in modele.rooms if p.identifier not in non_chauffees and p.floor_area > 0]
     niveaux = len({round(p.min.z, 1) for p in pieces})
-    plancher = sum(p.floor_area for p in pieces)
-    hsp = sum(p.volume for p in pieces) / plancher if plancher > 0 else 0.0
+    hsp, _hauteur = hauteur_sous_plafond(modele, non_chauffees)
     return max(0.0, 2.0 * hsp * (logements - niveaux)), hsp, niveaux
 
 
@@ -293,14 +356,16 @@ LIAISONS = (("plancher_bas_sur_le_sol", "plancher bas sur le sol / mur"), ("plan
 
 
 def poser(modele, ponts: PontsThermiques, periode: str, parois, usage: str,
-          non_chauffees: Sequence[str] = ()) -> Tuple[List[str], Dict[str, float]]:
-    """Pose les ponts thermiques dans le U des murs extérieurs de chaque pièce. Rend (ce qu'il faut en dire, le
-    décompte en W/K : une clé par liaison, « ponts », « parois » sans les ponts). Lève ValueError."""
+          non_chauffees: Sequence[str] = (), balcons: Sequence = ()) -> Tuple[List[str], Dict[str, float]]:
+    """Pose les ponts thermiques dans le U des murs extérieurs de chaque pièce. Rend (ce qu'il faut en dire : la ligne
+    du compte rendu d'abord, le détail liaison par liaison ensuite ; le décompte en W/K : une clé par liaison,
+    « ponts », « parois » sans les ponts). `balcons` : ceux qui portent leur propre pont, qui l'emporte sur la liaison
+    plancher / mur sous leur dalle. Lève ValueError."""
     from rayflect.protections_solaires import degrader
 
     types = isolations(ponts, periode, parois)
     psi = coefficients(ponts, types, lourd=parois.inertie == "lourde")
-    longueurs = lineaires(modele, non_chauffees)
+    longueurs = lineaires(modele, non_chauffees, balcons)
     parois_w_k = deperditions_des_parois(modele, non_chauffees)
     refend_m, hsp, niveaux = 0.0, 0.0, 0
     if ponts.logements is not None and usage == "logement":
@@ -335,24 +400,32 @@ def poser(modele, ponts: PontsThermiques, periode: str, parois, usage: str,
                                                  "des ponts thermiques")
             face.properties.energy.construction = refaites[cle_refaite]
     ponts_w_k = sum(decompte.values())
-    decompte.update(ponts=ponts_w_k, parois=parois_w_k)
-    dit = [f"ponts thermiques ({SOURCE}) : {ponts_w_k:.0f} W/K, soit {_part(ponts_w_k, parois_w_k)} des pertes par "
-           f"l'enveloppe (parois {parois_w_k:.0f} W/K [D] + ponts) ; posés dans le U des murs extérieurs, pièce par pièce"]
-    dit.append("  isolation retenue : " + " ; ".join(
+    sous_balcon = sum(c["sous_balcon"] for c in longueurs.values())
+    decompte.update(ponts=ponts_w_k, parois=parois_w_k, sous_balcon_m=sous_balcon)
+    residentiel = usage == "logement"
+    if refend_m > 0:
+        refends = f"refends {decompte['refend']:.0f} W/K"
+    elif not residentiel:
+        refends = "refends non comptés (la 3CL ne les chiffre que pour un immeuble de logements)"
+    elif ponts.logements is None:
+        refends = "refends non comptés, faute du nombre de logements"
+    else:
+        refends = "refends nuls, pas plus de logements que de niveaux"
+    ligne = (f"ponts thermiques : {ponts_w_k:.0f} W/K, {_part(ponts_w_k, parois_w_k)} des pertes par l'enveloppe "
+             f"(parois {parois_w_k:.0f} W/K [D]) ; ψ de la 3CL-DPE 2021, §3.4"
+             + ("" if residentiel else ", empruntés aux logements pour un usage non résidentiel [H]")
+             + " ; " + refends
+             + ("" if ponts.menuiseries else f" ; menuiseries {EN_CLAIR[POSITION_PAR_DEFAUT[types['murs'][0]]]} [H]")
+             + (f" ; {sous_balcon:.0f} m de dalle comptés par le balcon" if sous_balcon > 0 else ""))
+    dit = [ligne, "  isolation retenue : " + " ; ".join(
         f"{nom} {EN_CLAIR[types[cle][0]]} ({types[cle][1]})"
         for cle, nom in (("murs", "murs"), ("plancher_bas_sur_le_sol", "plancher sur le sol"),
-                         ("plancher_bas_autre", "autre plancher bas"), ("plancher_haut", "plancher haut"))))
+                         ("plancher_bas_autre", "autre plancher bas"), ("plancher_haut", "plancher haut")))]
     for cle, nom in LIAISONS:
-        if metres[cle] <= 0 and cle != "refend":
-            continue
-        if cle == "refend" and refend_m <= 0:
-            raison = ("nombre de logements non donné ([ponts_thermiques] logements)" if usage == "logement"
-                      and ponts.logements is None else "la 3CL ne le chiffre que pour un immeuble de logements"
-                      if usage != "logement" else "pas plus de logements que de niveaux")
-            dit.append(f"  {nom} : non compté, {raison}")
+        if metres[cle] <= 0:
             continue
         longueur = (f"{metres[cle]:.0f} m [D] géométrie" if cle != "refend" else
-                    f"{metres[cle]:.0f} m = 2 × {hsp:.2f} m (hauteur des pièces du modèle [D]) × ({ponts.logements} "
+                    f"{metres[cle]:.0f} m = 2 × {hsp:.2f} m (hauteur sous plafond [D]) × ({ponts.logements} "
                     f"logements − {niveaux} niveaux) [S] 3CL p. 33")
         dit.append(f"  {nom} : ψ = {psi[cle][0]:g} W/m.K ({psi[cle][1]}) × {longueur} = {decompte[cle]:.0f} W/K")
     return dit, decompte

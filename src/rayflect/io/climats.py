@@ -36,7 +36,9 @@ de leur rapport, comme Belcher le fait ; la rosée suit. La pression ne bouge pa
 des modèles qui la donnent (6 sur 7 pour le soleil).
 
 À SAVOIR. Les données d'Open-Meteo sont sous licence CC BY 4.0, gratuites pour un usage non commercial ; un usage
-commercial demande un abonnement à Open-Meteo. ERA5 relève de la licence Copernicus, les modèles du programme CMIP6.
+commercial demande un abonnement à Open-Meteo : la restriction vient du service, pas de la donnée. ERA5 est diffusé
+sous CC BY (page du jeu « ERA5 hourly data on single levels » du Climate Data Store, lue le 10/12/2026) ; les modèles
+relèvent du programme CMIP6.
 """
 
 from __future__ import annotations

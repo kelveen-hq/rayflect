@@ -220,3 +220,57 @@ def test_l_etude_delegue_et_la_commande_a_son_option(monkeypatch, tmp_path):
     monkeypatch.setattr(etude, "presenter", lambda bilan: "compte rendu")
     assert cli.main(["etude", str(tmp_path / "e.toml"), "--fourchette", "--sortie", str(tmp_path / "s")]) == 0
     assert appels[-1].fourchette_des_occupants is True
+
+
+# --- En option, la loi des bureaux non climatisés (Rijal et al. 2008) au point « mesure » ---
+
+def test_l_option_des_bureaux_joue_la_loi_de_rijal_le_jour():
+    assert fourchette.loi_des_bureaux("bureau", False, True)
+    assert not fourchette.loi_des_bureaux("bureau", False)                       # le défaut : la part fixe
+    assert not fourchette.loi_des_bureaux("bureau", True, True) and not fourchette.loi_des_bureaux("logement", False, True)
+    de_l_etude = fourchette.ouvrants(aeration.Ouvrants(), "mesure", bureaux=True)
+    assert (de_l_etude.loi, de_l_etude.la_assiduite, de_l_etude.part_des_occupants) == (fourchette.BUREAUX, 1.0, None)
+    nuit = fourchette.ouvrants(NUITS, "mesure", bureaux=True)
+    assert (nuit.part_des_occupants, nuit.loi, nuit.loi_en_occupation) == (fourchette.NUIT, None, fourchette.BUREAUX)
+    assert nuit.la_assiduite_en_occupation == 1.0
+    seuils = fourchette.ouvrants(aeration.Ouvrants(seuil_interieur_c=22.0), "mesure", bureaux=True)
+    assert seuils.loi == fourchette.BUREAUX and seuils.seuil_interieur_c == hyp.OUVERTURE_T_INTERIEURE_MIN_C
+    # Une plage « jour et nuit » : la loi aux heures occupées seules, le reste garde ses 60 % des jours et ses seuils.
+    jour_et_nuit = fourchette.ouvrants(aeration.Ouvrants(heures=(0, 24), seuil_interieur_c=22.0), "mesure", bureaux=True)
+    assert (jour_et_nuit.loi, jour_et_nuit.loi_en_occupation) == (None, fourchette.BUREAUX)
+    assert jour_et_nuit.assiduite == fourchette.JOUR and jour_et_nuit.seuil_interieur_c == 22.0
+    jour_et_occupation = fourchette.ouvrants(aeration.Ouvrants(heures=(6, 22), aussi_en_occupation=True), "mesure",
+                                             bureaux=True)
+    assert jour_et_occupation.assiduite == fourchette.JOUR and jour_et_occupation.loi_en_occupation == fourchette.BUREAUX
+    # Les 2 bornes ne changent pas, et ne gardent pas la loi.
+    for point in ("jamais", "toujours"):
+        assert fourchette.ouvrants(NUITS, point, bureaux=True) == fourchette.ouvrants(NUITS, point)
+        assert fourchette.ouvrants(nuit, point).loi_en_occupation is None
+    # Sans l'option : le point mesuré de toujours.
+    assert fourchette.ouvrants(aeration.Ouvrants(), "mesure").assiduite == fourchette.JOUR
+
+
+def test_un_bureau_garde_la_part_fixe_sauf_avec_l_option():
+    bureau = _etude(scenarios=[etude.Scenario("nuits", [NUITS])])
+    assert fourchette.scenarios(bureau, "mesure")[0].elements[0].assiduite_en_occupation == fourchette.JOUR
+    assert fourchette.scenarios(bureau, "mesure")[0].elements[0].loi_en_occupation is None
+    option = _etude(scenarios=[etude.Scenario("nuits", [NUITS])], fourchette_bureaux_loi_de_rijal=True)
+    assert fourchette.scenarios(option, "mesure")[0].elements[0].loi_en_occupation == fourchette.BUREAUX
+    f = fourchette.assembler(_bilans(), ["x"], bureaux=True)
+    assert "rijal" in f["definitions"]["mesure"] and "borne haute" in f["definitions"]["mesure"]
+    assert "rijal" not in fourchette.assembler(_bilans(), ["x"])["definitions"]["mesure"]
+
+
+def test_l_option_se_refuse_hors_d_un_bureau_non_climatise_et_dit_pourquoi(tmp_path):
+    for cles, pourquoi in ((dict(fourchette_des_occupants=False), "sans fourchette"),
+                           (dict(usage="logement"), "hors bureau"), (dict(climatisation=True), "sous climatisation")):
+        with pytest.raises(etude.EtudeInvalide, match=f"fourchette_bureaux_loi_de_rijal : refusé {pourquoi}"):
+            etude.Etude(batiment={"longueur_m": 10.0}, **{"fourchette_des_occupants": True, **cles},
+                        fourchette_bureaux_loi_de_rijal=True)
+    texte = ('fourchette_des_occupants = true\nfourchette_bureaux_loi_de_rijal = {}\n[batiment]\nlongueur_m = 10.0\n'
+             'largeur_m = 8.0\nniveaux = 1\n')
+    (tmp_path / "a.toml").write_text(texte.format("true"), encoding="utf-8")
+    assert etude.lire(tmp_path / "a.toml").fourchette_bureaux_loi_de_rijal is True
+    (tmp_path / "b.toml").write_text(texte.format('"oui"'), encoding="utf-8")
+    with pytest.raises(etude.EtudeInvalide, match="true ou false"):
+        etude.lire(tmp_path / "b.toml")
