@@ -242,6 +242,36 @@ def caler(emprise_m: Sequence[Tuple[float, float]], voisins: Sequence[Voisin], r
                   meilleur.recouvrement >= RECOUVREMENT_MINIMAL)
 
 
+MEME_FORME = 0.8    # [H] 2 contours superposés par leur centre qui se recouvrent à 80 % sont le même bâtiment
+
+
+def sans_son_double(emprise_m: Sequence[Tuple[float, float]], voisins: Sequence[Voisin]) -> Tuple[List[Voisin], List[str]]:
+    """Les voisins, sans celui qui a le mieux la forme du bâtiment étudié, où qu'il soit sur la carte.
+
+    Quand le calage échoue (le bâtiment est à plus de 40 m de la position écrite), son propre contour reste sur
+    la carte, loin de lui, et deviendrait un masque fantôme. Un seul essai par voisin, centres superposés ; un seul
+    voisin écarté, le plus ressemblant : dans une rue de maisons identiques, les autres restent des masques.
+    """
+    from shapely.affinity import translate
+
+    etudie = Polygon(emprise_m)
+    if not etudie.is_valid:
+        etudie = etudie.buffer(0)
+    meilleur, part_meilleure = None, MEME_FORME
+    for voisin in voisins:
+        forme = Polygon(voisin.contour_m)
+        if not forme.is_valid:
+            forme = forme.buffer(0)
+        if not forme.is_empty and 0.8 < forme.area / etudie.area < 1.25:
+            pose = translate(etudie, forme.centroid.x - etudie.centroid.x, forme.centroid.y - etudie.centroid.y)
+            part = _recouvrement(pose, forme)
+            if part >= part_meilleure:
+                meilleur, part_meilleure = voisin, part
+    if meilleur is None:
+        return list(voisins), []
+    return [v for v in voisins if v is not meilleur], [meilleur.identifiant]
+
+
 def deplacer(voisins: Sequence[Voisin], est_m: float, nord_m: float) -> List[Voisin]:
     """Les mêmes voisins, déplacés : sert à ramener la carte dans le repère de la maquette."""
     return [Voisin(v.identifiant, tuple((x + est_m, y + nord_m) for x, y in v.contour_m), v.hauteur_m,
@@ -268,6 +298,10 @@ def entourer(modele, emprise_m: Sequence[Tuple[float, float]], latitude: float, 
         manques.append(
             f"la maquette n'a pas été reconnue sur la carte (meilleur recouvrement {calage.recouvrement:.0%}) : "
             f"sa position est prise telle qu'elle est écrite, à confirmer")
+        tous, doubles = sans_son_double(emprise_m, tous)
+        if doubles:
+            manques.append(f"le bâtiment {doubles[0]} de la carte a la forme de la maquette, plus loin que "
+                           f"la recherche du calage : pris pour le bâtiment lui-même et écartés des masques")
     gardes, bilan = filtrer(tous, emprise_m)
     ombres = masques(gardes, altitude_du_site(tous))
     if z_du_sol_m:

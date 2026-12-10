@@ -11,8 +11,13 @@ connu mais que personne ne l'a encore fait tourner ici.
 
 - Lecture d'une maquette IFC, conversion en bâtiment calculable, zones de façade et noyau.
 - Hypothèses d'usage, d'aération et de parois, chacune avec son origine.
-- Protections : casquette, joues, balcon, lames horizontales et verticales, lames à 2 positions, lames
-  pilotées, BSO à 4 pilotages dont les occupants réels.
+- Ponts thermiques de liaison, sur demande (`ponts_thermiques = true`, rayflect.ponts_thermiques) : les 5 liaisons
+  de la 3CL-DPE 2021, ψ selon le type d'isolation, longueurs lues sur la géométrie, posés dans le U des murs.
+- Protections : casquette, joues, balcon (avec, sur demande, le pont thermique de sa dalle), lames horizontales
+  et verticales, lames à 2 positions, lames pilotées, BSO à 4 pilotages dont les occupants réels, store banne et
+  store vertical en toile.
+- Fermetures existantes : volet roulant, volet battant, persienne, store vénitien extérieur, store intérieur,
+  fermées la nuit ou à la chaleur par les occupants ; résistance ajoutée de la 3CL (rayflect.fermetures).
 - Végétation : arbres, pergola, plante grimpante, avec un feuillage décrit par son indice foliaire.
 - Croissance : un arbre suit la courbe de son essence (tilleul, robinier, platane), une plante grimpante monte
   le long du mur ; une étude compare la même plantation à plusieurs âges.
@@ -29,21 +34,39 @@ connu mais que personne ne l'a encore fait tourner ici.
   que celle demandée est signalée.
 - Puissance à installer : chauffage au jour de base (température à donner, consigne tenue sur la température
   ressentie), pointes de chauffage et de froid de l'année type, par scénario.
+- Systèmes réels, à la demande (`systemes`, exemple `exemples/systemes`) : PAC air-eau et air-air au COP de chaque heure,
+  appoint, bivalence ; chaudières, effet Joule, réseau de chaleur et poêles par la 3CL-DPE 2021 ; climatiseur à l'EER de
+  chaque heure ; puissance de PAC requise par scénario et son écart à la référence ; émetteurs par niveau et par pièce.
 - Émetteur de chauffage : part rayonnante de l'émetteur type de l'usage, ou donnée ; le rayonnement réchauffe les
   parois et compte dans le besoin de chauffage.
 - Variantes de conception : un scénario change le vitrage d'une façade (baies agrandies, bandeau, tout vitré,
   mur plein) ou les parois, et se compare à la maquette.
-- Toiture : couleur du toit, photovoltaïque.
+- Toiture : toit frais (absorption solaire, émissivité, état neuf, vieilli 3 ans ou entretenu ; froid évité, chauffage
+  en plus et net de l'année, `toit_frais`, exemple `exemples/toit_frais` ; manquent la toiture végétalisée et une
+  mesure de ce que rend un nettoyage), photovoltaïque (nappe à plat, rangées inclinées, est-ouest ; production après l'onduleur
+  heure par heure, part consommée sur place et surplus, sans batterie : `autoconsommation`, exemple
+  `exemples/photovoltaique`). Manquent : la batterie, l'éclairage et les ventilateurs dans la consommation, un tarif
+  de rachat lu dans un texte officiel.
 - Ventilation mécanique : simple flux, double flux, surventilation de nuit ; réglable scénario par scénario.
+- Capteur solaire à air en façade, non vitré, tôle perforée ou pleine (à l'essai) : l'air neuf préchauffé, calculé
+  heure par heure après le calcul du bâtiment, chauffage évité borné par le besoin de chaque heure
+  (`capteur_solaire_a_air`, exemple `exemples/capteur_solaire_a_air`, face à la double flux). Manquent : une mesure indépendante de la tôle
+  pleine, l'effet du capteur sur le mur qu'il recouvre, la chaleur stockée d'une heure sur l'autre, la surchauffe
+  d'été de la lame, le rafraîchissement de nuit, le préchauffage d'une pompe à chaleur.
 - Ventilation naturelle : un scénario dit quelles fenêtres s'ouvrent, à quelles heures, et si la pièce est
   traversante. Le débit vient du vent et du tirage, ouvrant par ouvrant.
 - Mur Trombe à lame fermée, en allège, avec tablette ou ouverture d'été ; rejoué contre une cellule mesurée.
 - Sondes géothermiques : un champ posé sur les besoins d'un scénario, la température de l'eau suivie sur
   plusieurs années.
 - Environnement : bâtiments voisins de la BD TOPO de l'IGN, calage de la maquette sur la carte.
+- Bâtiment depuis une adresse (`rayflect releve --adresse`) : contour, hauteur, étages, usage, date et murs
+  mitoyens lus dans la BD TOPO, le RNB et la BDNB, écrits en bâtiment commun ; voir la branche 5 quinquies.
 - Lumière du jour au centre de chaque zone et à 1 m de sa façade la plus vitrée ; trop de lumière et éblouissement.
 - Vérification : 13 cas de la norme ANSI/ASHRAE 140 (masques, ventilation de nuit, serre), 16 cas de dalle,
   le débit des ouvrants et la réponse thermique d'une sonde contre leurs formules.
+- Calculé contre mesuré : 30 bâtiments réels de Gironde (15 immeubles en chaufferie gaz, 15 bureaux au gaz) décrits
+  par leurs chiffres publics de la BDNB et calculés sur l'année réelle de leur relevé ; le banc ne tient pas son
+  critère (voir la branche 6).
 
 ## Branche 0 : une météo qui dise vrai sur l'été
 
@@ -231,8 +254,11 @@ Ce qui manque, avec le moyen connu :
 
 | Composant | Moyen dans le moteur de calcul |
 |---|---|
-| Store banne, store vertical en toile | Store d'EnergyPlus devant la vitre, avec la transmission de la toile |
-| Volet roulant, volet battant | Écran opaque piloté ; isolation de nuit par résistance ajoutée |
+| Toiles mesurées | Les stores en toile prennent des valeurs génériques du jeu de données d'EnergyPlus : aucune mesure de toile (EN 410, EN 14500) n'a été lue |
+| Classes 1 à 3 de NF EN 13125 | La norme n'a pas été lue : seules les classes 4 et 5 se calculent (forme des règles Th-bât) ; sinon `delta_r` |
+| Lumière du jour derrière une fermeture | EnergyPlus garde l'état de la baie du moment où il calcule la lumière du jour : les tableaux de lumière d'un scénario à fermeture sont faux. Piste : un écran d'EnergyPlus (WindowShadingControl), une fois corrigée l'écriture de WindowMaterial:Shade par Honeybee (le champ de la distance à la vitre manque) |
+| Coffre de volet roulant | Son pont thermique et ses fuites d'air ne sont pas comptés |
+| Balcon sur un mur isolé par l'extérieur | Aucun ψ lu pour une dalle qui traverse l'isolant : il se donne |
 | Vitrage à contrôle solaire, film, vitrage électrochrome | Changement de vitrage, fixe ou piloté |
 | Résille, tôle perforée, moucharabieh | Masque à transparence constante, ou store à lames fines |
 | Double peau | Zone tampon vitrée devant la façade |
@@ -266,8 +292,9 @@ Ce qui manque, avec le moyen connu :
 - Les usages santé et local d'activité (30/11/2026, scénarios RE2020 des usages 19 et 24). Restent : la santé de
   jour ou d'hôpital (usages 20 et 21, plus denses : 0,18 et 0,28 occupant/m² à 105 W) et l'industrie en 3 × 8 h
   (usage 23), qui ne sont pas des usages de Rayflect ; la consigne réduite hors occupation de la RE2020 (18 °C en
-  santé, 7 °C en industrie), que Rayflect ne pose que si l'étude la donne, comme pour les autres usages ; l'eau
-  chaude sanitaire, absente de tous les usages ; la dernière semaine de l'année à demi-occupation en industrie.
+  santé, 7 °C en industrie : Th-BCE 2020 p. 25, rangées dans `hypotheses.CONSIGNES_DE_LA_RE2020`), que Rayflect ne
+  pose que si l'étude la donne, comme pour les autres usages ; l'eau chaude sanitaire, absente de tous les usages ; la
+  dernière semaine de l'année à demi-occupation en industrie.
 - La puissance de froid un jour de canicule : la pointe rendue est celle d'un été ordinaire. Un jour de base
   d'été demande que les plannings des protections et des feuillages y soient réglés un par un.
 - La température du sol sous la dalle par le calcul (préprocesseur de dalle d'EnergyPlus, ou ISO 13370) : elle
@@ -298,6 +325,15 @@ l'électricité et du gaz viennent d'Eurostat. Reste à faire :
   bureaux de 1975 à 1988 à Bordeaux, les heures au-dessus de 26 °C baissent de 13 % et le chauffage monte de
   2 % ; sur ceux de 2006 à 2012, le chauffage est multiplié par 3,4, l'étanchéité par défaut de la 3CL étant bien
   moins bonne que l'ancienne hypothèse.
+- Fait le 09/12/2026 : dans une étude climatisée, les fenêtres restent fermées tant qu'il fait plus chaud dehors que
+  la consigne de froid de l'heure (rayflect.aeration) ; avant, la règle de la RE2020 les ouvrait jusqu'à 3 °C de plus
+  dehors que dedans, climatisation en marche. Sur l'étude du guide à toute heure, le froid du tel quel passe de 7 335
+  à 6 886 kWh, celui de la nuit ouverte de 5 338 à 3 540 kWh et sa pointe de 71,4 à 24,2 kW (docs/INSTALLATION.md
+  §4). `fenetres_ouvertes_sous_climatisation = true` rend l'ancienne règle. Les études sans climatisation ne changent
+  pas d'un octet. La température du dehors d'une pointe est celle qu'EnergyPlus a jouée sur l'heure (rayflect.puissance),
+  plus celle du début de l'heure : 28,5 °C au lieu de 27,7 °C sur l'ancienne pointe de la nuit ouverte.
+  Restent à rejouer avec la nouvelle règle les contre-études de exemples/toit_frais (2 lectures, climat, isolation,
+  CSTB, émissivité), calculées le 07/12/2026.
 - Ce qui reste supposé, et pourquoi :
   - la 3CL est écrite pour le logement : rien de publié ne donne de valeurs par défaut pour le tertiaire existant ;
   - la colonne des chauffages « autres » que l'effet Joule, la colonne « immeuble » de la perméabilité, une
@@ -308,17 +344,84 @@ l'électricité et du gaz viennent d'Eurostat. Reste à faire :
   - la surface d'un logement (60 m²) pour le nombre d'occupants ;
   - le facteur solaire d'un vitrage à contrôle solaire, l'épaisseur des parois lourdes, la teinte des murs et
     du toit ;
-  - le rendement des systèmes de chauffage et de climatisation, et les valeurs des modules de sondes, du mur
-    Trombe, de la végétation et de la lecture des plans.
-- Une climatisation aux heures d'occupation seulement, et une consigne de nuit pour le chauffage : aujourd'hui
-  les 2 consignes valent à toute heure.
-- Le rendement d'une pompe à chaleur selon la température du dehors, heure par heure : la courbe existe dans
-  `services/analysis/pac_model`, elle n'est pas branchée.
+  - le rendement des systèmes de chauffage et de climatisation des anciennes clés (`gaz`, `pac`...), à remplacer par
+    une installation décrite (`systemes`), et les valeurs des modules de sondes, du mur Trombe, de la végétation et de
+    la lecture des plans.
+- La consigne réduite longue de la RE2020 pour le chauffage, au-delà de 48 h d'inoccupation (7 °C le week-end d'un
+  bureau, Th-BCE 2020 p. 24) : un seul réduit se pose (`chauffage_reduit_c`, 16 °C dans la RE2020 pour une inoccupation
+  plus courte). Fait le 07/12/2026 : la climatisation en occupation seule (`froid_reduit_c`, 30 °C hors occupation
+  comme la RE2020 avec `"re2020"`). Reste aussi une mise en marche du froid avant l'arrivée des occupants : la relance
+  du matin se fait d'un coup, et compte dans la pointe de froid.
+- Fait le 09/12/2026 (`systemes`) : les systèmes réels, à la demande, sans rien changer aux études qui gardent les
+  anciennes clés (`gaz`, `pac`... au rendement fixe [H]).
+  - PAC air-eau : forme du COP de chaque heure par la régression de Ruhnau et al. (Scientific Data, 2019), selon
+    l'écart entre le départ d'eau (loi d'eau de radiateurs ou de plancher, ou droite donnée par le départ au jour de
+    base) et l'air. PAC air-air : forme de la courbe d'une PAC à détente directe des fichiers d'exemple d'EnergyPlus.
+    Pour l'une et l'autre, niveau réglé sur le SCOP donné, sinon sur celui de la 3CL. Puissance qui baisse par grand
+    froid (courbe d'EnergyPlus), appoint à effet Joule, température de bivalence, pointe électrique.
+  - Chaudières gaz et fioul : rendement de génération de la 3CL (§13.2), valeurs par défaut par type et année, profil de
+    charge conventionnel pondéré par la surpuissance ; effet Joule, chaudière électrique, réseau de chaleur, poêles ;
+    émission, distribution et régulation des tableaux de la 3CL (§12).
+  - Climatiseur split, VRV ou groupe d'eau glacée : EER de chaque heure selon le dehors (courbes d'EnergyPlus), niveau
+    réglé sur 0,95 × SEER (3CL §10.3).
+  - Dimensionnement : la machine est celle de la référence ; chaque scénario rend la puissance de PAC qu'il lui faudrait
+    et son écart au premier, et la puissance des émetteurs par niveau et par pièce au jour de base.
+  - Le module `services/analysis/pac_model` (COP nominal × 0,57 à -7 °C, 0,37 à -15 °C) n'est pas branché : ses
+    facteurs n'ont pas de source lue. Il reste dans le dépôt, sans appelant.
+- Fait le 09/12/2026 (`rentabilite`) : le retour sur investissement sur les coûts que l'étude donne
+  (`[scenario.cout]`), face au premier scénario : dépense d'énergie évitée (chauffage, climatisation, photovoltaïque,
+  capteur solaire à air), gain net, délai simple, valeur actuelle nette si `[energie]` donne le taux d'actualisation et la
+  dérive du prix de l'énergie ; à côté, le retour carbone et l'écart de puissance de générateur requise en kW. Aucun
+  coût, taux ni dérive supposé. Restent : la valeur résiduelle, les remplacements en cours de vie, la dérive de
+  l'entretien, les aides, un prix de machine plus petite (l'écart en kW n'est jamais converti en euros), le retour
+  actualisé en années.
+- Ce qui reste des systèmes :
+  - la régression de Ruhnau vient de données de catalogue de PAC à vitesse fixe (l'article l'écrit) : pas une mesure ;
+    elle ne sert plus qu'à la forme ; une PAC à vitesse variable fait mieux à charge partielle. Une campagne de mesure publique (facteurs de performance
+    annuels en bâtiment existant) la tiendrait ;
+  - le dégivrage de la PAC air-air (modèle séparé d'EnergyPlus, non repris : COP trop haut sous 5 °C environ) ;
+  - la charge partielle et les cycles d'une PAC ou d'un climatiseur ; les auxiliaires (pompes, ventilateurs) ;
+  - la puissance d'une PAC air-eau selon le dehors : la courbe d'une PAC air-air d'EnergyPlus lui sert [H] ;
+  - le VRV prend la courbe du split [H] ; la 3CL, écrite pour le logement, règle le niveau de tous les climatiseurs ;
+  - les chaudières bois (tableau de la 3CL non repris), les PAC eau-eau et géothermiques (la boucle de `sondes` garde
+    un rendement constant), les générateurs d'air chaud et les radiateurs gaz, les cascades de 2 générateurs ;
+  - les valeurs de Th-BCE 2020 et de la norme EN 15316 pour le tertiaire, non lues : la 3CL sert à tous les usages ;
+  - la taille d'un radiateur à eau à sa température de départ, et l'aire de chaque pièce pour des W/m² ;
+  - le photovoltaïque et le capteur solaire à air lisent le rendement saisonnier de la référence, pas celui de chaque
+    heure.
 - Le prix des autres énergies (fioul, bois, propane, réseau de chaleur) : aucun n'est supposé, il se donne.
 - Les facteurs d'émission hors de France, et celui de chaque réseau de chaleur.
 - L'électricité produite par des panneaux en toiture, à déduire de l'électricité achetée.
 - Les autres usages (éclairage, ventilateurs, eau chaude), pour approcher la facture entière et choisir la
   bonne tranche de prix.
+
+## La fourchette des occupants (fait le 09/12/2026, `fourchette`)
+
+`fourchette_des_occupants = true`, ou `rayflect etude --fourchette` : chaque scénario est joué 3 fois, « jamais »
+(personne ne manœuvre), « mesure » (le catalogue `comportements`, la même valeur pour tous les usages), « toujours »
+(à chaque occasion). Sont manœuvrés les fenêtres de l'étude, les ouvrants des scénarios et les BSO manuels, rien
+d'autre. Le compte rendu et `resultats.json` donnent la valeur mesurée et l'étendue [jamais ; toujours] du chauffage,
+du froid, des degrés-heures et des heures au-dessus de 26 °C, et disent si le classement des scénarios tient
+(exemples/comportements/fourchette.toml). Ce qui reste :
+
+- **Le jour, la mesure est celle du logement l'été.** Les fenêtres ouvertes 60 % des jours (RENOPTIM, journées
+  d'occupation, 4 mois d'été) valent pour tout usage et toute l'année [H] : aucune mesure lue ne donne l'ouverture
+  des fenêtres de bureaux en France, ni l'hiver. La loi de Haldi et Robinson (bureaux) reste à l'essai et n'entre pas
+  dans la fourchette.
+- **Une distinction par type de bâtiment** : écartée pour ce lot ; les BSO manuels gardent seulement la population
+  du dépôt, logement ou non.
+- **Un voisin à température donnée** : un mur mitoyen n'échange pas avec le voisin (`io/releve_vers_honeybee`, il
+  est adiabatique). Honeybee sait poser une température de l'autre côté (`OtherSideTemperature`), mais constante
+  toute l'année ; une température qui suit la saison demande de retoucher l'objet `SurfaceProperty:OtherSideCoefficients`
+  d'EnergyPlus (son planning de température). Et la valeur manque : le catalogue a la température mesurée d'une
+  chambre l'hiver (CNL2), aucune l'été, aucune pour un voisin de bureaux. Non fait.
+- **Un niveau au comportement propre** : un élément `ouvrants` vaut pour tout le bâtiment (un seul par scénario,
+  un seul planning `ouvrants_assidus`, toutes les pièces reposées par `aeration.poser`), un BSO manuel de même. Il
+  faudrait une clé `niveau` sur ces 2 éléments (comme celle d'un `appareil`), un planning par élément, plusieurs
+  `ouvrants` par scénario sur des niveaux disjoints, et un point de la fourchette par élément. Non fait.
+- **Une fourchette sous plusieurs climats** se joue (chaque climat a la sienne), mais la comparaison des climats ne
+  montre que le point mesuré.
+- **Les propositions** (`rayflect proposer`) ne jouent pas la fourchette : la clé y est refusée.
 
 ## Branche 5 bis : l'air et le sol, ce qui reste après les lots E et F
 
@@ -397,7 +500,104 @@ le chauffage du bâtiment de 10 % avec le sol à 18 °C (16 434 à 14 759 kWh), 
 (21 246 à 17 815 kWh). Le chauffage des bureaux seuls monte de 16 % et de 40 % : leur plancher donne sur un
 atelier froid. Avant ce lecteur, l'atelier était calculé comme chauffé.
 
+## Branche 5 quinquies : le bâtiment depuis une adresse, ce qui manque
+
+Fait le 09/12/2026 : `io/depuis_adresse` reconstruit le bâtiment d'une adresse française depuis le géocodeur de
+l'IGN, le RNB, la BD TOPO et l'API ouverte de la BDNB (Licence Ouverte 2.0, conditions lues le 09/12/2026), sans
+clé. Mesuré le même jour sur le numéro de l'hôtel de ville de Mérignac : le RNB y rattache 8 bâtiments, le plus
+grand (1 390 m², 11,9 m de haut d'après la BD TOPO) est pris ; la BD TOPO ne dit pas ses étages, la BDNB en dit 3
+pour son groupe de bâtiments ; une étude le joue.
+
+Pas fait, ou limites :
+
+- La part vitrée n'est dans aucune base lue : 0,2 supposé [H] sur chaque façade libre, ou `--part-vitree`. La BDNB
+  porte `pourcentage_surface_baie_vitree_exterieur`, issu d'un DPE ; sa définition n'a pas été trouvée : rapporté,
+  pas repris. Une part par période de construction demanderait une source, non trouvée.
+- Les baies réelles (nombre, place, allège) : le vitrage de chaque façade est réparti en baies régulières.
+- Le choix du bâtiment : sans point de l'adresse dans un des bâtiments que le RNB rattache, le plus grand est pris
+  [H]. Le point de l'adresse est souvent sur la voie : à Mérignac, à 100 m du bâtiment retenu.
+- La BDNB décrit un groupe de bâtiments (une adresse, une parcelle), pas le bâtiment : ses niveaux, son année et
+  son vitrage ne servent qu'à défaut de la BD TOPO, et le disent. Son année (2017 à Mérignac) et son vitrage
+  (« simple vitrage », d'un DPE) sont à confirmer.
+- La définition des champs `hauteur` et `nombre_d_etages` de la BD TOPO n'a pas été relue dans son descriptif de
+  contenu (la page de l'IGN redirige ailleurs, le 09/12/2026) : la hauteur est prise comme celle des murs.
+- Le paramètre `cle_interop_ban` de l'API du RNB répond mais n'est pas décrit dans sa documentation, lue le
+  09/12/2026.
+- Réglé le 09/12/2026 : `io/lecture_batiment_commun` orientait un trait de façade en s'éloignant du centre de
+  l'emprise, ce qui retournait les façades de l'angle rentrant d'un L ou d'un U (baies vers l'intérieur). Le dehors
+  se lit maintenant sur l'emprise orientée ; sur un contour convexe, la normale est la même au bit près, et les
+  bâtiments communs des essais relus donnent le même relevé (`tests/test_facades_rentrantes.py`).
+- Réglé le 09/12/2026 : un bâtiment commun dont la position est lue ou déduite donne le lieu de l'étude avant le
+  point de l'adresse (qui sert encore à la commune) ; des coordonnées données passent toujours avant. Quand le calage
+  des voisins échoue malgré tout, le voisin qui a la forme du bâtiment est écarté des masques
+  (`environnement.sans_son_double`, `tests/test_lieu_du_batiment_commun.py`).
+- Le compte rendu dit la complétude : sur 8 valeurs clés écrites dans `VALEURS_CLES`, combien sont lues dans une
+  base, données, déduites, supposées ou absentes, sans pondération. Hôtel de ville de Mérignac : 4 lues, 2 déduites,
+  2 supposées ou absentes (usage, vitrage).
+- Le chauffage de la preuve (environ 7 700 kWh par an pour 4 169 m² chauffés, 1,8 kWh/m²) n'est pas un défaut de
+  calcul : plateau profond de 1 390 m² par niveau, murs de 2013 à 2020 (U 0,23), et 20,1 W/m² d'apports en
+  occupation (RE2020) qui couvrent l'hiver. Mesuré le 09/12/2026, sans voisins ni autre réglage changé : apports
+  divisés par 2, 27 637 kWh ; période 1975 à 1988, 65 911 kWh. Les apports ne sont lus nulle part, et l'année
+  (2017) vient de la BDNB, qui décrit un groupe de bâtiments : ce sont les 2 valeurs à confirmer d'abord.
+- Un bâtiment en plusieurs morceaux : seul le plus grand est repris. Un mur longé en partie par un voisin reste
+  libre, avec tout son vitrage, et c'est dit.
+- Le toit (genre, pente, teinte), la teinte des murs, l'usage tertiaire précis, le générateur de chauffage : aucune
+  de ces bases ne les dit ; ils se demandent.
+- Les essais rejouent des réponses enregistrées ; le dépôt n'a pas de marque pour un essai qui sort sur le réseau,
+  aucun ne le fait.
+
 ## Branche 6 : la vérification
+
+**Fait le 09/12/2026 : un premier banc calculé contre mesuré** (`verification/consommations_mesurees.py`, méthode et
+critère écrits avant le calcul dans `verification/consommations_mesurees/LISEZMOI.md`). 30 bâtiments de Gironde tirés
+de la BDNB par une règle (empreinte de l'identifiant) : 15 immeubles en chaufferie gaz (gaz relevé des données
+locales de l'énergie du SDES), 15 bureaux au gaz (DPE tertiaire sur factures). Chacun décrit à Rayflect par ses seuls
+chiffres publics (emprise et contour, niveaux, hauteur, année, usage, générateur, part vitrée du DPE), le reste aux
+valeurs par défaut, calculé sur l'année réelle du relevé (ERA5). **Mesuré : le critère ne tient pas.** Médiane du
+rapport calculé / mesuré 0,44 (0,34 en logement, 0,61 en bureau, pour 0,80 à 1,25 visés) ; 20 % des bâtiments à ×1,5
+(50 % visés) ; quartiles 0,17 et 1,21. L'écart suit la période : avant 1975, médiane 0,64 en logement et 1,48 en
+bureau ; en 1975 et après, 0,08 et 0,33. Rayflect calcule 3 à 10 kWh de besoin par m² pour des immeubles de 2008 à
+2017 dont le compteur dit 76 à 209 kWh de chauffage par m² habitable.
+
+Causes probables, non mesurées une à une : les valeurs par défaut par période (U et étanchéité de la 3CL), qui écartent
+trop les périodes entre elles ; les apports du logement (4,9 W/m² jour et nuit) posés sur tout le plancher brut ; la
+consigne de 19 °C ; les pertes d'une chaufferie et de sa boucle, que Rayflect ne connaît pas ; l'eau chaude retirée par
+une fourchette [H] ; des relevés de 2020, année de confinement.
+
+**Fait le 10/12/2026 : les causes, une à une** (`verification/consommations_mesurees_variantes.py`, plan écrit avant
+le calcul en partie 7 du LISEZMOI). 10 bâtiments du banc (5 logements, 5 bureaux, avant et après 1975, les plus petits
+planchers), 6 variantes par les clés d'étude existantes et une à la main (pertes de chaufferie de la 3CL), rien de
+changé dans Rayflect. Mesuré : chaque cause seule double au plus le rapport des logements récents (0,07 à 0,15 au
+mieux) ; toutes ensemble, ils passent à 0,47, les bureaux récents à 1,09, et 5 bâtiments sur 10 entrent dans le
+critère au lieu de 0, avec une consigne de 21 °C et des apports divisés par 2 qui sont des majorants. La rénovation
+supposée du bâti ancien éloigne les logements (0,54 à 0,26). Le bilan de 2 immeubles récents montre que toutes leurs
+pertes d'hiver, sans aucun apport, font 40 et 56 kWh/m² habitable pour 115 et 71 de chaleur utile au compteur : les
+apports (du même ordre que la 3CL) ne suffisent pas à expliquer l'écart. Reste inexpliqué : un facteur 2 sur les
+logements récents, et un bureau de 1850 à ×5.
+
+**Ce qui reste du banc.**
+
+- **Fait le 10/12/2026 : les ponts thermiques**, à la demande (`ponts_thermiques`, ψ de la 3CL-DPE 2021 §3.4 lus dans
+  la version officielle d'octobre 2021), rejoués sur le sous-banc (partie 8 du LISEZMOI). Mesuré : dans le bâti de
+  1975 et après, 27 à 43 % des pertes par l'enveloppe, un besoin de chauffage multiplié par 1,5 à 2,2 ; les logements
+  récents passent de 0,07 à 0,12 seuls, de 0,47 à 0,60 avec toutes les autres causes ; 3 bâtiments sur 10 dans le
+  critère au lieu de 5 avec « tout ». Reste à décider si la clé devient le comportement par défaut (le propriétaire),
+  et à rejouer le banc entier ; la hauteur sous plafond du refend forfaitaire est celle du modèle, plancher compris.
+- Le périmètre du compteur : vérifier qu'un point de livraison de chaufferie ne sert que le bâtiment du groupe BDNB.
+- L'année de construction : 3 immeubles sur 15 ont une année du cadastre que leur DPE contredit ; dire laquelle
+  prendre, avant de rejouer.
+- **Corrigé le 10/12/2026** : `rayflect.io.climats.preparer` réécrivait le fichier météo partagé à chaque calcul (3
+  échecs sur 60). Toutes les écritures du cache passent par `rayflect.cache.deposer` : seulement si le fichier manque
+  ou diffère, par un fichier provisoire renommé d'un coup ; 20 calculs du 10/12, 2 à la fois, sans échec.
+- Le besoin d'eau chaude de la 3CL-DPE 2021 (§11) à la place de la fourchette [H] du retrait.
+- D'autres années que 2020 pour les logements : dans la Gironde, 50 relevés de chaufferie gaz (1 à 3 points de
+  livraison, DPE en chauffage collectif au gaz) sont de 2020, 10 seulement d'une autre année (de 2018 à 2024) ;
+  d'autres départements, d'autres climats.
+- La surface habitable plutôt que le plancher brut dans le modèle ; les voisins qui font de l'ombre ; les bâtiments qui
+  ne sont pas des pavés.
+- Le froid, le confort d'été, les protections solaires : aucun relevé public de bâtiment entier n'a été trouvé pour eux.
+
+**Reste aussi :**
 
 - Des cas d'épreuve pour les protections mobiles et la lumière : la série ANSI/ASHRAE 140 n'en a pas.
 - Les critères d'acceptation de la norme, qui portent sur les écarts entre cas.

@@ -69,6 +69,11 @@ def test_la_convection_iso_ecrit_un_planning_par_famille_de_parois(tmp_path):
     modele = Model("m", rooms=[Room.from_box("salle", 8, 6, 12)])
     texte = exterieur.texte_de_la_convection(modele, _meteo(AIR), tmp_path)
     assert texte.count("SurfaceProperty:ConvectionCoefficients:MultipleSurface") == 3
+    # Les plannings : le nom du fichier seul (un chemin complet à accent n'est pas trouvé), et « No » à « Adjust Schedule
+    # for Daylight Savings » : lus à l'heure normale de la météo, que l'heure d'été d'une étude à l'heure légale ne décale pas.
+    for colonne in (1, 2):
+        assert f"echange_exterieur.csv, {colonne}, 1, 8760, Comma, No, 60, No;" in texte
+    assert str(tmp_path) not in texte
     for famille in ("AllExteriorWalls", "AllExteriorWindows", "AllExteriorRoofs"):
         assert f"{famille}, Outside, Schedule, , " in texte
     lignes = (tmp_path / "echange_exterieur.csv").read_text(encoding="utf-8").splitlines()

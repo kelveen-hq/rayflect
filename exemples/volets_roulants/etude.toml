@@ -1,0 +1,51 @@
+# Les volets roulants d'un logement : le même bâtiment, volets ouverts, puis fermés la nuit, puis aussi le jour quand il
+# fait chaud. Un bâtiment existant a ses fermetures : sans elles, le chauffage de l'état initial est surestimé.
+#
+#     rayflect etude exemples/volets_roulants/etude.toml
+#
+# LE BÂTIMENT : un petit collectif fictif de 2 niveaux à Bordeaux, 20 × 10 m, construit entre 1975 et 1988, l'année
+# type de PVGIS. Double vitrage de la période, Uw 2,6 W/m².K et facteur solaire 0,48 (rayflect.hypotheses). Chauffé au
+# gaz à 19 °C, sans climatisation : l'été se lit en heures au-dessus de 26 °C.
+#
+# LES VOLETS : roulants, PVC, tablier de 12 mm au plus, teinte moyenne. ΔR = 0,19 m².K/W [S : 3CL-DPE 2021, §3.3.3,
+# p. 29] : fermée, la baie passe de 2,6 à 1,74 W/m².K (Th-bât, formule 10). Le détail et les limites : LISEZMOI.md et
+# rayflect/fermetures.py.
+
+usage = "logement"
+periode = "1975_1988"
+ombres_tous_les_n_jours = 30        # 1 pour la version longue
+calculs_en_meme_temps = 2
+
+[lieu]
+latitude = 44.841
+longitude = -0.570
+
+[batiment]
+longueur_m = 20.0
+largeur_m = 10.0
+niveaux = 2
+hauteur_d_etage_m = 3.0
+vitrage_m2 = { S = 30.0, N = 20.0, E = 6.0, O = 6.0 }
+
+[energie]
+chauffage = "gaz"
+
+[[scenario]]
+nom = "volets ouverts"
+
+# Fermés chaque nuit de 21 h à 7 h, à l'heure des occupants [H], toutes les baies.
+[[scenario]]
+nom = "fermés la nuit"
+[[scenario.element]]
+type = "fermeture"
+fermeture = "volet_roulant_pvc"
+
+# Les mêmes, fermés aussi de 9 h à 19 h quand il fait plus de 25 °C dehors [H], sur toutes les baies : une borne haute.
+# Des occupants réels en ferment moins : `part_des_occupants = "renoptim_protections_canicule"` n'en manœuvre que 35 %
+# (rayflect.comportements), la nuit comme le jour.
+[[scenario]]
+nom = "fermés la nuit et à la chaleur"
+[[scenario.element]]
+type = "fermeture"
+fermeture = "volet_roulant_pvc"
+le_jour = "chaleur"

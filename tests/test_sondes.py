@@ -33,7 +33,8 @@ def test_le_fichier_de_la_boucle_porte_le_champ_la_charge_et_les_annees(tmp_path
     assert "0.001500" in texte                                  # 6 sondes à 0,25 litre par seconde
     assert "sol, 2, 2000, 1100, 13.500, 6.000, 30;" in texte    # capacité de 2,2 MJ/m3.K répartie sur 2 000 kg/m3
     assert "eau_glycolee, PropyleneGlycol, , 0.25;" in texte and "UserDefinedFluidType, eau_glycolee" in texte
-    assert str((tmp_path / "charge.csv").resolve()) in texte
+    # Le fichier de la charge est nommé sans son chemin, qu'EnergyPlus ne lit pas quand il est accentué.
+    assert "charge_w, sans_limite, charge.csv, 1, 1," in texte and str(tmp_path) not in texte
     sans_antigel = sondes.texte(sondes.Sondes(antigel=0.0), tmp_path / "charge.csv", 13.5, 6.0)
     assert "Glycol" not in sans_antigel and "boucle, Water, , commande" in sans_antigel
 

@@ -1,0 +1,77 @@
+# Du photovoltaïque sur le toit, heure par heure : ce qu'il produit, ce que le bâtiment en consomme sur place, et ce
+# que les panneaux changent à l'été du dernier niveau, dont ils ombrent le toit.
+#
+# LE BÂTIMENT est celui du guide d'installation (docs/INSTALLATION.md, §4) : des bureaux de 2 niveaux à Bordeaux,
+# 30 × 12 m, construits entre 1975 et 1988, l'année type de PVGIS.
+#
+#     rayflect etude exemples/photovoltaique/etude.toml
+#
+# Chaque scénario photovoltaïque écrit, à côté de resultats.json, `photovoltaique_horaire_<scénario>.csv` : les 8 760
+# heures, en heure normale, de la production après l'onduleur, de la consommation comptée poste par poste, du consommé
+# sur place, du surplus et de l'acheté (rayflect.autoconsommation).
+#
+# CE QUI EST COMPTÉ DANS LA CONSOMMATION : ici, les équipements des bureaux seuls (RE2020, 10,7 W/m² en occupation et
+# 1,1 hors occupation). Le chauffage n'y est pas : sans table [energie], son énergie n'est pas connue. Avec une pompe à
+# chaleur, il s'ajoute heure par heure :
+#
+#     [energie]
+#     chauffage = "pac"                   # le besoin de chaque heure divisé par 3 [H] (rayflect.energie)
+#     prix_electricite_eur_kwh = ...      # sinon le prix moyen d'Eurostat, demandé par le réseau
+#     tarif_du_surplus_eur_kwh = ...      # le prix payé pour le surplus ; aucun n'est supposé, sans lui il vaut 0 €
+#
+# L'éclairage, les ventilateurs, l'eau chaude, les ascenseurs et les serveurs ne sont pas dans le calcul : ils se
+# donnent par `consommation_en_plus_kw` (une puissance constante) ou par un `appareil` avec `electrique = true`.
+
+usage = "bureau"
+periode = "1975_1988"
+ombres_tous_les_n_jours = 1         # 30 pour un premier essai rapide ; l'ombre entre rangées en dépend
+
+[lieu]
+latitude = 44.841
+longitude = -0.570
+
+[batiment]
+longueur_m = 30.0
+largeur_m = 12.0
+niveaux = 2
+hauteur_d_etage_m = 3.0
+vitrage_m2 = { S = 60.0, N = 40.0 }
+
+[[scenario]]
+nom = "tel quel"
+
+# La nappe à plat, l'élément sans réglage : une surface horizontale à 0,3 m au-dessus du toit, la moitié de son aire,
+# au centre [H]. C'est la pose d'avant les rangées : rien n'a changé pour elle.
+[[scenario]]
+nom = "à plat"
+[[scenario.element]]
+type = "photovoltaique"
+
+# Des rangées au sud, inclinées à 30°, de 1 m dans la pente [H], à 0,5 m des bords [H]. La couverture est celle des
+# rangées au sol : 0,5, des rangées tous les 2 m. EnergyPlus calcule l'ombre d'une rangée sur la suivante.
+[[scenario]]
+nom = "sud 30°"
+[[scenario.element]]
+type = "photovoltaique"
+inclinaison_deg = 30
+azimut_deg = 180
+couverture = 0.5
+
+# Les mêmes rangées, serrées : une rangée tous les 1,1 m. Plus de panneaux sur le même toit, plus d'ombre entre eux.
+[[scenario]]
+nom = "sud 30°, serré"
+[[scenario.element]]
+type = "photovoltaique"
+inclinaison_deg = 30
+azimut_deg = 180
+couverture = 0.9
+
+# Est-ouest : chaque rangée a 2 pans dos à dos à 10°, l'un vers l'est, l'autre vers l'ouest. Peu d'ombre entre
+# rangées : on les serre. La production s'étale du matin au soir.
+[[scenario]]
+nom = "est-ouest 10°"
+[[scenario.element]]
+type = "photovoltaique"
+inclinaison_deg = 10
+est_ouest = true
+couverture = 0.9

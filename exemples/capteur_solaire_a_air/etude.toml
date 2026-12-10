@@ -1,0 +1,85 @@
+# Un capteur solaire à air en façade : une tôle sombre au soleil, l'air du dehors préchauffé derrière elle et soufflé
+# dans le bâtiment comme air neuf. Comparé, dans le même tableau, à la ventilation double flux, qui vise le même besoin :
+# la chaleur que coûte l'air neuf.
+#
+# LE BÂTIMENT est celui du guide d'installation (docs/INSTALLATION.md, §4) : des bureaux de 2 niveaux à Bordeaux,
+# 30 × 12 m, construits entre 1975 et 1988, l'année type de PVGIS, chauffés au gaz. La façade avant regarde le sud ; les
+# pignons, de 12 m, regardent l'est et l'ouest. L'air neuf est celui des bureaux : 2,6 m³/h par m² aux heures
+# d'occupation (code du travail, 25 m³/h par occupant), soit environ 1 870 m³/h.
+#
+#     rayflect etude exemples/capteur_solaire_a_air/etude.toml
+#
+# LE CAPTEUR se calcule heure par heure après le calcul du bâtiment (rayflect.capteur_solaire_a_air) : le besoin de
+# chauffage du grand tableau ne le compte pas ; la partie « Capteur solaire à air » du compte rendu dit le chauffage
+# évité, sa part du besoin, la chaleur produite non utilisée, et ce qui n'est pas compté.
+#
+# SANS SURFACE DONNÉE, le capteur est dimensionné sur l'air neuf : 1 m² pour 73,2 m³/h (4 CFM par ft², la règle de la
+# fiche FEMP du laboratoire NREL), soit environ 26 m² ici. Les autres valeurs par défaut, et leur source, sont dites dans
+# le compte rendu : absorption et émissivité 0,9 (une tôle peinte sombre), efficacité d'échange calculée (corrélation
+# de Kutscher). Le ventilateur n'est pas compté : aucune puissance n'est supposée (puissance_specifique_w_m3_h, en W
+# par m³/h, la donne) ; celui de la double flux ne l'est pas non plus.
+
+usage = "bureau"
+periode = "1975_1988"
+ombres_tous_les_n_jours = 1         # 30 pour un premier essai rapide
+
+[lieu]
+latitude = 44.841
+longitude = -0.570
+
+[batiment]
+longueur_m = 30.0
+largeur_m = 12.0
+niveaux = 2
+hauteur_d_etage_m = 3.0
+vitrage_m2 = { S = 60.0, N = 40.0 }
+
+[energie]
+chauffage = "gaz"                   # rendement 0,9 [H] et prix Eurostat : voir le compte rendu
+
+[[scenario]]
+nom = "tel quel"
+
+# La mesure déjà dans Rayflect qui vise le même besoin : l'air neuf réchauffé par l'air extrait, échangeur à 73 %
+# (le minimum du règlement (UE) n° 1253/2014 pour une unité non résidentielle).
+[[scenario]]
+nom = "double flux"
+[[scenario.element]]
+type = "ventilation"
+double_flux = true
+
+# Tôle perforée : l'air traverse la tôle par ses trous, la variante que des mesures indépendantes décrivent. La tôle
+# pleine (tole = "pleine") est À L'ESSAI : son efficacité d'échange est supposée, aucune mesure n'a été lue ; elle n'est
+# pas dans cet exemple.
+[[scenario]]
+nom = "perforé sud"
+[[scenario.element]]
+type = "capteur_solaire_a_air"
+tole = "perforee"
+orientations = ["S"]
+
+[[scenario]]
+nom = "perforé est"
+[[scenario.element]]
+type = "capteur_solaire_a_air"
+tole = "perforee"
+orientations = ["E"]
+
+[[scenario]]
+nom = "perforé ouest"
+[[scenario.element]]
+type = "capteur_solaire_a_air"
+tole = "perforee"
+orientations = ["O"]
+
+# Les 2 ensemble : le capteur préchauffe l'air qui entre dans l'échangeur ; il ne gagne plus que la part de l'écart
+# que l'échangeur laisse (27 %).
+[[scenario]]
+nom = "perforé sud et double flux"
+[[scenario.element]]
+type = "ventilation"
+double_flux = true
+[[scenario.element]]
+type = "capteur_solaire_a_air"
+tole = "perforee"
+orientations = ["S"]

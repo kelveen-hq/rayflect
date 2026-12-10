@@ -35,8 +35,8 @@ Une valeur [H] est à remplacer par celle d'une FDES de la base INIES dès qu'on
 
 CE QUI N'EST PAS COMPTÉ : le transport, la pose, la fin de vie (modules A4, A5, C), les remplacements au long de la
 vie du bâtiment, le carbone stocké dans le bois (il est hors du facteur du bois, comme dans ICE), les plantes, la
-ventilation, les sondes, le mur Trombe, la couleur du toit. Ce qui n'est pas chiffré est dit, jamais compté pour 0
-sans le dire.
+ventilation, les sondes, le mur Trombe, le capteur solaire à air, la couleur du toit. Ce qui n'est pas chiffré est
+dit, jamais compté pour 0 sans le dire.
 """
 
 from __future__ import annotations
@@ -96,7 +96,10 @@ NON_CHIFFRES = {"arbre": "une plantation", "grimpante": "une plantation", "toit"
                 "teinte": "une peinture de façade",
                 "mur_vegetal": "les modules, leur substrat et leur arrosage : donner carbone_kg, d'après la FDES du fabricant",
                 "ouvrants": "aucun matériau ajouté", "ventilation": "une machine", "mur_trombe": "le mur Trombe",
-                "sondes": "les sondes", "apport_horaire": "un apport calculé ailleurs"}
+                "sondes": "les sondes", "apport_horaire": "un apport calculé ailleurs",
+                "capteur_solaire_a_air": "la tôle, la lame d'air et le ventilateur : donner carbone_kg, d'après une FDES",
+                "fermeture": "une fermeture que le bâtiment a déjà : rien d'ajouté",
+                "store_toile": "la toile et son mécanisme : donner carbone_kg, d'après une FDES"}
 
 
 @dataclass(frozen=True)

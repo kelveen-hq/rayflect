@@ -51,13 +51,31 @@ def test_la_pointe_est_celle_du_batiment_entier_a_la_meme_heure():
     zone_a[5000], zone_b[5000] = 1.0, 3.5
     zone_b[200] = 3.9
     temperatures = [10.0] * 8760
-    temperatures[5000] = 31.5
+    temperatures[5000] = temperatures[5001] = 31.5     # l'heure de 8 h à 9 h, à 31,5 °C de bout en bout
     lu = puissance.lire(
         puissance.Annee(_Resultats({"chaud": [_serie(zone_a), _serie(zone_b), _serie([4.0] * 24), _serie([2.5] * 24)]})),
         _meteo(temperatures), puissance.Base(-5.0, "donnée"), "chaud", "froid", 200.0)
     assert lu["pointe_de_chauffage"] == {"kw": 4.5, "quand": "28/7 à 8 h", "dehors_c": 31.5}
     assert lu["chauffage_au_jour_de_base_kw"] == 6.5 and lu["chauffage_au_jour_de_base_w_m2"] == 32
     assert lu["temperature_de_base_c"] == -5.0 and lu["pointe_de_froid"] is None
+
+
+def test_la_temperature_d_une_pointe_est_celle_qu_energyplus_a_jouee_sur_l_heure():
+    """L'heure h va de h:00 à h+1:00 ; à 4 pas, EnergyPlus y joue 0,375 de la météo de h:00 et 0,625 de celle de h+1:00.
+
+    Relevé sur l'étude du guide : la pointe de froid du 13/9 à 11 h, 27,74 °C à 11:00 et 28,97 °C à 12:00 dans la
+    météo, où EnergyPlus donne 28,51 °C dehors. Le compte rendu disait 27,7 °C.
+    """
+    temperatures = [10.0] * 8760
+    temperatures[6131], temperatures[6132] = 27.74, 28.97
+    assert puissance.dehors_de_l_heure(temperatures, 6131) == pytest.approx(28.51, abs=0.005)
+    assert puissance.dehors_de_l_heure(temperatures, 8759) == 10.0         # la dernière heure finit sur la 1re
+    froid = [0.0] * 8760
+    froid[6131] = 71.4
+    lu = puissance.lire(puissance.Annee(_Resultats({"froid": [_serie(froid)]})), _meteo(temperatures), None,
+                        "chaud", "froid", 100.0)
+    assert lu["pointe_de_froid"] == {"kw": 71.4, "quand": "13/9 à 11 h", "dehors_c": 28.5}
+    assert etude._reglages.__code__.co_names.count("PAS_PAR_HEURE") == 1    # le calcul joue bien ces pas
 
 
 def test_sans_jour_de_base_la_puissance_de_base_est_absente_pas_nulle():

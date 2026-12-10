@@ -1,10 +1,14 @@
 """La commande `rayflect` : tout ce que fait l'outil, depuis une seule entrée.
 
     rayflect modele mon_etude.toml        écrit un fichier d'étude à remplir
-    rayflect etude mon_etude.toml         joue l'étude et affiche la comparaison des scénarios
+    rayflect etude mon_etude.toml         joue l'étude et affiche la comparaison des scénarios ; --fourchette :
+                                        chaque scénario selon les occupants, jamais, mesuré, toujours
     rayflect proposer mon_etude.toml      cherche les mesures qui tiennent ses objectifs ([objectifs])
     rayflect releve batiment.ifc          dit ce qui a été lu dans la maquette, et ce qui manque
     rayflect releve rdc.dxf etage.dxf     de même depuis des plans, un par niveau du bas vers le haut
+    rayflect releve --adresse "1 place X, Ville" --sortie batiment.json
+                                        reconstruit le bâtiment de l'adresse depuis des données publiques
+                                        (IGN, RNB, BDNB) et l'écrit en bâtiment commun, à jouer par une étude
     rayflect lieu "12 rue X, Ville"       dit où l'adresse a été trouvée, et ce qu'on sait du lieu : commune,
                                         altitude, zone climatique, température de base (un nom de ville suffit)
     rayflect cache                        dit où sont rangés les fichiers téléchargés
@@ -13,6 +17,7 @@
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import sys
 from pathlib import Path
 
@@ -91,6 +96,8 @@ def _etude(arguments) -> int:
     affichage = Affichage()
     try:
         lue = etude.lire(fichier)
+        if arguments.fourchette:
+            lue = dataclasses.replace(lue, fourchette_des_occupants=True)
         plusieurs = arguments.climats.split(",") if arguments.climats else None
         if plusieurs or isinstance(lue.climat, list):
             rendus = etude.calculer_par_climat(lue, sortie, plusieurs, affichage.dire, affichage.suivre)
@@ -143,6 +150,10 @@ def _releve(arguments) -> int:
     from rayflect import etude
     from rayflect.io import releve
 
+    if arguments.adresse or not arguments.maquette:
+        from rayflect.io import depuis_adresse
+
+        return depuis_adresse.commande(arguments)
     try:
         fichiers = [Path(f).resolve() for f in arguments.maquette]
         lu = etude.relever(etude.Etude(maquette=fichiers[0], plan={"etages": fichiers[1:]}))
@@ -200,6 +211,9 @@ def main(argv=None) -> int:
     c.add_argument("--sortie", help="dossier des résultats (par défaut : sorties/ à côté du fichier d'étude)")
     c.add_argument("--climats", help="joue l'étude sous plusieurs climats et les compare, par exemple "
                                      "type,ete_le_plus_chaud,futur ou type,2003,2022")
+    c.add_argument("--fourchette", action="store_true",
+                   help="joue chaque scénario 3 fois, selon les occupants : jamais, mesuré, toujours (comme "
+                        "fourchette_des_occupants = true dans l'étude)")
     c.set_defaults(action=_etude)
     c = commandes.add_parser("proposer", help="cherche les mesures qui tiennent les objectifs de l'étude ([objectifs])")
     c.add_argument("fichier")
@@ -209,8 +223,12 @@ def main(argv=None) -> int:
     c.add_argument("fichier")
     c.set_defaults(action=_modele)
     c = commandes.add_parser("releve", help="lit une maquette IFC, ou des plans DXF du bas vers le haut")
-    c.add_argument("maquette", nargs="+")
+    c.add_argument("maquette", nargs="*")
     c.add_argument("--dessin", help="pour un plan DXF : écrit un SVG montrant le contour et les baies lus")
+    c.add_argument("--adresse", help="reconstruit le bâtiment de cette adresse depuis des données publiques")
+    c.add_argument("--sortie", help="avec --adresse : le bâtiment commun à écrire (par défaut batiment.json)")
+    c.add_argument("--batiment", help="avec --adresse : l'identifiant RNB ou BD TOPO du bâtiment, s'il y en a plusieurs")
+    c.add_argument("--part-vitree", type=float, help="avec --adresse : la part du mur en verre, de 0 à 0,95")
     c.set_defaults(action=_releve)
     c = commandes.add_parser("lieu", help="cherche une adresse")
     c.add_argument("adresse")

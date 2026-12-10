@@ -1,0 +1,46 @@
+# Les ponts thermiques d'un immeuble de logements, et ce qu'une isolation par l'extérieur leur fait.
+#
+# LE BÂTIMENT : un immeuble de 16 logements sur 4 niveaux à Bordeaux, 30 × 12 m, construit entre 1989 et 2000, l'année
+# type de PVGIS. Ses parois sont celles de la période (méthode 3CL-DPE 2021, zone H2) ; ses murs, dont l'isolation
+# n'est pas dite, sont isolés par l'intérieur, comme la 3CL le prend pour un bâtiment construit à partir de 1975.
+#
+#     rayflect etude exemples/ponts_thermiques/etude.toml
+#
+# LES PONTS THERMIQUES (table [ponts_thermiques], rayflect.ponts_thermiques) : les 5 liaisons de la 3CL, avec les ψ de
+# son §3.4 selon le type d'isolation, et les longueurs lues sur la géométrie du modèle. Le compte rendu dit, scénario
+# par scénario, chaque liaison (ψ, longueur, W/K) et la part des ponts dans les pertes par l'enveloppe. Pour comparer au
+# même immeuble sans ponts, retirer les 2 lignes de la table : rien d'autre ne change.
+
+usage = "logement"
+periode = "1989_2000"
+ombres_tous_les_n_jours = 30        # 1 pour un calcul plus fin des ombres
+
+[lieu]
+latitude = 44.841
+longitude = -0.570
+
+[batiment]
+longueur_m = 30.0
+largeur_m = 12.0
+niveaux = 4
+hauteur_d_etage_m = 2.7
+vitrage_m2 = { S = 60.0, N = 40.0, E = 12.0, O = 12.0 }
+
+# Le nombre de logements donne la longueur forfaitaire des refends (3CL p. 33) ; sans lui, les refends ne sont pas
+# comptés, et le compte rendu le dit. Les autres clés, toutes facultatives : murs, plancher_bas, plancher_haut
+# ("non_isole", "iti", "ite", "itr" pour les murs), menuiseries ("nu_exterieur", "tunnel", "nu_interieur"),
+# dormant_cm (5 ou 10), retour_d_isolant (true ou false).
+[ponts_thermiques]
+logements = 16
+
+[[scenario]]
+nom = "tel quel"
+
+# 12 cm d'isolant posés par l'extérieur : le U des murs baisse, et les ponts des planchers et des refends aussi (la
+# dalle ne traverse plus l'isolant). Les fenêtres sont prises au nu extérieur [H] ; restées au nu intérieur, ajouter
+# menuiseries = "nu_interieur" dans [ponts_thermiques] (0,9 W/m.K sans retour d'isolant).
+[[scenario]]
+nom = "murs isolés par l'extérieur"
+[scenario.parois]
+isolation_des_murs = "exterieure"
+isolant_des_murs_cm = 12

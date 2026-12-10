@@ -1,0 +1,84 @@
+# Un toit frais sur l'année : ce qu'un revêtement clair évite de froid l'été, ce qu'il coûte de chauffage l'hiver, et
+# quand le compte ne tient pas.
+#
+# LE BÂTIMENT est celui du guide d'installation (docs/INSTALLATION.md, §4) : des bureaux de 2 niveaux à Bordeaux,
+# 30 × 12 m, construits entre 1975 et 1988, l'année type de PVGIS. Ici climatisés à 26 °C et chauffés au gaz, pour que
+# l'été et l'hiver se comptent tous 2 en kWh, en euros et en CO2.
+#
+#     rayflect etude exemples/toit_frais/etude.toml
+#
+# LE TOIT D'ORIGINE est celui de la période : U = 0,70 W/m².K (méthode 3CL-DPE 2021, toiture terrasse, zone H2), une
+# face extérieure de teinte moyenne, absorption 0,7 [H, le défaut de Honeybee], émissivité 0,9 (le défaut d'EnergyPlus
+# et de Honeybee [S]).
+#
+# Le compte rendu dit, pour chaque scénario qui change le toit, face au même scénario sans ce changement : le froid
+# évité, le chauffage en plus, le net, les euros et le CO2 évités, la chaleur du toit l'hiver et l'été, et « à savoir »
+# quand le net est négatif ou proche de 0 (rayflect.toit_frais).
+
+usage = "bureau"
+periode = "1975_1988"
+climatisation = true                # 26 °C à toute heure, nuit et week-end compris ; en occupation seule, avec
+                                    # [usage_regle] froid_reduit_c ci-dessous, le froid évité est 2 fois plus faible
+ombres_tous_les_n_jours = 1         # 30 pour un premier essai rapide
+# terrain = "Country"               # le défaut « City » abrite le toit du vent et grossit le gain (LISEZMOI)
+
+[lieu]
+latitude = 44.841
+longitude = -0.570
+
+[batiment]
+longueur_m = 30.0
+largeur_m = 12.0
+niveaux = 2
+hauteur_d_etage_m = 3.0
+vitrage_m2 = { S = 60.0, N = 40.0 }
+
+[energie]
+chauffage = "gaz"                   # rendements [H] et prix Eurostat : voir le compte rendu
+
+# Le chauffage tient 19 °C sans réduit ; un réduit hors occupation baisse le chauffage en plus (LISEZMOI). La
+# climatisation, elle, tient 26 °C à toute heure ; le calcul réglementaire ne climatise qu'en occupation, à 30 °C hors
+# occupation (RE2020, Th-BCE 2020 p. 24) : la 2e lecture du LISEZMOI se joue en ôtant les # des 2 premières lignes.
+# [usage_regle]
+# froid_reduit_c = "re2020"
+# chauffage_reduit_c = 16.0
+
+[[scenario]]
+nom = "tel quel"
+
+# Un revêtement blanc neuf : absorption 0,20 [S : CARB, membrane ou revêtement blanc neuf, réflectance 0,70 à 0,85].
+[[scenario]]
+nom = "toit neuf"
+[[scenario.element]]
+type = "toit"
+etat = "neuf"
+
+# Le même après 3 ans sans entretien : 0,344 par la formule de Sleiman (β = 0,76, source citée dans le code, non relue).
+[[scenario]]
+nom = "toit vieilli"
+[[scenario.element]]
+type = "toit"
+etat = "vieilli"
+
+# Entretenu : aucune source lue ne chiffre ce qu'un nettoyage rend. Sans absorption mesurée après nettoyage
+# (absorption_solaire = ...), Rayflect prend l'absorption neuve : une BORNE HAUTE du gain, dite comme telle.
+[[scenario]]
+nom = "toit entretenu"
+[[scenario.element]]
+type = "toit"
+etat = "entretenu"
+
+# Le toit isolé par 20 cm d'isolant à 0,040 W/m.K [S : Th-U Ex] : U = 0,19 W/m².K.
+[[scenario]]
+nom = "isolé 20 cm"
+[scenario.parois]
+isolant_du_toit_cm = 20
+
+# Le même toit isolé, peint en blanc : il se lit face à « isolé 20 cm », pas face au bâtiment tel quel.
+[[scenario]]
+nom = "isolé, toit neuf"
+[scenario.parois]
+isolant_du_toit_cm = 20
+[[scenario.element]]
+type = "toit"
+etat = "neuf"

@@ -72,6 +72,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import List, Sequence
 
+from rayflect import cache
+
 SIGMA = 5.670374e-8
 LIGNES_D_EN_TETE = 8
 COLONNE_TEMPERATURE, COLONNE_ROSEE, COLONNE_HUMIDITE = 6, 7, 8
@@ -113,11 +115,8 @@ class Controle:
         return not self.defauts
 
 
-def _deposer(chemin: Path, contenu: bytes) -> None:
-    """Écrit d'un coup : plusieurs études peuvent préparer le même lieu en même temps."""
-    provisoire = chemin.with_name(f"{chemin.stem}.{os.getpid()}.tmp")
-    provisoire.write_bytes(contenu)
-    os.replace(provisoire, chemin)
+# Le cache est partagé entre calculs : tout fichier s'y écrit par `cache.deposer` (d'un coup, et seulement s'il change).
+deposer = _deposer = cache.deposer
 
 
 def telecharger_pvgis(latitude: float, longitude: float, dossier, delai_s: float = 120.0) -> Path:
@@ -323,7 +322,8 @@ def reparer_le_ciel(chemin, sortie=None) -> Path:
             emissivite = min(1.0, (0.787 + 0.764 * math.log(max(rosee + 273.15, 200.0) / 273.0)) * nuages)
             donnees[h][COLONNE_CIEL] = f"{emissivite * SIGMA * (temperature + 273.15) ** 4:.2f}"
             donnees[h][COLONNE_ROSEE] = f"{rosee:.2f}"
-    sortie.write_text("\n".join(lignes[:LIGNES_D_EN_TETE] + [",".join(d) for d in donnees]) + "\n", encoding="utf-8")
+    texte = "\n".join(lignes[:LIGNES_D_EN_TETE] + [",".join(d) for d in donnees]) + "\n"
+    deposer(sortie, texte.replace("\n", os.linesep).encode("utf-8"))   # les mêmes octets qu'avant, fins de ligne comprises
     return sortie
 
 

@@ -15,6 +15,8 @@ flowchart TD
     B -->|plans DXF| D[io/lecture_dxf]
     B -->|quelques chiffres| C[io/releve_par_chiffres]
     B -->|bâtiment commun JSON| J[io/lecture_batiment_commun]
+    A[Une adresse<br/>io/depuis_adresse : IGN, RNB, BD TOPO, BDNB] -->|rayflect releve --adresse| JS[bâtiment commun JSON]
+    JS --> J
     J --> R
     I --> R[LE RELEVÉ<br/>io/releve<br/>niveaux, baies, ce qui manque]
     D --> R
@@ -96,23 +98,33 @@ des niveaux, une aire de vitrage par orientation.
 |---|---|---|
 | `maquette`, `[plan]` | Le bâtiment, depuis une maquette IFC, des plans DXF ou un bâtiment commun (JSON) | `io/lecture_ifc`, `io/lecture_dxf`, `io/lecture_batiment_commun` |
 | `[batiment]` | Le bâtiment par ses chiffres, sans maquette ; `niveaux_non_chauffes`, `mitoyennes` | `io/releve_par_chiffres` |
-| `[lieu]` | Une adresse, un nom de ville ou des coordonnées ; en découlent commune, altitude, zone climatique et température de base | `lieu`, `climat` |
+| `[lieu]` | Une adresse, un nom de ville ou des coordonnées ; en découlent commune, altitude, zone climatique et température de base ; une clé inconnue est refusée | `lieu`, `climat` |
 | `usage`, `periode`, `fenetres`, `climatisation`, `consigne` | Qui occupe, depuis quand c'est construit, ce que tient le thermostat | `hypotheses`, `puissance` |
-| `[usage_regle]` | Ce qu'on sait de l'usage au-delà de ses valeurs par défaut | `hypotheses.usage_regle` |
+| `fenetres_ouvertes_sous_climatisation` | Sous climatisation, les fenêtres restent fermées tant qu'il fait plus chaud dehors que la consigne de froid ; `true` rend l'ancienne règle (les seuils de la RE2020 seuls) | `aeration` |
+| `[usage_regle]` | Ce qu'on sait de l'usage au-delà de ses valeurs par défaut ; `chauffage_c` peut nommer une température mesurée du catalogue ; `froid_reduit_c` climatise en occupation seule (`"re2020"` : 30 °C hors occupation) | `hypotheses.usage_regle`, `hypotheses.froid_reduit_retenu`, `comportements` |
+| `type_d_ouvrant` | L'aire que libère l'ouvrant des fenêtres (Th-BCE, tableau 44) : française par défaut | `hypotheses.OUVRANTS`, `aeration` |
 | `[parois]` | Isolant, vitrage, inertie | `hypotheses.Parois` |
-| `[ventilation]` | Double flux, surventilation de nuit | `ventilation` |
+| `ponts_thermiques = true`, ou `[ponts_thermiques]` | Les ponts thermiques de liaison de la 3CL-DPE 2021 (§3.4) : plancher bas, intermédiaire et haut, refend et menuiserie / mur, ψ selon le type d'isolation (donné, sinon celui de la période), longueurs lues sur la géométrie, posés dans le U des murs extérieurs ; `murs`, `plancher_bas`, `plancher_haut`, `menuiseries`, `dormant_cm`, `retour_d_isolant`, `logements` ; sans la clé, rien ne change | `ponts_thermiques` |
+| `[ventilation]` | Double flux et sa récupération (`recuperation`), surventilation de nuit ; une autre clé est refusée | `ventilation`, `etude.Etude.la_vmc` |
 | `[energie]` | L'énergie achetée, pour le CO2 et les euros | `energie` |
+| `[energie] chauffage` parmi `systemes.GENERATEURS`, `[energie.installation]` | Une installation décrite : générateur, émetteur, réseau, années, puissance, SCOP, départ d'eau, climatiseur et SEER ; une clé inconnue est refusée ; sans ces clés, rien ne change | `systemes` |
 | `[dimensionnement]` | La température extérieure de base | `puissance` |
 | `[objectifs]`, `[propositions]` | Les objectifs que `rayflect proposer` cherche à tenir, la palette et ses combinaisons | `propositions` |
 | `[carbone]`, `[scenario.carbone]`, `carbone_kg` | Les facteurs, masses et matériaux du carbone construit ; le total d'une FDES | `carbone` |
+| `[scenario.cout]` ; `[energie] taux_d_actualisation`, `derive_du_prix_de_l_energie` | Le coût d'un scénario (investissement, entretien, durée de vie), le taux et la dérive pour la valeur actuelle nette ; aucun n'est supposé ; une clé inconnue est refusée | `rentabilite` |
 | `[lieu] heure_des_horaires`, `jours_feries`, `fuseau`, `annee_du_calendrier` | L'heure des occupants (légale par défaut, ou normale), leurs jours fériés et l'année de leur calendrier (celle de la météo, sinon 2017) ; la météo reste à l'heure normale | `horloge` |
-| `[lieu] climat` | L'année type, une année réelle, l'été le plus chaud depuis 2000, le climat 2040-2049 ; une liste les compare | `io.climats`, `etude.calculer_par_climat` |
+| `[lieu] climat` | L'année type, une année réelle, l'été le plus chaud depuis 2000, le climat 2040-2049 ; une liste les compare ; le compte rendu dit les jours de canicule de la météo jouée | `io.climats`, `etude.calculer_par_climat`, `canicule` |
 | `[sol]`, `convection_exterieure`, `[lieu] meteo` | Le sol sous le plancher, le vent sur les parois, un fichier météo donné | `exterieur` |
 | `ombres_tous_les_n_jours` | L'espacement du calcul des ombres : 1 jour par défaut, à espacer si le calcul est trop long | `moteur` |
 | `calculs_en_meme_temps` | Combien de scénarios calculer en même temps : la moitié des processeurs du poste par défaut, 1 pour les jouer l'un après l'autre | `moteur` |
-| `[[scenario]]` | Ce qu'on compare : éléments, parois changées, âges d'une plantation | `etude`, et les modules du schéma 2 |
-| élément `ouvrants` | Les fenêtres qu'un scénario ouvre : façades, heures, seuils, traversant ou non | `aeration` |
+| `[[scenario]]` | Ce qu'on compare : éléments, parois changées, âges d'une plantation, consigne de chauffage (`chauffage_c`) | `etude`, et les modules du schéma 2 |
+| élément `ouvrants` | Les fenêtres qu'un scénario ouvre : façades, heures, seuils, traversant ou non, part des jours où l'on ouvre (`assiduite`), en plus de l'occupation (`aussi_en_occupation`), part des fenêtres ouvertes mesurée (`part_des_occupants`), loi selon la température du dehors à l'essai (`loi`) | `aeration`, `comportements` |
+| élément `fermeture` | Une fermeture que le bâtiment a déjà (volet roulant, volet battant, persienne, store vénitien extérieur, store intérieur) : sa résistance ajoutée (3CL, ou `delta_r`, ou classe 4 ou 5), sa couleur, fermée la nuit, le jour à la chaleur ou certains mois, part des jours (`assiduite`) et des baies (`part_des_occupants`) ; une baie à 2 états, ouverte ou fermée | `fermetures`, `comportements` |
+| élément `store_toile` | Un store banne (ombre au-dessus de la baie, transparente à la toile) ou vertical (2e état de la baie), déployé au soleil, en saison ou toujours | `fermetures` |
+| `fourchette_des_occupants`, ou `rayflect etude --fourchette` | Chaque scénario joué 3 fois : personne ne manœuvre, comme mesuré, à chaque occasion ; fenêtres, ouvrants et BSO manuels | `fourchette`, `comportements` |
+| élément `appareil` | Un appareil à heures fixes : puissance, heures, jours, mois, niveau ; plusieurs par scénario | `appareils` |
 | élément `ventilation` | La ventilation mécanique d'un scénario : double flux, surventilation | `ventilation` |
+| élément `capteur_solaire_a_air` | Un capteur solaire à air en façade, tôle perforée, ou pleine à l'essai : orientations, surface ou part de la façade, absorption, émissivité, débit par m², efficacité d'échange, heures de marche, ventilateur ; calculé après le calcul du bâtiment, sur le soleil que reçoivent ses murs | `capteur_solaire_a_air` |
 | élément `mur_trombe` | L'allège des façades visées devient un mur lourd et sombre derrière une vitre | `trombe` |
 | élément `sondes` | Un champ de sondes géothermiques posé sur les besoins du scénario | `sondes` |
 
@@ -136,12 +148,18 @@ Par scénario, dans `resultats.json` et dans le compte rendu :
 | Besoin de chauffage, besoin de froid sensible, froid avec la vapeur condensée | kWh par an | Charges idéales d'EnergyPlus, et radiateur rayonnant pour le chauffage (`emetteur`) |
 | Énergie achetée, CO2, dépense | kWh, kg, euros | `energie` |
 | Chauffage au jour de base, pointes de chauffage et de froid | kW | `puissance` |
+| Avec une installation décrite (clé `systemes`) : énergie achetée par le système, rendement et COP saisonniers, appoint, pointe électrique, EER saisonnier, puissance de la machine et puissance qu'il faudrait à chaque scénario, température de bivalence, écart à la référence, puissance des émetteurs par niveau et par pièce au jour de base | kWh, kW, °C | `systemes`, `energie` |
 | Une plantation dans le temps (`annees`) : taille, ombre végétale mois par mois, degrés-heures, chauffage, lumière, âge par âge | m, part du soleil des baies, °C.h, kWh | `trajectoire` |
 | Carbone des matériaux ajoutés (A1 à A3), élément par élément ; CO2 évité par an et retour | kg CO2e, ans | `carbone` |
+| Avec un coût donné (clé `rentabilite`) : dépense d'énergie évitée, gain net, délai de retour simple, valeur actuelle nette (taux et dérive donnés), écart de puissance requise, retour carbone | €, ans, kW | `rentabilite` |
 | Degrés-heures d'inconfort à la façon de la RE2020, heures au seuil + 1 et + 2 °C, part de la nuit en logement | °C.h et heures par an | `confort` |
 | D'où vient la chaleur et où elle part : murs et baies par façade, toiture, plancher, air, apports, chauffage, froid | kWh par mois et par an | `bilan` |
+| Le toit sur l'année, pour un scénario qui change le toit (clé `toit_frais`) : froid évité ou degrés-heures évités, chauffage en plus, net, euros et CO2 évités avec `[energie]`, chaleur du toit l'hiver et l'été, « à savoir » quand le net est négatif ou proche de 0 | kWh, °C.h, euros, kg | `toit_frais` |
 | Température d'air et température ressentie de chaque pièce chauffée ou occupée, heure par heure (clé `temperatures_horaires`, un fichier CSV par scénario, `temperatures_horaires_<scénario>.csv`, à côté de `resultats.json`) | °C, 8 760 lignes, en heure normale du lieu | `temperatures_horaires` |
-| Production photovoltaïque | kWh par an | `protections_solaires` |
+| Capteur solaire à air, heure par heure (clé `capteur_solaire_a_air`, un fichier CSV par scénario, `capteur_solaire_a_air_horaire_<scénario>.csv`) : besoin de chauffage, chauffage évité (borné par le besoin de chaque heure), part du besoin, chaleur produite et non utilisée, électricité du ventilateur si elle est donnée, par mois et par an ; euros et CO2 avec `[energie]` ; ce qui n'est pas compté | kWh, parts, euros, kg | `capteur_solaire_a_air`, `energie` |
+| Production photovoltaïque en courant continu (clé `production_pv_kwh`) | kWh par an | `protections_solaires` |
+| Photovoltaïque heure par heure, sans batterie (clé `photovoltaique`, un fichier CSV par scénario, `photovoltaique_horaire_<scénario>.csv`) : production après l'onduleur, consommation électrique comptée poste par poste, consommé sur place, surplus, acheté ; autoconsommation et autoproduction, par mois et par an ; achat évité et surplus en euros avec une table `[energie]` | kWh, parts, euros | `autoconsommation`, `energie` |
+| La fourchette des occupants (clé `fourchette_des_occupants`) : par scénario, chauffage, froid, degrés-heures et heures au-dessus de 26 °C mesurés, et leur étendue [jamais ; toujours] ; si le classement des scénarios tient ou s'inverse ; « jamais » et « toujours » joués dans `occupants_jamais` et `occupants_toujours` | kWh, °C.h, heures | `fourchette` |
 | Ce que le scénario change | texte | Chaque module le dit lui-même |
 | Ce qui reste à demander | texte | Relevé, lieu, météo, énergie, dimensionnement |
 | Ce qui a produit le résultat (clé `moteur`) : versions d'EnergyPlus, de Python et des paquets, réglages du calcul, nombre d'avertissements par scénario, nombre de calculs lancés ensemble | texte | `moteur` |
@@ -189,9 +207,11 @@ légale ; EnergyPlus étiquette la même heure par sa fin). Puis `air_c [clé de
   retirer, renommer ou rendre obligatoire une clé change sa version (`resultats.py`).
 - **Une seule heure pour tout ce qui lit l'heure.** La météo, le soleil et les sorties d'EnergyPlus sont à l'heure
   normale ; les plannings des occupants, à l'heure légale. EnergyPlus décale tous les plannings à l'heure d'été,
-  fichiers horaires compris (mesuré) : ceux qui suivent la météo (convection, mur végétal, apport horaire, BSO
-  manœuvrés) sont écrits par `horloge.pour_energyplus`, et ce qui relit les sorties (heures occupées, nuit du
-  logement) les relit par `horloge.occupees` et `heures_legales`, qu'un essai tient égales à ce que le calcul joue.
+  fichiers horaires compris (mesuré) sauf si leur champ « Adjust Schedule for Daylight Savings » vaut No : ceux qui
+  suivent la météo (convection, mur végétal, apport horaire) sont écrits tels quels avec No, et nommés sans leur
+  chemin ; les BSO manœuvrés, écrits par Honeybee, passent par `horloge.pour_energyplus`. Ce qui relit les sorties
+  (heures occupées, nuit du logement) les relit par `horloge.occupees` et `heures_legales`, qu'un essai tient égales
+  à ce que le calcul joue.
 - **Rien de téléchargé n'entre dans le dépôt.** La météo et les cartes vont dans un cache hors dépôt (`cache`).
 
 ## 7. Où regarder pour...
@@ -200,11 +220,14 @@ légale ; EnergyPlus étiquette la même heure par sa fin). Puis `air_c [clé de
 |---|---|
 | Lire un nouveau format de bâtiment | `io/releve.py`, puis un des 4 modules de lecture comme exemple |
 | Lire un bâtiment décrit par un autre logiciel, avec la provenance de chaque valeur | `io/lecture_batiment_commun.py` |
+| Partir d'une adresse, sans maquette : ce qui est lu dans les bases publiques, ce qui est supposé | `io/depuis_adresse.py` |
 | Ajouter une protection solaire | `protections_solaires.py`, et `etude.TYPES` |
 | Changer la façon dont les fenêtres s'ouvrent, ou le débit qui en sort | `aeration.py` |
 | Relancer un second calcul sur les résultats d'un scénario | `sondes.py`, qui le fait pour la boucle de sol |
 | Brancher un calcul fait ailleurs | `apports.py` |
+| Décrire un appareil à heures fixes, sans fichier | `appareils.py` |
 | Déclarer un type depuis un autre paquet, retoucher le fichier d'EnergyPlus, lire une sortie de plus | `extensions.py` |
+| Compter les ponts thermiques, changer un ψ ou une longueur | `ponts_thermiques.py`, ou `[ponts_thermiques]` dans l'étude |
 | Changer une hypothèse d'usage | `hypotheses.py`, ou `[usage_regle]` dans l'étude |
 | Changer l'émetteur de chauffage, sa part rayonnante, ou revenir au seul soufflage par défaut | `emetteur.py` (`EMETTEUR_TYPE`, `EMETTEUR_TYPE_PAR_DEFAUT`), ou `emetteur` et `part_rayonnante` dans l'étude |
 | Changer l'heure, les jours fériés ou l'année du calendrier des occupants | `horloge.py` (`HEURE_PAR_DEFAUT`, `FERIES_PAR_DEFAUT`, `CALENDRIER_DE_LA_METEO`), ou `[lieu]` dans l'étude |

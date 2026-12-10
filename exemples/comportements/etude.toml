@@ -1,0 +1,142 @@
+# Ce que font les occupants : la fourchette d'une solution selon le comportement, plutôt qu'un seul chiffre.
+#
+# LE BÂTIMENT est celui du guide d'installation (docs/INSTALLATION.md, §4) : des bureaux de 2 niveaux à Bordeaux,
+# 30 × 12 m, construits entre 1975 et 1988. Chaque scénario joue UN aléa contre le bâtiment tel quel ; le LISEZMOI
+# les classe par leur écart au cas de référence.
+#
+#     rayflect etude exemples/comportements/etude.toml
+#
+# LES PUISSANCES ET LES PARTS de cet exemple sont des données d'exercice [D], pas des valeurs tirées d'une enquête :
+# pour un vrai bâtiment, elles se mesurent ou se demandent.
+
+usage = "bureau"
+periode = "1975_1988"
+ombres_tous_les_n_jours = 1         # 30 pour un premier essai rapide
+
+[lieu]
+latitude = 44.841
+longitude = -0.570
+
+[batiment]
+longueur_m = 30.0
+largeur_m = 12.0
+niveaux = 2
+hauteur_d_etage_m = 3.0
+vitrage_m2 = { S = 60.0, N = 40.0 }
+
+# La référence : les fenêtres s'ouvrent aux heures de bureau, selon la règle de la RE2020 (au-dessus de 24 °C
+# dedans, s'il fait au moins 14 °C dehors et pas plus de 3 °C de plus que dedans).
+[[scenario]]
+nom = "tel quel"
+
+# LA NUIT. On ouvre en journée comme le bâtiment tel quel, et en partant le soir on laisse ouvert jusqu'au matin, sur
+# la même façade. `aussi_en_occupation` garde l'ouverture de journée : sans lui, les heures de la plage remplaceraient
+# celles de l'étude. L'assiduité ne vaut que pour la nuit.
+[[scenario]]
+nom = "nuits ouvertes, toutes"
+[[scenario.element]]
+type = "ouvrants"
+heures = [18, 8]                    # passe minuit : une nuit, du soir au matin, est une seule unité
+aussi_en_occupation = true
+
+[[scenario]]
+nom = "nuits ouvertes, 1 sur 2"
+[[scenario.element]]
+type = "ouvrants"
+heures = [18, 8]
+aussi_en_occupation = true
+assiduite = 0.5                     # [D] la part des nuits où l'on y pense ; les nuits sont choisies sans hasard
+
+[[scenario]]
+nom = "nuits ouvertes, 2 sur 7"
+[[scenario.element]]
+type = "ouvrants"
+heures = [18, 8]
+aussi_en_occupation = true
+assiduite = 0.2857                  # [D] 2 nuits sur 7
+
+# LE COMPORTEMENT MESURÉ (rayflect.comportements) : la part des fenêtres ouvertes la nuit, mesurée par le CSTB
+# (RENOPTIM, 76 logements collectifs, été 2023) ; ici chaque nuit, et pas 1 nuit sur 3. Mesurée en logement, elle
+# est transposée à des bureaux : le compte rendu le dit.
+[[scenario]]
+nom = "nuits ouvertes, part mesurée en été classique"
+[[scenario.element]]
+type = "ouvrants"
+heures = [18, 8]
+aussi_en_occupation = true
+part_des_occupants = "renoptim_nuit_ete_classique"     # 37 % des fenêtres ouvertes la nuit
+
+[[scenario]]
+nom = "nuits ouvertes, part mesurée en canicule"
+[[scenario.element]]
+type = "ouvrants"
+heures = [18, 8]
+aussi_en_occupation = true
+part_des_occupants = "renoptim_nuit_canicule"          # 50 %
+
+[[scenario]]
+nom = "nuits jamais ouvertes"
+[[scenario.element]]
+type = "ouvrants"
+heures = [18, 8]
+aussi_en_occupation = true
+assiduite = 0                       # [D] personne n'y pense : la journée seule, comme le bâtiment tel quel
+
+[[scenario]]
+nom = "jamais ouvertes"
+[[scenario.element]]
+type = "ouvrants"
+heures = [18, 8]
+assiduite = 0                       # [D] personne n'ouvre, ni la nuit ni le jour
+
+# LE TYPE D'OUVRANT : des oscillo-battants entrouverts en soufflet, qui libèrent 20 % de la baie au lieu de 80 % pour
+# une française (Th-BCE 2020, tableau 44), avec la règle de la RE2020 du bâtiment tel quel.
+[[scenario]]
+nom = "en journée, ouvrants oscillo-battants"
+[[scenario.element]]
+type = "ouvrants"
+type_d_ouvrant = "oscillo_battant"
+
+# L'IDÉE FAUSSE : ouvrir pour « faire de l'air » même quand il fait plus chaud dehors. Les clés existantes suffisent :
+# un écart minimal très négatif laisse ouvert quel que soit le dehors (la référence tolère 3 °C de plus dehors). Les 2
+# scénarios de l'après-midi ouvrent aux mêmes heures : leur écart entre eux est celui de l'idée fausse seule.
+[[scenario]]
+nom = "en journée, même plus chaud dehors"
+[[scenario.element]]
+type = "ouvrants"
+ecart_minimal_k = -50               # ouvert jusqu'à 50 °C de plus dehors : toujours, en pratique
+
+[[scenario]]
+nom = "l'après-midi seulement, même plus chaud dehors"
+[[scenario.element]]
+type = "ouvrants"
+heures = [13, 18]
+ecart_minimal_k = -50
+
+[[scenario]]
+nom = "l'après-midi seulement, s'il fait plus frais dehors"
+[[scenario.element]]
+type = "ouvrants"
+heures = [13, 18]
+ecart_minimal_k = 0                 # ouvert seulement s'il fait plus frais dehors que dedans
+
+# LES APPAREILS : une chaleur à heures fixes, décrite en quelques clés, à l'heure des occupants.
+[[scenario]]
+nom = "un appareil le soir"
+[[scenario.element]]
+type = "appareil"
+nom = "appareil du soir"
+puissance_w = 2000                  # [D] donnée d'exercice : la chaleur cédée aux locaux quand il marche
+heures = [18, 22]
+mois = [6, 8]                       # de juin à août
+niveau = 1                          # à l'étage, sous le toit
+
+[[scenario]]
+nom = "des machines en journée"
+[[scenario.element]]
+type = "appareil"
+nom = "machines"
+puissance_w = 3000                  # [D] donnée d'exercice, pour tout l'étage
+heures = [8, 18]
+jours = "ouvres"
+niveau = 1

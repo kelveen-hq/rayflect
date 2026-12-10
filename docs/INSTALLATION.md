@@ -148,6 +148,30 @@ Sur le poste d'essai, cette étude prend un peu plus d'une minute.
 À la fin s'affichent : ce qui a été supposé et d'où vient chaque valeur, ce qui reste à demander, puis les
 tableaux. Les mêmes résultats sont écrits dans `sorties/essai/resultats.json`, à côté du fichier d'étude.
 
+Climatisée (`climatisation = true`), l'étude tient 26 °C à toute heure, nuit et week-end compris, et le compte rendu le
+dit. Le calcul réglementaire ne climatise qu'en occupation : `[usage_regle] froid_reduit_c = "re2020"` monte la
+consigne à 30 °C hors occupation (méthode Th-BCE 2020, p. 24). Sur cette étude, ombres chaque jour, calculée le
+09/12/2026 avec EnergyPlus 25.2, le besoin de froid en kWh par an :
+
+| Scénario | Froid à toute heure | Froid en occupation seule | Pointe de froid, kW |
+|---|---:|---:|---:|
+| tel quel | 6 886 | 4 494 (−35 %) | 25,7 → 28,2 |
+| casquettes | 5 066 | 3 405 (−33 %) | 23,3 → 25,1 |
+| nuit ouverte | 3 540 | 2 974 (−16 %) | 24,2 → 24,9 |
+| les 2 | 2 766 | 2 390 (−14 %) | 22,1 → 22,6 |
+
+Le chauffage ne change pas (16 338 kWh tel quel). La pointe de froid monte : le bâtiment qui a chauffé la nuit en garde
+la chaleur. Tel quel, elle tombe le 19/7 à 14 h, 37,8 °C dehors.
+
+Climatisée, l'étude ferme les fenêtres tant qu'il fait plus chaud dehors que la consigne de froid de l'heure : elles ne
+laissent entrer que de l'air plus frais que ce que tient la climatisation (rayflect.aeration). Avant le 09/12/2026,
+elles s'ouvraient selon la seule règle de la RE2020, jusqu'à 3 °C de plus dehors que dedans [S], climatisation en
+marche. Sur cette étude, à toute heure, l'ancienne règle donnait 7 335, 5 515, 5 338 et 4 422 kWh de froid, et une
+pointe de 71,4 kW pour la nuit ouverte (le 13/9 à 11 h) : 12,8 m³/s d'air à 28,5 °C entraient par des ouvrants
+traversants, que la climatisation refroidissait et séchait. Les heures à la fois fenêtres ouvertes et froid appelé
+passent de 340 à 231 tel quel, de 452 à 232 nuit ouverte : il en reste, quand l'air du dehors, plus frais que 26 °C,
+ne suffit pas à tenir la consigne. `fenetres_ouvertes_sous_climatisation = true` rend l'ancienne règle.
+
 ## 5. Avec une vraie maquette
 
 ```bash

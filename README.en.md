@@ -81,6 +81,7 @@ outside the repository (`rayflect cache` says where).
 | Typical-year weather, hour by hour, anywhere in Europe, read in universal time and written in local standard time | [PVGIS](https://re.jrc.ec.europa.eu/pvg_tools/en/) 5.3 of the European Commission, through its API | `io/meteo` |
 | Location of an address, municipality, altitude | [IGN](https://geoservices.ign.fr) geocoder and altimetry, France | `lieu` |
 | Neighbouring buildings and their height | IGN's BD TOPO, France | `environnement` |
+| The building at an address: footprint, height, storeys, use, date, party walls | IGN geocoder (BAN), [RNB](https://rnb.beta.gouv.fr), IGN's BD TOPO, CSTB's [BDNB](https://bdnb.io) open API, France | `io/depuis_adresse` |
 | Electricity and gas prices | [Eurostat](https://ec.europa.eu/eurostat) | `energie` |
 | Carbon of materials | ADEME's [Base Empreinte](https://base-empreinte.ademe.fr), and ICE V3 cited by the IStructE; to be replaced by an EPD from the [INIES](https://www.base-inies.fr) database | `carbone` |
 | A real year, hour by hour, since 1950 | ERA5-Land and ERA5 reanalyses from [Copernicus](https://climate.copernicus.eu), through the [Open-Meteo](https://open-meteo.com) archive API | `io/climats` |
@@ -93,6 +94,13 @@ A typical year is a draw of 12 months: moving from PVGIS 5.2 to 5.3 (SARAH3, 200
 guide's study by 17 % in Bordeaux (20,941 to 17,436 kWh, measured on 01/12/2026) without changing the ranking of the
 scenarios. Read absolute figures under the typical year as an order of magnitude and compare scenarios with each
 other; playing real years (`climat = 2022`) gives the spread.
+
+Air-conditioned (`climatisation = true`), the building holds 26 °C at all hours, nights and weekends included: this is
+the default, and the report says so. The French regulatory calculation cools only during occupancy, at 30 °C the rest
+of the time (Th-BCE 2020 method, p. 24 and 25): `[usage_regle] froid_reduit_c = "re2020"` plays it, on the occupants'
+hours, or `froid_reduit_c = 28.0` another setpoint. On the guide's study, the cooling need of the year falls by 33 %;
+on the cool roof example, the cooling avoided by a white roof is halved
+([exemples/toit_frais](exemples/toit_frais/LISEZMOI.md)).
 
 The climate can also be chosen, under the `[lieu]` table: `climat = 2022` (a real year), `"ete_le_plus_chaud"` (the
 hottest summer since 2000), `"futur"` (the typical year morphed towards 2040-2049 by Belcher's method, 2005:
@@ -113,6 +121,7 @@ rayflect etude my_study.toml --climats type,ete_le_plus_chaud,futur    # the sam
 rayflect proposer my_study.toml   # looks for the measures that meet the study's goals ([objectifs])
 rayflect releve building.ifc      # says what was read in the model, and what is missing
 rayflect releve ground_floor.dxf --dessin check.svg    # the same from a plan, with a drawing to check by eye
+rayflect releve --adresse "1 place X, Ville" --sortie batiment.json   # rebuilds the building at a French address
 ```
 
 A study fits in a TOML file that can be replayed and shared. Its format is described at the top of
@@ -120,15 +129,18 @@ A study fits in a TOML file that can be replayed and shared. Its format is descr
 
 | A scenario can... | Element type |
 |---|---|
-| add solar shading | `casquette` (overhang), `joues` (fins), `lames_horizontales`, `lames_verticales`, `lames_saisonnieres`, `lames_pilotees` (louvres), `bso` (external venetian blinds), `balcon` |
+| add solar shading | `casquette` (overhang), `joues` (fins), `lames_horizontales`, `lames_verticales`, `lames_saisonnieres`, `lames_pilotees` (louvres), `bso` (external venetian blinds), `balcon` (and, on request, the thermal bridge of its slab), `store_toile` (fabric awning or vertical fabric blind) |
+| account for the shutters and blinds the building already has, closed at night or on hot days by the occupants (roller or hinged shutters, louvred shutters, external venetian or internal blinds; [exemples/volets_roulants](exemples/volets_roulants/LISEZMOI.md), in French) | `fermeture` |
 | plant | `arbre` (tree), `pergola`, `grimpante` (climber), `mur_vegetal` (planted modules in front of solid walls) |
-| change the roof | `toit`, `photovoltaique` |
+| change the roof | `toit` (cool roof: solar absorptance, emissivity, new, aged or maintained state; the cooling avoided, the extra heating and the net over the year, [exemples/toit_frais](exemples/toit_frais/LISEZMOI.md), in French), `photovoltaique` (flat, in tilted rows or east-west; hourly production, share used on site and surplus) |
 | change a facade's glazing or the walls | `facade`, and the `[scenario.parois]` table |
-| open the windows differently | `ouvrants` |
+| open the windows differently, every day or 1 night out of 2 (`assiduite`), as measured occupants do (`part_des_occupants`), with their window type (`type_d_ouvrant`); `loi`, experimental: the share found open by outdoor temperature, turned into an open area, overstates winter air | `ouvrants` |
 | change mechanical ventilation | `ventilation` |
+| preheat the fresh air with an unglazed solar air collector on a facade, perforated sheet, or plain sheet on trial (its heat-exchange effectiveness is assumed, no independent measurement read: give it from a test) (computed hour by hour after the building simulation: heating avoided, share of the need, unused heat, fan; compared with heat-recovery ventilation in [exemples/capteur_solaire_a_air](exemples/capteur_solaire_a_air/LISEZMOI.md), in French) | `capteur_solaire_a_air` |
 | turn a spandrel into a Trombe wall | `mur_trombe` |
 | size a geothermal borehole field on its needs | `sondes` |
 | receive heat from a calculation made elsewhere | `apport_horaire` |
+| switch on an appliance at set hours: an oven in the evening, machines during the day | `appareil` |
 
 ## What this repository contains
 

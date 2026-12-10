@@ -29,6 +29,82 @@ Les 2 coefficients et les 2 longueurs sont à nous. Ce module les pose pour 2 si
   celui d'une façade.
   Une pièce qui n'a d'ouvrants que d'un côté est traitée comme une seule façade, et le compte rendu le dit.
 
+L'ASSIDUITÉ (`assiduite`, de 0 à 1) : la part des jours où l'on ouvre vraiment. Sans elle (1, le défaut), les
+fenêtres s'ouvrent chaque jour de la plage `heures`. Avec 0,5, 1 jour sur 2 ; avec 2/7 (0,2857), 2 jours sur 7.
+Les jours ouverts se choisissent sans tirage au hasard, comme les BSO des occupants (rayflect.bso_occupants) : les
+unités de la plage (une journée, ou une nuit quand la plage passe minuit, [22, 6] du soir au matin) sont numérotées
+dans l'ordre de l'année, et l'unité de rang n est ouverte quand arrondi((n + 1) . a) dépasse arrondi(n . a). Les jours
+ouverts sont ainsi répartis aussi régulièrement que possible, et le même fichier rend les mêmes jours. Aux heures
+d'occupation (sans `heures`), seuls les jours occupés comptent : 0,5 ouvre 1 jour occupé sur 2, pas 1 jour sur 2 du
+calendrier. Les heures sont celles des occupants (rayflect.horloge) ; une nuit appartient au soir où elle commence.
+La part est une donnée de l'utilisateur : aucune valeur n'est tirée d'une enquête sur les occupants.
+
+AUSSI EN OCCUPATION (`aussi_en_occupation = true`) : un scénario n'a qu'un élément `ouvrants`, et ses heures
+remplacent l'ouverture de l'étude. Pour jouer « on ouvre en journée comme d'habitude, et la nuit 1 fois sur 2 », la
+plage de nuit s'ajoute aux heures d'occupation : celles-ci restent ouvertes chaque jour occupé, l'assiduité ne vaut
+que pour la plage. Les seuils de température sont les mêmes pour les 2. `assiduite_en_occupation` (de 0 à 1, 1 par
+défaut, ou une entrée « part de journées » du catalogue) dit la part des jours occupés où l'on ouvre aussi aux heures
+d'occupation, choisis sans hasard comme ceux de la plage ; c'est elle que joue la fourchette des occupants
+(rayflect.fourchette).
+
+LE TYPE D'OUVRANT (`type_d_ouvrant`) : l'aire que l'ouvrant libère, sur l'aire de la baie, Rouvmax du Th-BCE 2020
+(tableau 44 : française ou anglaise 0,8 ; italienne ou soufflet 0,4 ; oscillo-battant en soufflet 0,2 ; coulissant
+0,4 ; rayflect.hypotheses.OUVRANTS). L'aire ouverte d'une baie vaut Pocc × Rouvmax × l'aire de la baie, comme au
+Th-BCE (Aouvmax = Ab × Rouvmax, pondéré par Pocc) : Pocc, la part des baies qu'un occupant manœuvre, vient de l'usage
+(0,5 en bureau, 0,7 en logement collectif...), Rouvmax du type d'ouvrant. Sans la clé, l'ouvrant est celui de
+l'étude (`type_d_ouvrant`, à la française par défaut) : rien ne change. `part_ouvrable` dit directement la part de
+l'aire de la baie, Pocc et Rouvmax compris : avec elle, le type d'ouvrant ne se donne pas. Le coefficient de
+l'orifice (0,6) et celui du vent (0,025) restent les mêmes pour tous les types [C] : aucune source lue ne les donne
+par type ; un soufflet entrouvert, dont l'air passe par les côtés, en a sans doute d'autres.
+
+LES COMPORTEMENTS MESURÉS (rayflect.comportements) se donnent par leur nom, et le compte rendu cite leur source :
+  - `part_des_occupants` : la part des fenêtres ouvertes à chaque unité de la plage, un nombre de 0 à 1 ou une
+    entrée « part d'état » du catalogue (« renoptim_nuit_ete_classique » : 37 % des fenêtres ouvertes la nuit, en
+    logement). À ne pas confondre avec `part_ouvrable`, la part de l'aire d'une baie que prend son ouvrant. Le débit
+    d'un ouvrant est proportionnel à son aire (vent et tirage, voir plus haut) : p des fenêtres ouvertes rendent p du
+    débit de toutes, et le planning vaut p sur la plage. Les seuils de température restent posés [H] : la part est
+    mesurée sur des nuits d'été, elle ne dit pas qu'on ouvre en hiver ;
+    Une entrée « part d'état selon la canicule » (« renoptim_nuit_selon_canicule ») prend sa part des nuits de
+    canicule quand la nuit commence un jour de canicule de la météo jouée (rayflect.canicule), sa part ordinaire
+    sinon [H : la source repère ses canicules autrement, par la méthode d'Ouzeau et al.] ;
+  - `assiduite` prend aussi le nom d'une entrée « part de journées » ;
+  - `loi`, À L'ESSAI : une loi de la température extérieure, logit(p) = a + b . T (« haldi_robinson_2009 », bureaux
+    de Lausanne). La source donne la part des fenêtres TROUVÉES OUVERTES, petites (90 × 70 cm), basculantes ou
+    ouvertes à tout angle, pas une aire ouverte : Rayflect la traduit en part de l'aire ouvrable [H], hiver compris,
+    et l'air d'hiver en sort surestimé. Sur l'étude du guide (mesuré le 07/12/2026), le chauffage passe de 17 409 kWh
+    (règle de la RE2020) à 31 173 kWh avec des ouvrants à la française, et à 20 474 kWh avec des oscillo-battants
+    (`type_d_ouvrant = "oscillo_battant"`, 25 % de l'aire d'une française). La source ne dit pas quelle part de ses
+    fenêtres était basculée : aucun des 2 chiffres n'est le bon, la loi reste à l'essai. Il manque l'aire
+    réellement ouverte par fenêtre ouverte (l'angle d'ouverture) pour en faire un débit. À chaque heure de la plage
+    (sans `heures` : chaque heure d'occupation), le planning vaut p(T) de la
+    météo de l'étude, à la même heure. LA LOI REMPLACE LES SEUILS DE LA RE2020 : elle a été ajustée sur l'état des
+    fenêtres en toutes saisons, quelle que soit la température intérieure, sans autre condition (Haldi et Robinson
+    2009, p. 546) ; y ajouter les seuils compterait 2 fois la réticence à ouvrir quand il fait frais. Les seuils
+    sont donc ouverts en grand (-100 °C) et l'étude ne peut pas les régler avec une loi. Seul `vent_maximal_m_s`
+    reste. Hors de la plage, la fenêtre est fermée : la source mesure aussi des fenêtres laissées ouvertes en
+    l'absence, Rayflect ne les compte pas [H].
+Une entrée mesurée pour un autre usage que celui de l'étude reste permise ; le compte rendu le dit.
+
+SOUS CLIMATISATION (`climatisation = true`), une fenêtre d'une pièce climatisée reste fermée tant qu'il fait plus chaud
+dehors que la consigne de froid de la pièce à cette heure (26 °C, ou 30 °C hors occupation avec `froid_reduit_c`). Ses
+autres conditions restent : seuils de la RE2020 ou loi, plage, assiduité, part des occupants. Cela vaut pour les
+fenêtres de l'étude, les ouvrants d'un scénario, l'ouverture de nuit (`fenetres = "nuit"`) et les 3 points de la
+fourchette des occupants (rayflect.fourchette). EnergyPlus le décide à chaque pas de temps, sur la température du
+dehors de ce pas de temps et la consigne de l'heure : rien n'est lu dans l'avenir (champ « Maximum Outdoor Temperature
+Schedule Name » de `ZoneVentilation:WindandStackOpenArea`, qui reçoit le planning de la consigne de froid).
+POURQUOI CETTE RÈGLE. Sans elle, la règle de la RE2020 ouvre jusqu'à 3 °C de plus dehors que dedans [S] : faite pour un
+bâtiment sans climatisation, où l'air qui bouge soulage, elle fait entrer de l'air chaud que la climatisation retire
+aussitôt (sur l'étude du guide, ouverte nuit et jour, une pointe de froid de 71,4 kW, 24,2 kW avec cette règle ;
+docs/INSTALLATION.md §4, mesuré le 09/12/2026). Une
+règle sur le froid appelé (« fermer quand la climatisation tourne ») ne se décide qu'avec un pas de retard, puisque le
+froid d'un pas de temps se connaît après lui ; elle ouvre et ferme à chaque pas quand l'air du dehors est chaud. La
+règle retenue ne laisse entrer que de l'air plus frais que la consigne : quand le froid tourne, la pièce est à sa
+consigne, et l'air des fenêtres ne lui apporte pas de chaleur sensible. Il peut lui apporter de la vapeur d'eau, que la
+climatisation condense : elle est comptée dans le froid avec la vapeur. [H : on suppose que l'occupant d'un local
+climatisé ferme quand il fait plus chaud dehors que ce que tient la machine.]
+`fenetres_ouvertes_sous_climatisation = true` revient à l'ancienne règle (les seuils de la RE2020 seuls), pour
+retrouver un résultat d'avant ; refusé sans climatisation, où il ne changerait rien.
+
 CE QUI N'EST PAS MODÉLISÉ : le tirage d'un niveau à l'autre (cage d'escalier, atrium, cheminée), qui demande le
 réseau de flux d'air d'EnergyPlus ; les portes intérieures ; la pluie, le bruit et la sécurité, qui décident
 souvent de l'ouverture réelle ; les occupants, remplacés par une règle de température. Aucun cas normalisé ne
@@ -40,12 +116,13 @@ Chaque valeur porte son origine : [S] lue dans une source, [C] citée sans relec
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import Dict, List, Optional, Tuple
+from dataclasses import dataclass, replace
+import math
+from typing import Dict, List, Optional, Sequence, Tuple, Union
 
 from honeybee_energy.ventcool.control import VentilationControl
 
-from rayflect import hypotheses as hyp, ventilation
+from rayflect import comportements, hypotheses as hyp, ventilation
 from rayflect.io.releve import secteur
 
 COEFFICIENT_D_ORIFICE = 0.6             # [C] orifice à bord vif ; valeur d'usage des guides de ventilation
@@ -53,6 +130,10 @@ COEFFICIENT_D_ORIFICE = 0.6             # [C] orifice à bord vif ; valeur d'usa
 # 0,025 . A . V. Cité de mémoire, non relu à la source.
 EFFICACITE_DU_VENT_UNE_FACADE = 0.025
 ECART_D_AZIMUT_TRAVERSANT_DEG = 90.0    # [H] 2 façades comptent comme opposées à partir de cet écart
+PARTS_D_ETAT = ("part_d_etat", "part_d_etat_selon_canicule")     # les formes que `part_des_occupants` accepte
+DIT_SOUS_CLIMATISATION = ("fenêtres des pièces climatisées fermées tant qu'il fait plus chaud dehors que leur consigne "
+                          "de froid de l'heure [H] : l'air chaud du dehors n'entre pas pendant que la climatisation "
+                          "tourne (fenetres_ouvertes_sous_climatisation = true pour l'ancienne règle)")
 
 
 @dataclass(frozen=True)
@@ -68,6 +149,14 @@ class Ouvrants:
                                                                     # (négatif : il peut faire plus chaud dehors)
     traversant: bool = False
     vent_maximal_m_s: float = 40.0                      # au-delà, on ferme ; 40 : jamais, le défaut d'EnergyPlus
+    assiduite: Union[float, str] = 1.0                  # [H] la part des jours où l'on ouvre ; 1 : chaque jour,
+                                                        # l'ancien comportement ; une donnée, ou une entrée du
+                                                        # catalogue (rayflect.comportements)
+    aussi_en_occupation: bool = False                   # True : ouvert aussi aux heures d'occupation, chaque jour
+    part_des_occupants: Optional[Union[float, str]] = None  # la part des fenêtres ouvertes sur la plage ; None : 1
+    loi: Optional[str] = None                           # une loi du catalogue : la part suit la température du dehors
+    type_d_ouvrant: Optional[str] = None                # None : celui de l'étude (à la française par défaut)
+    assiduite_en_occupation: Union[float, str] = 1.0    # avec aussi_en_occupation : la part des jours occupés ouverts
 
     def __post_init__(self) -> None:
         if self.part_ouvrable is not None and not 0.0 < self.part_ouvrable <= 1.0:
@@ -81,14 +170,115 @@ class Ouvrants:
                 raise ValueError("heures : 2 heures entières de 0 à 24, par exemple [22, 6] ou [0, 24]")
         if not 0.0 < self.vent_maximal_m_s <= 40.0:
             raise ValueError("vent_maximal_m_s : une vitesse de vent, au-dessus de 0 et jusqu'à 40 m/s")
+        if isinstance(self.assiduite, str):
+            comportements.lire(self.assiduite, ("part_de_journees",))
+        elif isinstance(self.assiduite, bool) or not isinstance(self.assiduite, (int, float)) \
+                or not 0.0 <= self.assiduite <= 1.0:
+            raise ValueError("assiduite est la part des jours où l'on ouvre, de 0 (jamais) à 1 (chaque jour), ou le nom "
+                             "d'une entrée du catalogue (rayflect.comportements)")
+        if isinstance(self.part_des_occupants, str):
+            comportements.lire(self.part_des_occupants, PARTS_D_ETAT)
+        elif self.part_des_occupants is not None and (
+                isinstance(self.part_des_occupants, bool) or not isinstance(self.part_des_occupants, (int, float))
+                or not 0.0 < self.part_des_occupants <= 1.0):
+            raise ValueError("part_des_occupants est la part des fenêtres ouvertes, au-dessus de 0 et jusqu'à 1, ou le "
+                             "nom d'une entrée du catalogue ; pour ne jamais ouvrir : assiduite = 0")
+        if self.type_d_ouvrant is not None:
+            if self.type_d_ouvrant not in hyp.OUVRANTS:
+                raise ValueError(f"type_d_ouvrant : « {self.type_d_ouvrant} » inconnu. Connus : {', '.join(hyp.OUVRANTS)}")
+            if self.part_ouvrable is not None:
+                raise ValueError("type_d_ouvrant et part_ouvrable : part_ouvrable dit déjà toute la part de la baie "
+                                 "ouverte, type d'ouvrant compris ; l'un ou l'autre")
+        if self.loi is not None:
+            comportements.lire(self.loi, ("loi_t_exterieure",))
+            if self.part_des_occupants is not None:
+                raise ValueError("loi et part_des_occupants disent tous 2 la part des fenêtres ouvertes : l'un ou l'autre")
+            if self.aussi_en_occupation:
+                raise ValueError("loi : sans heures, elle vaut déjà aux heures d'occupation ; aussi_en_occupation n'y "
+                                 "ajoute rien")
+            seuils = (self.seuil_interieur_c, self.exterieur_minimal_c, self.ecart_minimal_k)
+            if seuils != (hyp.OUVERTURE_T_INTERIEURE_MIN_C, hyp.OUVERTURE_T_EXTERIEURE_MIN_C, hyp.OUVERTURE_ECART_MIN_K):
+                raise ValueError("loi : elle remplace les seuils de température (voir rayflect.aeration) ; ne pas "
+                                 "régler seuil_interieur_c, exterieur_minimal_c ni ecart_minimal_k avec elle")
+        if not isinstance(self.aussi_en_occupation, bool):
+            raise ValueError("aussi_en_occupation : true ou false")
+        if self.aussi_en_occupation and self.heures is None:
+            raise ValueError("aussi_en_occupation s'ajoute à une plage d'heures : donner heures, par exemple [18, 8]")
+        if isinstance(self.assiduite_en_occupation, str):
+            comportements.lire(self.assiduite_en_occupation, ("part_de_journees",))
+        elif isinstance(self.assiduite_en_occupation, bool) or not isinstance(self.assiduite_en_occupation, (int, float)) \
+                or not 0.0 <= self.assiduite_en_occupation <= 1.0:
+            raise ValueError("assiduite_en_occupation est la part des jours occupés où l'on ouvre aux heures "
+                             "d'occupation, de 0 à 1, ou le nom d'une entrée du catalogue (rayflect.comportements)")
+        if self.assiduite_en_occupation != 1.0 and not self.aussi_en_occupation:
+            raise ValueError("assiduite_en_occupation ne vaut qu'avec aussi_en_occupation = true")
 
     def quand(self) -> str:
         if self.heures is None:
             return "en occupation"
-        return "jour et nuit" if tuple(self.heures) == (0, 24) else f"de {self.heures[0]} h à {self.heures[1]} h"
+        plage = "jour et nuit" if tuple(self.heures) == (0, 24) else f"de {self.heures[0]} h à {self.heures[1]} h"
+        return plage + (" et en occupation" if self.aussi_en_occupation else "")
+
+    @property
+    def la_assiduite(self) -> float:
+        """L'assiduité en nombre : la donnée, ou la valeur de l'entrée du catalogue."""
+        if isinstance(self.assiduite, str):
+            return comportements.lire(self.assiduite, ("part_de_journees",)).valeur
+        return float(self.assiduite)
+
+    @property
+    def la_assiduite_en_occupation(self) -> float:
+        """La part des jours occupés ouverts aux heures d'occupation, avec `aussi_en_occupation`, en nombre."""
+        if isinstance(self.assiduite_en_occupation, str):
+            return comportements.lire(self.assiduite_en_occupation, ("part_de_journees",)).valeur
+        return float(self.assiduite_en_occupation)
+
+    @property
+    def la_part(self) -> float:
+        """La part des fenêtres ouvertes sur la plage, quand elle est fixe ; 1 sans `part_des_occupants`."""
+        if isinstance(self.part_des_occupants, str):
+            return comportements.lire(self.part_des_occupants, PARTS_D_ETAT).valeur
+        return 1.0 if self.part_des_occupants is None else float(self.part_des_occupants)
+
+    @property
+    def entrees(self) -> List["comportements.Comportement"]:
+        """Les entrées du catalogue que l'élément nomme."""
+        rendu = []
+        if isinstance(self.assiduite, str):
+            rendu.append(comportements.lire(self.assiduite, ("part_de_journees",)))
+        if isinstance(self.part_des_occupants, str):
+            rendu.append(comportements.lire(self.part_des_occupants, PARTS_D_ETAT))
+        if self.loi is not None:
+            rendu.append(comportements.lire(self.loi, ("loi_t_exterieure",)))
+        if isinstance(self.assiduite_en_occupation, str) and self.assiduite_en_occupation != self.assiduite:
+            rendu.append(comportements.lire(self.assiduite_en_occupation, ("part_de_journees",)))
+        return rendu
+
+    @property
+    def selon_la_canicule(self) -> bool:
+        """Vrai quand la part des occupants change les nuits de canicule."""
+        return (isinstance(self.part_des_occupants, str) and comportements.lire(
+            self.part_des_occupants, PARTS_D_ETAT).forme == "part_d_etat_selon_canicule")
+
+    @property
+    def a_son_planning(self) -> bool:
+        """Vrai quand le planning d'ouverture s'écrit heure par heure (rayflect.aeration._planning_assidu)."""
+        return (self.la_assiduite < 1.0 or self.aussi_en_occupation or self.part_des_occupants is not None
+                or self.loi is not None)
+
+    @property
+    def de_nuit(self) -> bool:
+        """Vrai quand la plage passe minuit : l'unité d'ouverture est alors une nuit, du soir au matin."""
+        return self.heures is not None and self.heures[0] > self.heures[1]
 
 
 COEFFICIENT_DE_TIRAGE = COEFFICIENT_D_ORIFICE / (3.0 * 2.0 ** 0.5)       # [D] voir l'en-tête : 0,141
+AVERTISSEMENT_LOI = (
+    "à savoir : loi à l'essai. Elle donne la part des fenêtres trouvées ouvertes (petites, 90 × 70 cm, basculantes ou "
+    "ouvertes à tout angle), pas une aire ouverte ; Rayflect la traduit en part de l'aire ouvrable [H], hiver compris : "
+    "l'air d'hiver en sort surestimé : sur l'étude du guide, le chauffage passe de 17 409 kWh à 31 173 kWh avec des "
+    "ouvrants à la française, à 20 474 kWh avec des oscillo-battants (mesuré le 07/12/2026)")
+SANS_SEUIL_C = -100.0                   # le bas du domaine d'EnergyPlus pour ces seuils : aucun seuil
 
 
 def efficacite_du_vent(traversant: bool, azimut_de_l_ouvrant_deg: float = 0.0, vent_venant_de_deg: float = 0.0) -> float:
@@ -126,25 +316,196 @@ def est_traversante(baies) -> bool:
     return any(_ecart_d_azimut(a, b) >= ECART_D_AZIMUT_TRAVERSANT_DEG for a in azimuts for b in azimuts)
 
 
-def poser(modele, ouvrants: Ouvrants, usage: hyp.Usage) -> Tuple[str, List[str]]:
+def retenue(rang: int, assiduite: float) -> bool:
+    """L'unité de rang `rang` (0 pour la première) est-elle ouverte ? Sans hasard : arrondi((n + 1) a) > arrondi(n a).
+
+    Sur N unités, le nombre d'ouvertes est arrondi(N a), et 2 unités ouvertes ne sont jamais plus éloignées que
+    nécessaire : 0,5 en ouvre 1 sur 2, en commençant par la première ; 2/7 en ouvre 2 sur 7."""
+    a = round(float(assiduite), 9)              # 2/7 écrit 0,2857142857 : on ne garde pas le bruit des décimales
+    return math.floor((rang + 1) * a + 0.5 + 1e-9) > math.floor(rang * a + 0.5 + 1e-9)
+
+
+def unite(jour, heure: int, heures: Optional[Tuple[int, int]]) -> Optional[int]:
+    """L'unité d'ouverture (le numéro d'un jour, ordinal) où tombe cette heure des occupants, ou None hors de la plage.
+
+    Une plage qui passe minuit ([22, 6]) forme une seule nuit, comptée au soir où elle commence : la règle des
+    appareils (`horloge.jour_de_la_plage`)."""
+    from rayflect import horloge as horloges
+
+    if heures is None:
+        return jour.toordinal()
+    debut = horloges.jour_de_la_plage(jour, heure, tuple(heures))
+    return None if debut is None else debut.toordinal()
+
+
+def ouvertures(ouvrants: Ouvrants, usage: Optional[hyp.Usage], horloge=None,
+               t_exterieure_c: Optional[Sequence[float]] = None, canicule=None) -> Tuple[List[float], int, int]:
+    """Les 8 760 heures (en heure normale, l'ordre de la météo), à la part des fenêtres ouvertes : 1, 0, la part des
+    occupants, ou p(T) de la loi ; le nombre d'unités ouvertes et le nombre d'unités de la plage. Les heures se
+    lisent à l'horloge des occupants (rayflect.horloge) ; la température extérieure, à l'heure de la météo.
+
+    Avec `aussi_en_occupation`, les heures d'occupation sont ouvertes en entier chaque jour occupé, quelle que soit
+    l'assiduité ou la part : elles ne valent que pour la plage. `canicule` (rayflect.canicule) : les jours de canicule
+    de la météo, pour une part qui en dépend ; une unité est de canicule quand son premier jour l'est."""
+    from rayflect import horloge as horloges
+
+    horloge = horloge or horloges.Horloge()
+    occupe: Optional[Sequence[bool]] = None
+    if ouvrants.heures is None:
+        occupe = horloges.occupees(usage or hyp.USAGES["bureau"], horloge)
+    unites: List[Optional[int]] = []
+    for k in range(horloges.HEURES_DE_L_ANNEE):
+        jour, heure = horloge.legale(k)
+        if occupe is not None and not occupe[k]:
+            unites.append(None)
+        else:
+            unites.append(unite(jour, heure, ouvrants.heures))
+    rangs: Dict[int, int] = {}
+    premier_jour: Dict[int, int] = {}
+    for k, u in enumerate(unites):
+        if u is not None and u not in rangs:
+            rangs[u] = len(rangs)
+            premier_jour[u] = k // 24
+    ouvertes = {u for u, rang in rangs.items() if retenue(rang, ouvrants.la_assiduite)}
+    valeurs: List[float] = [1 if u is not None and u in ouvertes else 0 for u in unites]
+    if ouvrants.loi is not None:
+        if t_exterieure_c is None or len(t_exterieure_c) != horloges.HEURES_DE_L_ANNEE:
+            raise ValueError("ouvrants : une loi demande les 8 760 températures extérieures de la météo")
+        entree = comportements.lire(ouvrants.loi, ("loi_t_exterieure",))
+        valeurs = [round(comportements.part_ouverte(entree, t), 4) if v else 0 for v, t in zip(valeurs, t_exterieure_c)]
+    elif ouvrants.selon_la_canicule:
+        entree = comportements.lire(ouvrants.part_des_occupants, PARTS_D_ETAT)
+        jours = set(canicule.jours) if canicule is not None else set()
+        valeurs = [(entree.valeur_canicule if premier_jour[u] in jours else entree.valeur) if v else 0
+                   for v, u in zip(valeurs, unites)]
+    elif ouvrants.la_part < 1.0:
+        valeurs = [ouvrants.la_part if v else 0 for v in valeurs]
+    if ouvrants.aussi_en_occupation:
+        occupe = horloges.occupees(usage or hyp.USAGES["bureau"], horloge)
+        if ouvrants.la_assiduite_en_occupation < 1.0:
+            # Les jours occupés, numérotés dans l'ordre de l'année, retenus sans hasard comme les unités de la plage.
+            jours = [horloge.legale(k)[0].toordinal() if o else None for k, o in enumerate(occupe)]
+            rangs_occupes: Dict[int, int] = {}
+            for j in jours:
+                if j is not None and j not in rangs_occupes:
+                    rangs_occupes[j] = len(rangs_occupes)
+            retenus = {j for j, rang in rangs_occupes.items() if retenue(rang, ouvrants.la_assiduite_en_occupation)}
+            occupe = [j is not None and j in retenus for j in jours]
+        valeurs = [1 if o else v for v, o in zip(valeurs, occupe)]
+    return valeurs, len(ouvertes), len(rangs)
+
+
+PLANNING_ASSIDU = "ouvrants_assidus"
+
+
+def _planning_assidu(ouvrants: Ouvrants, usage, horloge, dossier, t_exterieure_c=None,
+                     canicule=None) -> Tuple[str, List[str]]:
+    """Le planning d'ouverture d'une assiduité inférieure à 1 (son texte d'EnergyPlus), et ce que le compte rendu en
+    dit. Le fichier des 8 760 heures est écrit dans `dossier`, celui du fichier d'EnergyPlus, nommé sans son chemin
+    (`horloge.planning_des_occupants`, le même que pour les appareils)."""
+    from rayflect import horloge as horloges
+
+    valeurs, ouvertes, toutes = ouvertures(ouvrants, usage, horloge, t_exterieure_c, canicule)
+    planning = horloges.planning_des_occupants(valeurs, dossier, PLANNING_ASSIDU, f"{PLANNING_ASSIDU}_part", "ouvert",
+                                               horloge)
+    quoi = ("nuits", "nuit") if ouvrants.de_nuit else ("jours occupés", "jour occupé") if ouvrants.heures is None \
+        else ("jours", "jour")
+    dit: List[str] = []
+    a = ouvrants.la_assiduite
+    d_ou = "entrée du catalogue" if isinstance(ouvrants.assiduite, str) else "donnée de l'étude"
+    if a <= 0:
+        dit.append(f"assiduité de 0, {d_ou} : fenêtres jamais ouvertes, 0 {quoi[0]} sur {toutes}")
+    elif a < 1:
+        tous_les = f"{1 / a:.3g}".replace(".", ",")
+        dit.append(f"assiduité de {a:g}, {d_ou} : fenêtres ouvertes {ouvertes} {quoi[0]} sur {toutes}, réparties sans "
+                   f"hasard dans l'année (1 {quoi[1]} sur {tous_les} en moyenne)")
+    if ouvrants.aussi_en_occupation and ouvrants.la_assiduite_en_occupation < 1.0:
+        d_ou = ("entrée du catalogue" if isinstance(ouvrants.assiduite_en_occupation, str) else "donnée de l'étude")
+        dit.append(f"aux heures d'occupation : fenêtres ouvertes {100 * ouvrants.la_assiduite_en_occupation:g} % des "
+                   f"jours occupés, {d_ou}, choisis sans hasard, les seuils de température en plus")
+    if ouvrants.loi is not None:
+        dans_la_plage = [v for v, u in zip(valeurs, ouvertures(replace(ouvrants, loi=None), usage, horloge)[0]) if u]
+        moyenne = sum(dans_la_plage) / len(dans_la_plage) if dans_la_plage else 0.0
+        dit.append(f"part des fenêtres ouvertes selon la température extérieure de chaque heure, par la loi « "
+                   f"{ouvrants.loi} » : {100 * moyenne:.0f} % en moyenne sur les heures de la plage ; elle remplace les "
+                   f"seuils de température de la RE2020")
+        dit.append(AVERTISSEMENT_LOI)
+    elif ouvrants.selon_la_canicule:
+        entree = comportements.lire(ouvrants.part_des_occupants, PARTS_D_ETAT)
+        if canicule is None or not canicule.detectee:
+            dit.append(f"à savoir : les nuits de canicule ne sont pas repérées dans cette météo (voir le compte rendu "
+                       f"de la météo) : la part des nuits ordinaires, {100 * entree.valeur:g} %, vaut toute l'année")
+        else:
+            nuits = len(canicule.jours)
+            dit.append(f"part des fenêtres ouvertes sur la plage : {100 * entree.valeur:g} % les nuits ordinaires, "
+                       f"{100 * entree.valeur_canicule:g} % les {nuits} nuits qui commencent un jour de canicule de la "
+                       f"météo [H : la source repère ses canicules par la méthode d'Ouzeau et al., Rayflect par les "
+                       f"indicateurs biométéorologiques], les seuils de température en plus [H]")
+    elif ouvrants.part_des_occupants is not None:
+        d_part = "entrée du catalogue" if isinstance(ouvrants.part_des_occupants, str) else "donnée de l'étude"
+        dit.append(f"part des fenêtres ouvertes sur la plage : {100 * ouvrants.la_part:g} %, {d_part}, chaque unité "
+                   f"ouverte, les seuils de température en plus [H]")
+    for entree in ouvrants.entrees:
+        dit.append(comportements.dire(entree))
+        avertir = comportements.avertissement(entree, getattr(usage, "nom", None))
+        if avertir:
+            dit.append(avertir)
+    return planning, dit
+
+
+def poser(modele, ouvrants: Ouvrants, usage: hyp.Usage, horloge=None, dossier=None,
+          t_exterieure_c: Optional[Sequence[float]] = None, canicule=None,
+          type_par_defaut: str = "francaise", fermer_sous_climatisation: bool = False) -> Tuple[str, List[str]]:
     """Remplace l'ouverture des fenêtres du modèle. À appeler après `hypotheses.appliquer`.
 
+    `fermer_sous_climatisation` : dans une étude climatisée, les fenêtres d'une pièce climatisée restent fermées tant
+    qu'il fait plus chaud dehors que sa consigne de froid de l'heure (voir l'en-tête, SOUS CLIMATISATION).
+
+    `horloge` (rayflect.horloge) : l'heure des occupants, qui fait les jours ouverts quand l'assiduité est
+    inférieure à 1 ; sans elle, l'heure normale et l'année de convention. `dossier` : celui du fichier d'EnergyPlus,
+    où s'écrit alors le planning des jours ouverts ; il le faut quand l'assiduité est inférieure à 1.
+    `t_exterieure_c` : les 8 760 températures extérieures de la météo, pour une `loi`. `canicule` : les jours de
+    canicule de la météo (rayflect.canicule). `type_par_defaut` : le type d'ouvrant de l'étude.
     Rend (le texte à ajouter au fichier d'EnergyPlus, ce que le compte rendu doit en dire).
     """
-    if ouvrants.heures is None:
+    dit_assidu: List[str] = []
+    texte_du_planning = ""
+    planning = None
+    if ouvrants.a_son_planning:
+        if dossier is None:
+            raise ValueError("ouvrants : ce planning (assiduité, part, loi, aussi_en_occupation) demande le dossier "
+                             "du calcul")
+        texte_du_planning, dit_assidu = _planning_assidu(ouvrants, usage, horloge, dossier, t_exterieure_c, canicule)
+    elif ouvrants.heures is None:
         planning = hyp._occupation(usage, 1.0, 0.0, "ouvrants_en_occupation")
     else:
         planning = ventilation._heures(*ouvrants.heures, "ouvrants_aux_heures")
+    type_d_ouvrant = ouvrants.type_d_ouvrant or type_par_defaut
+    if type_d_ouvrant not in hyp.OUVRANTS:
+        raise ValueError(f"type d'ouvrant : « {type_d_ouvrant} » inconnu. Connus : {', '.join(hyp.OUVRANTS)}")
     if ouvrants.part_ouvrable is not None:
         part, d_ou = ouvrants.part_ouvrable, "donnée"
     elif usage is not None:
         part, d_ou = usage.part_ouvrante, "RE2020 [S]"
     else:
         part, d_ou = hyp.OUVERTURE_PART_DE_BAIE, "RE2020, bureau [S]"
+    if ouvrants.part_ouvrable is None and hyp.OUVRANTS[type_d_ouvrant] != hyp.OUVRANT_FRANCAISE:
+        # Pocc × Rouvmax : la part des baies manœuvrées de l'usage, l'aire que libère ce type d'ouvrant.
+        pocc = part / hyp.OUVRANT_FRANCAISE
+        part = pocc * hyp.OUVRANTS[type_d_ouvrant]
+        d_ou = (f"Pocc {pocc:.2g} de l'usage × Rouvmax {hyp.OUVRANTS[type_d_ouvrant]:g} d'un ouvrant "
+                f"{type_d_ouvrant.replace('_', '-')}, Th-BCE 2020, tableau 44 [S]")
+    # Une loi remplace les seuils de la RE2020 (voir l'en-tête) : ils sont ouverts en grand, au bas du domaine
+    # d'EnergyPlus.
+    seuils = ((SANS_SEUIL_C, SANS_SEUIL_C, SANS_SEUIL_C) if ouvrants.loi is not None else
+              (ouvrants.seuil_interieur_c, ouvrants.exterieur_minimal_c, ouvrants.ecart_minimal_k))
     lignes: List[str] = []
-    comptes: Dict[str, float] = {"ouvrants": 0, "aire_m2": 0.0, "traversantes": 0, "une_facade": 0}
+    comptes: Dict[str, float] = {"ouvrants": 0, "aire_m2": 0.0, "traversantes": 0, "une_facade": 0, "climatisees": 0}
     for piece in modele.rooms:
         energie = piece.properties.energy
+        # SOUS CLIMATISATION (voir l'en-tête) : la consigne de froid de la pièce, heure par heure, borne l'air du dehors.
+        froid = (energie.setpoint.cooling_schedule.identifier
+                 if fermer_sous_climatisation and energie.setpoint is not None and energie.hvac is not None else "")
         energie.remove_ventilation_opening()
         energie.window_vent_control = None
         baies = [baie for face in piece.faces for baie in face.apertures
@@ -156,10 +517,12 @@ def poser(modele, ouvrants: Ouvrants, usage: hyp.Usage) -> Tuple[str, List[str]]
         if not ouvertes:
             continue
         # Le planning entre dans le fichier par la règle d'ouverture de la pièce, que Honeybee écrit ; sans
-        # ouvrant de Honeybee, cette règle ne fait rien d'autre.
-        energie.window_vent_control = VentilationControl(schedule=planning)
+        # ouvrant de Honeybee, cette règle ne fait rien d'autre. Le planning des jours ouverts s'écrit à part.
+        if planning is not None:
+            energie.window_vent_control = VentilationControl(schedule=planning)
         traversante = ouvrants.traversant and est_traversante(ouvertes)
         comptes["traversantes" if traversante else "une_facade"] += 1
+        comptes["climatisees"] += 1 if froid else 0
         vent = "Autocalculate" if traversante else EFFICACITE_DU_VENT_UNE_FACADE
         for baie in ouvertes:
             baie.is_operable = True
@@ -172,29 +535,32 @@ def poser(modele, ouvrants: Ouvrants, usage: hyp.Usage) -> Tuple[str, List[str]]
                 f"  ouvrant_{baie.identifier},  !- Name\n"
                 f"  {piece.identifier},  !- Zone Name\n"
                 f"  {aire:.4f},  !- Opening Area\n"
-                f"  {planning.identifier},  !- Opening Area Fraction Schedule Name\n"
+                f"  {PLANNING_ASSIDU if planning is None else planning.identifier},  "
+                "!- Opening Area Fraction Schedule Name\n"
                 f"  {vent},  !- Opening Effectiveness\n"
                 f"  {baie.azimuth % 360.0:.1f},  !- Effective Angle\n"
                 f"  {hauteur:.3f},  !- Height Difference\n"
                 f"  {COEFFICIENT_DE_TIRAGE:.4f},  !- Discharge Coefficient for Opening\n"
-                f"  {ouvrants.seuil_interieur_c:g},  !- Minimum Indoor Temperature\n"
+                f"  {seuils[0]:g},  !- Minimum Indoor Temperature\n"
                 "  ,  !- Minimum Indoor Temperature Schedule Name\n"
                 "  100,  !- Maximum Indoor Temperature\n"
                 "  ,  !- Maximum Indoor Temperature Schedule Name\n"
-                f"  {ouvrants.ecart_minimal_k:g},  !- Delta Temperature\n"
+                f"  {seuils[2]:g},  !- Delta Temperature\n"
                 "  ,  !- Delta Temperature Schedule Name\n"
-                f"  {ouvrants.exterieur_minimal_c:g},  !- Minimum Outdoor Temperature\n"
+                f"  {seuils[1]:g},  !- Minimum Outdoor Temperature\n"
                 "  ,  !- Minimum Outdoor Temperature Schedule Name\n"
                 "  100,  !- Maximum Outdoor Temperature\n"
-                "  ,  !- Maximum Outdoor Temperature Schedule Name\n"
+                f"  {froid},  !- Maximum Outdoor Temperature Schedule Name\n"
                 f"  {ouvrants.vent_maximal_m_s:g};  !- Maximum Wind Speed\n")
     ou = "toutes les façades" if ouvrants.orientations is None else "façades " + ", ".join(ouvrants.orientations)
     if not comptes["ouvrants"]:
         return "", [f"fenêtres : aucune baie à ouvrir sur les {ou} ; toutes restent fermées"]
+    quand_ouvrir = ("sans seuil de température : la loi en tient lieu" if ouvrants.loi is not None else
+                    f"au-dessus de {ouvrants.seuil_interieur_c:g} °C dedans, s'il fait au moins "
+                    f"{ouvrants.ecart_minimal_k:g} K de moins dehors et au moins {ouvrants.exterieur_minimal_c:g} °C")
     dit = [f"fenêtres ouvertes {ouvrants.quand()} sur {ou} : {combien(comptes['ouvrants'], 'ouvrant', 'ouvrants')}, "
-           f"{comptes['aire_m2']:.1f} m² libres ({100 * part:.0f} % de la baie, {d_ou}), au-dessus de "
-           f"{ouvrants.seuil_interieur_c:g} °C dedans, s'il fait au moins {ouvrants.ecart_minimal_k:g} K de moins "
-           f"dehors et au moins {ouvrants.exterieur_minimal_c:g} °C"]
+           f"{comptes['aire_m2']:.1f} m² libres ({100 * part:.0f} % de la baie, {d_ou}), {quand_ouvrir}"]
+    dit += dit_assidu
     if comptes["traversantes"]:
         dit.append(f"ventilation traversante dans {combien(comptes['traversantes'], 'pièce', 'pièces')} : le vent entre par les "
                    f"ouvrants qui lui font face et sort par les autres ; rien n'arrête l'air entre les façades [H], "
@@ -204,5 +570,7 @@ def poser(modele, ouvrants: Ouvrants, usage: hyp.Usage) -> Tuple[str, List[str]]
         dit.append(f"{combien(comptes['une_facade'], 'pièce ventilée', 'pièces ventilées')} par {cause} : l'air entre "
                    f"par le bas de l'ouvrant et sort par le haut [D], le vent ajoute "
                    f"{EFFICACITE_DU_VENT_UNE_FACADE:g} × aire × vitesse [C]")
+    if comptes["climatisees"]:
+        dit.append(DIT_SOUS_CLIMATISATION)
     dit.append("fenêtres : le tirage entre niveaux, la pluie, le bruit et la sécurité ne sont pas comptés")
-    return "\n".join(lignes) + "\n", dit
+    return texte_du_planning + "\n".join(lignes) + "\n", dit

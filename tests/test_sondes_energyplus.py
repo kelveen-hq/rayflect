@@ -27,6 +27,7 @@ from rayflect import etude  # noqa: E402
 ETUDE = '''usage = "bureau"
 climatisation = true
 ombres_tous_les_n_jours = 30
+calculs_en_meme_temps = 1
 [lieu]
 meteo = '{meteo}'
 [batiment]
@@ -56,7 +57,10 @@ annees = 2
 
 @pytest.fixture(scope="module")
 def joue(tmp_path_factory):
-    dossier = tmp_path_factory.mktemp("sondes")
+    # Un dossier au nom accentué, avec une apostrophe et des espaces : la boucle de sol y échouait, son fichier de
+    # charge nommé par un chemin entier qu'EnergyPlus ne retrouvait pas.
+    dossier = tmp_path_factory.mktemp("sondes") / "Étude d'été"
+    dossier.mkdir()
     fichier = dossier / "etude.toml"
     fichier.write_text(ETUDE.format(meteo=DENVER), encoding="utf-8")
     dits = []

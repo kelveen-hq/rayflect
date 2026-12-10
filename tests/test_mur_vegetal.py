@@ -60,6 +60,7 @@ def test_le_mur_couvert_voit_le_dos_des_modules(tmp_path):
     vegetation.poser_le_mur_vegetal(modele, vegetation.MurVegetal(orientations=("S",)))
     texte = vegetation.texte_des_murs_vegetaux(modele, _Epw, tmp_path)
     assert "rayflect_air_dehors_0, , modules_0.csv, 1, 0, 8760" in texte        # le nom seul, sans chemin accentué
+    assert "modules_0.csv, 1, 0, 8760, Comma, No, 60, No;" in texte             # l'heure d'été d'EnergyPlus ne le décale pas
     assert f"modules_devant_0, {sud.identifier}, , dos_des_modules_0, , ;" in texte
     assert "dos_des_modules_0, 0.0, , 0.0, , dos_des_modules, 1.0, rayflect_air_dehors_0;" in texte
     temperatures = [float(t) for t in (tmp_path / "modules_0.csv").read_text(encoding="ascii").split()]

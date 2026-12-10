@@ -155,18 +155,17 @@ def echange_iso_6946(vent_m_s: float) -> float:
     return H_SANS_VENT + H_PAR_M_S * max(0.0, vent_m_s)
 
 
-def texte_de_la_convection(modele, epw, dossier, terrain: str = "City", horloge=None) -> str:
+def texte_de_la_convection(modele, epw, dossier, terrain: str = "City") -> str:
     """Le texte d'EnergyPlus qui impose h = 4 + 4 v aux parois extérieures. Écrit le planning dans `dossier`.
 
-    Le planning suit le vent du fichier météo, à l'heure normale : `horloge` (rayflect.horloge) le protège du décalage
-    qu'EnergyPlus applique à tous les plannings à l'heure d'été."""
+    Le planning suit le vent du fichier météo, à l'heure normale : il est écrit tel quel, avec « No » au champ « Adjust
+    Schedule for Daylight Savings », pour qu'EnergyPlus ne le décale pas à l'heure d'été (rayflect.horloge). Il est
+    nommé sans son chemin : un chemin complet qui porte un accent n'est pas trouvé par EnergyPlus lancé avec « -x »."""
     if terrain not in TERRAINS:
         raise ValueError(f"terrain inconnu : « {terrain} ». Connus : {', '.join(TERRAINS)}")
     bas = min(piece.geometry.min.z for piece in modele.rooms)
     haut = max(piece.geometry.max.z for piece in modele.rooms)
     vents = list(epw.wind_speed.values)
-    if horloge is not None:
-        vents = horloge.pour_energyplus(vents)
     dossier = Path(dossier)
     dossier.mkdir(parents=True, exist_ok=True)
     planning = dossier / "echange_exterieur.csv"
@@ -177,7 +176,7 @@ def texte_de_la_convection(modele, epw, dossier, terrain: str = "City", horloge=
                          round(echange_iso_6946(vent_a_la_hauteur(v, haut - bas, terrain)), 3)] for v in vents)
     texte = ["\nScheduleTypeLimits,\n  echange_exterieur_w_m2_k, , , Continuous;\n"]
     for colonne, nom in ((1, "echange_des_murs"), (2, "echange_du_toit")):
-        texte.append(f"\nSchedule:File,\n  {nom}, echange_exterieur_w_m2_k, {planning.resolve()}, {colonne}, 1, "
+        texte.append(f"\nSchedule:File,\n  {nom}, echange_exterieur_w_m2_k, {planning.name}, {colonne}, 1, "
                      f"8760, Comma, No, 60, No;\n")
     for surfaces, nom in (("AllExteriorWalls", "echange_des_murs"), ("AllExteriorWindows", "echange_des_murs"),
                           ("AllExteriorRoofs", "echange_du_toit")):

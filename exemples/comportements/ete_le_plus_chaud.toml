@@ -1,0 +1,58 @@
+# Les nuits ouvertes sous l'été réel le plus chaud depuis 2000 : la part des fenêtres que les occupants ouvrent,
+# mesurée en été classique (37 %), en canicule (50 %), ou l'une ou l'autre selon que la nuit commence un jour de
+# canicule de la météo (rayflect.canicule). Le bâtiment est celui de etude.toml et du guide d'installation.
+#
+#     rayflect etude exemples/comportements/ete_le_plus_chaud.toml
+#
+# Les parts viennent du catalogue (rayflect.comportements) : mesurées en logement collectif (RENOPTIM), elles sont
+# transposées à ces bureaux, et le compte rendu le dit.
+
+usage = "bureau"
+periode = "1975_1988"
+ombres_tous_les_n_jours = 1
+
+[lieu]
+latitude = 44.841
+longitude = -0.570
+climat = "ete_le_plus_chaud"        # l'été réel le plus chaud depuis 2000, cherché jusqu'à la dernière année entière
+
+[batiment]
+longueur_m = 30.0
+largeur_m = 12.0
+niveaux = 2
+hauteur_d_etage_m = 3.0
+vitrage_m2 = { S = 60.0, N = 40.0 }
+
+[[scenario]]
+nom = "tel quel"
+
+[[scenario]]
+nom = "nuits ouvertes, toutes"
+[[scenario.element]]
+type = "ouvrants"
+heures = [18, 8]
+aussi_en_occupation = true
+
+[[scenario]]
+nom = "nuits ouvertes, 37 %"
+[[scenario.element]]
+type = "ouvrants"
+heures = [18, 8]
+aussi_en_occupation = true
+part_des_occupants = "renoptim_nuit_ete_classique"
+
+[[scenario]]
+nom = "nuits ouvertes, 37 ou 50 % selon la canicule"
+[[scenario.element]]
+type = "ouvrants"
+heures = [18, 8]
+aussi_en_occupation = true
+part_des_occupants = "renoptim_nuit_selon_canicule"
+
+[[scenario]]
+nom = "nuits ouvertes, 50 %"
+[[scenario.element]]
+type = "ouvrants"
+heures = [18, 8]
+aussi_en_occupation = true
+part_des_occupants = "renoptim_nuit_canicule"

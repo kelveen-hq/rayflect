@@ -20,8 +20,9 @@ est donc décrite 2 fois, chaque jeu de lames n'existant que pendant sa saison.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
-from typing import Optional, Tuple, Union
+from typing import List, Optional, Tuple, Union
 
 from honeybee_energy.construction.shade import ShadeConstruction
 from honeybee_energy.construction.windowshade import WindowConstructionShade
@@ -32,6 +33,8 @@ from honeybee_energy.schedule.ruleset import ScheduleRuleset
 import honeybee_energy.lib.scheduletypelimits as limites
 from ladybug.dt import Date
 from ladybug_geometry.geometry2d import Vector2D
+
+from rayflect.ponts_thermiques import PLANCHER_INTERMEDIAIRE
 
 SECTEURS = ("N", "NE", "E", "SE", "S", "SO", "O", "NO")
 TOUTES = None
@@ -116,6 +119,11 @@ class BSO:
       « soleil »   baissé quand le soleil sur la vitre dépasse `seuil_soleil_w_m2`, été comme hiver ;
       « toujours » toujours baissé ;
       « occupants » manœuvré à la main : voir `rayflect.bso_occupants`.
+
+    population : avec « occupants », la part des baies de chaque comportement, à la place de celle du dépôt
+    (config/system_constants.py, sourcée) : [["jamais_baisse", 0.6], ["toujours_baisse", 0.4]]. Les noms sont ceux
+    de services.analysis.bso_model (dynamique, probabiliste, chaleur, toujours_baisse, jamais_baisse) ; les parts
+    somment à 1.
     """
     pilotage: str = "chaleur"
     seuil_chaleur_c: float = 24.0       # [H]
@@ -123,6 +131,21 @@ class BSO:
     angle_lames_deg: float = 45.0       # [S] EN 14501, position d'essai lames à 45°
     reflexion_lames: float = 0.5        # [H] lames de teinte moyenne
     orientations: Optional[Tuple[str, ...]] = COTE_SOLEIL
+    population: Optional[Tuple[Tuple[str, float], ...]] = None     # None : celle du dépôt, selon l'usage
+
+    def __post_init__(self) -> None:
+        if self.population is None:
+            return
+        if self.pilotage != "occupants":
+            raise ValueError("population : seulement avec pilotage = \"occupants\"")
+        from .services.analysis.bso_model import verifier_population
+
+        try:
+            lue = tuple((str(nom), float(part)) for nom, part in self.population)
+        except (TypeError, ValueError):
+            raise ValueError("population : une liste de paires [comportement, part], par exemple "
+                             "[[\"jamais_baisse\", 0.6], [\"toujours_baisse\", 0.4]]") from None
+        object.__setattr__(self, "population", verifier_population(lue))
 
 
 PILOTAGES_BSO = {"chaleur": "OnIfHighZoneAirTemperature", "soleil": "OnIfHighSolarOnWindow", "toujours": "AlwaysOn"}
@@ -158,10 +181,19 @@ def _lames(baie, fiche, calendrier=None, suffixe: str = ""):
                 ombre.properties.energy.transmittance_schedule = calendrier
 
 
+def _une_seule_devant_la_vitre(baies) -> None:
+    """Une baie ne porte qu'une protection devant la vitre : une fermeture ou un store vertical (rayflect.fermetures)
+    déjà posés en font une construction à 2 états, qu'un store à lames ne peut pas recouvrir."""
+    for baie in baies:
+        if getattr(baie.properties.energy.construction, "is_dynamic", False):
+            raise ValueError(f"la baie {baie.identifier} porte déjà une fermeture ou un store devant la vitre : une seule "
+                             f"protection devant la vitre par baie")
+
+
 def poser(modele, protection, contexte: Optional[dict] = None) -> int:
     """Pose la protection sur les baies des orientations qu'elle vise. Rend le nombre de baies équipées."""
     if isinstance(protection, (Balcon, Toit, PhotovoltaiqueEnToiture)):
-        return _poser_sur_l_enveloppe(modele, protection)
+        return _poser_sur_l_enveloppe(modele, protection, contexte)
     if not isinstance(protection, (Casquette, Joues, LamesHorizontales, LamesVerticales, LamesSaisonnieres,
                                    LamesPilotees, BSO)):
         raise TypeError(f"protection inconnue : {type(protection).__name__}")
@@ -184,6 +216,7 @@ def poser(modele, protection, contexte: Optional[dict] = None) -> int:
             if protection.hiver is not None:
                 _lames(baie, protection.hiver, froid, "_hiver")
     elif isinstance(protection, LamesPilotees):
+        _une_seule_devant_la_vitre(baies)
         fiche = protection.lames
         verticales = isinstance(fiche, LamesVerticales)
         tourne = fiche.angle_deg if verticales else fiche.inclinaison_deg
@@ -202,13 +235,14 @@ def poser(modele, protection, contexte: Optional[dict] = None) -> int:
                     "OnIfHighZoneAirTemperature", protection.seuil_chaleur_c)
             baie.properties.energy.construction = construit[vitrage.identifier]
     elif isinstance(protection, BSO):
+        _une_seule_devant_la_vitre(baies)
         if protection.pilotage == "occupants":
             from . import bso_occupants, hypotheses
             contexte = contexte or {}
             usage = hypotheses.USAGES[contexte.get("usage", "bureau")]
             contexte["bilan_bso_manuels"] = bso_occupants.poser(
                 modele, contexte["epw"], usage, usage.habitation, contexte.get("temperatures"),
-                orientations=protection.orientations, horloge=contexte.get("horloge"))
+                orientations=protection.orientations, horloge=contexte.get("horloge"), population=protection.population)
             return len(baies)
         lames = EnergyWindowMaterialBlind(
             "lames_bso", slat_angle=protection.angle_lames_deg,
@@ -232,9 +266,80 @@ def poser(modele, protection, contexte: Optional[dict] = None) -> int:
 
 @dataclass(frozen=True)
 class Balcon:
-    """Un balcon filant : la dalle de l'étage du dessus déborde de la façade et ombre les baies du dessous."""
+    """Un balcon filant : la dalle de l'étage du dessus déborde de la façade et ombre les baies du dessous.
+
+    LE PONT THERMIQUE DE LA DALLE, au choix (rien sans l'une de ces 2 clés : l'ombre seule, l'ancien comportement) :
+      - `psi_w_m_k` : le coefficient linéique de la liaison, donné (W/m.K) ;
+      - `isolation_du_mur` : « non_isole », « iti » (isolé par l'intérieur) ou « itr » (isolation répartie), et ψ est la
+        valeur par défaut de la liaison plancher intermédiaire / mur de la 3CL (PSI_PLANCHER_MUR_3CL).
+    La 3CL ne distingue pas une dalle de balcon d'un plancher qui s'arrête au mur. Isolé par l'extérieur, son 0,13
+    vaut pour un plancher que l'isolant recouvre, ce qu'une dalle de balcon empêche : « ite » est refusé, ψ se donne.
+    Le pont est compté le long du bord haut de chaque mur qui porte le balcon, et posé dans le U de ce mur
+    (ψ × longueur / aire opaque du mur) : ni la masse de la dalle, ni le froid local, ni le soleil sur la dalle.
+    """
     profondeur_m: float = 1.5           # [H]
     orientations: Optional[Tuple[str, ...]] = COTE_SOLEIL
+    psi_w_m_k: Optional[float] = None
+    isolation_du_mur: Optional[str] = None
+
+    def __post_init__(self) -> None:
+        if self.psi_w_m_k is not None and self.isolation_du_mur is not None:
+            raise ValueError("psi_w_m_k et isolation_du_mur disent tous 2 le pont thermique : l'un ou l'autre")
+        if self.psi_w_m_k is not None and (isinstance(self.psi_w_m_k, bool) or not isinstance(self.psi_w_m_k, (int, float))
+                                           or not 0.0 <= self.psi_w_m_k <= 2.0):
+            raise ValueError("psi_w_m_k : un coefficient linéique en W/m.K, de 0 à 2")
+        if self.isolation_du_mur == "ite":
+            raise ValueError("isolation_du_mur = \"ite\" : la 3CL (0,13) vaut pour un plancher que l'isolant extérieur "
+                             "recouvre, pas pour une dalle de balcon qui le traverse ; aucune valeur lue pour ce cas : "
+                             "donner psi_w_m_k")
+        if self.isolation_du_mur is not None and self.isolation_du_mur not in PSI_PLANCHER_MUR_3CL:
+            raise ValueError(f"isolation_du_mur : « {self.isolation_du_mur} » ; connues : "
+                             f"{', '.join(PSI_PLANCHER_MUR_3CL)} (ou donner psi_w_m_k)")
+
+    @property
+    def le_psi(self) -> Optional[Tuple[float, str]]:
+        """ψ (W/m.K) et d'où il vient ; None sans pont thermique demandé."""
+        if self.psi_w_m_k is not None:
+            return float(self.psi_w_m_k), "donné"
+        if self.isolation_du_mur is not None:
+            return (PSI_PLANCHER_MUR_3CL[self.isolation_du_mur],
+                    f"[S] 3CL-DPE 2021, §3.4.2, p. 35, liaison plancher intermédiaire / mur, mur "
+                    f"{self.isolation_du_mur.replace('_', ' ')} ; la 3CL ne distingue pas un balcon")
+        return None
+
+
+# LE PONT THERMIQUE D'UN PLANCHER INTERMÉDIAIRE LOURD QUI TRAVERSE LE MUR, par défaut [S : méthode 3CL-DPE 2021, annexe
+# 1 de l'arrêté du 31 mars 2021, version consolidée d'octobre 2021, §3.4.2 « Plancher intermédiaire / mur », p. 35,
+# colonne kpi ; p. 34 dans la version de février 2021, aux mêmes valeurs] : la table de rayflect.ponts_thermiques,
+# mur non isolé 0,86 ; isolé par l'intérieur 0,92 ; isolation répartie 0,24 W/m.K. « Seuls les murs et planchers
+# constitués d'un matériau lourd (béton, brique, …) sont considérés ici. » ITE 0,13 : écarté (voir Balcon).
+PSI_PLANCHER_MUR_3CL = {cle: PLANCHER_INTERMEDIAIRE[cle] for cle in ("non_isole", "iti", "itr")}
+
+
+def degrader(construction, delta_u: float, suffixe: str, quoi: str = "du balcon"):
+    """La construction d'un mur dont le U grandit de `delta_u` (W/m².K) : la couche la plus résistante perd la résistance
+    qu'il faut. Lève ValueError si elle n'en a pas assez. `quoi` : le pont thermique dont il s'agit, pour le message."""
+    from honeybee_energy.material.opaque import EnergyMaterialNoMass
+
+    u = construction.u_factor
+    a_oter = 1.0 / u - 1.0 / (u + delta_u)
+    nouvelle = construction.duplicate()
+    nouvelle.identifier = f"{construction.identifier}_{suffixe}"
+    couches = list(nouvelle.materials)
+    rang = max(range(len(couches)), key=lambda j: couches[j].r_value)
+    couche = couches[rang].duplicate()
+    couche.identifier = f"{couche.identifier}_{suffixe}"
+    reste = couche.r_value - a_oter
+    if reste < 0.001:
+        raise ValueError(f"le pont thermique {quoi} (ΔU = {delta_u:.2f} W/m².K) demande plus que la résistance de la "
+                         f"couche la plus isolante du mur ({couche.r_value:.3f} m².K/W)")
+    if isinstance(couche, EnergyMaterialNoMass):
+        couche.r_value = reste
+    else:
+        couche.conductivity = couche.thickness / reste
+    couches[rang] = couche
+    nouvelle.materials = couches
+    return nouvelle
 
 
 # L'absorption solaire d'une toiture : la part du soleil qu'elle transforme en chaleur (1 − réflectance).
@@ -255,50 +360,213 @@ TOIT_CLAIR_NEUF = 0.20                  # [S] revêtement ou membrane blanc neuf
 
 
 def absorption_apres_3_ans(absorption_neuve: float, beta: float = 0.76) -> float:
-    """L'absorption d'un revêtement de toit après 3 ans d'encrassement, d'après la formule de Sleiman."""
+    """L'absorption d'un revêtement de toit après 3 ans d'encrassement, d'après la formule de Sleiman.
+
+    La formule et β = 0,76 sont ceux que le code cite depuis son écriture ; l'article n'a pas été relu depuis (sa copie
+    n'est pas dans le dépôt). Le rapport du CSTB pour la DHUP (25/06/2024, p. 14) dit le même ordre de grandeur sans
+    formule : l'encrassement joue surtout les 3 premières années, et la réflectance d'une peinture peut perdre 0,15 dès
+    la première année."""
     return 1.0 - (0.20 + beta * ((1.0 - absorption_neuve) - 0.20))
+
+
+# L'ÉMISSIVITÉ DU TOIT : la part du rayonnement infrarouge qu'il échange avec le ciel et ce qui l'entoure. Elle fait
+# le froid de nuit d'un toit clair : un toit qui réfléchit le soleil mais rayonne peu (un métal nu) reste chaud.
+# Sans réglage, celle de la couche extérieure du toit : 0,9, le défaut de Honeybee (EnergyMaterialNoMass) et
+# d'EnergyPlus [S : EnergyPlus 25.2, Input Output Reference, Material, « Field: Thermal Absorptance », « The default
+# value for this field is 0.9 »]. Le rapport du CSTB (p. 14) : « la plupart des matériaux » sont proches de 0,9,
+# certains descendent « jusqu'à 0,03 ». Aucune valeur par matériau n'est retenue ici : elle se donne.
+EMISSIVITE_PAR_DEFAUT = 0.9             # [S] EnergyPlus et Honeybee, quand rien n'est donné
+
+# LES 3 ÉTATS D'UN REVÊTEMENT CLAIR, pour lire ce que l'encrassement fait au gain :
+#   - neuf : `absorption_neuve` (par défaut TOIT_CLAIR_NEUF) ;
+#   - vieilli : 3 ans sans entretien, par la formule de Sleiman (absorption_apres_3_ans) ;
+#   - entretenu : nettoyé régulièrement. AUCUNE SOURCE LUE NE CHIFFRE CE QU'UN NETTOYAGE REND : le rapport du CSTB dit
+#     qu'un nettoyage n'élimine qu'une partie de l'encrassement, qu'aucun essai normalisé n'en mesure l'efficacité (p. 14),
+#     et que l'entretien régulier vise le maintien de la performance initiale (p. 5). Sans `absorption_solaire` mesurée
+#     après nettoyage, l'état entretenu prend donc l'absorption neuve, une BORNE HAUTE du gain [H], et le dit.
+ETATS_DU_TOIT = ("neuf", "vieilli", "entretenu")
 
 
 @dataclass(frozen=True)
 class Toit:
-    """La couleur du toit. Un toit clair chauffe moins l'été, et capte moins de soleil l'hiver."""
-    absorption_solaire: float = TOIT_CLAIR_VIEILLI
+    """Le revêtement du toit : son absorption solaire (sa couleur) et son émissivité.
+
+    Un toit clair chauffe moins l'été, et capte moins de soleil l'hiver. Sans `etat`, `absorption_solaire` est prise
+    telle quelle (TOIT_CLAIR_VIEILLI sans elle, l'ancien comportement). Avec `etat` (neuf, vieilli, entretenu), elle se
+    déduit de `absorption_neuve` (voir ETATS_DU_TOIT). `emissivite` : sans elle, celle du toit reste (0,9).
+    """
+    absorption_solaire: Optional[float] = None
+    emissivite: Optional[float] = None
+    etat: Optional[str] = None
+    absorption_neuve: Optional[float] = None
 
     def __post_init__(self) -> None:
-        if not 0.0 < self.absorption_solaire <= 1.0:
-            raise ValueError("l'absorption solaire est une part, entre 0 et 1")
+        for nom in ("absorption_solaire", "absorption_neuve"):
+            valeur = getattr(self, nom)
+            if valeur is not None and (isinstance(valeur, bool) or not isinstance(valeur, (int, float))
+                                       or not 0.0 < valeur <= 1.0):
+                raise ValueError(f"{nom} : l'absorption solaire est une part, entre 0 et 1")
+        if self.emissivite is not None and (isinstance(self.emissivite, bool) or not isinstance(self.emissivite, (int, float))
+                                            or not 0.0 < self.emissivite < 1.0):
+            raise ValueError("emissivite : une part du rayonnement infrarouge, plus de 0 et moins de 1 (EnergyPlus "
+                             "refuse 1)")
+        if self.etat is None:
+            if self.absorption_neuve is not None:
+                raise ValueError("absorption_neuve : seulement avec etat (neuf, vieilli ou entretenu)")
+            return
+        if self.etat not in ETATS_DU_TOIT:
+            raise ValueError(f"etat : « {self.etat} » ; connus : {', '.join(ETATS_DU_TOIT)}")
+        if self.absorption_solaire is not None and self.etat != "entretenu":
+            raise ValueError(f"etat « {self.etat} » : l'absorption se déduit de absorption_neuve ; absorption_solaire ne "
+                             f"se donne qu'avec etat = \"entretenu\" (mesurée après nettoyage)")
+
+    @property
+    def l_absorption_neuve(self) -> float:
+        return float(self.absorption_neuve) if self.absorption_neuve is not None else TOIT_CLAIR_NEUF
+
+    @property
+    def absorption(self) -> float:
+        """L'absorption solaire posée sur le toit."""
+        if self.etat is None:
+            return float(self.absorption_solaire) if self.absorption_solaire is not None else TOIT_CLAIR_VIEILLI
+        if self.etat == "vieilli":
+            return round(absorption_apres_3_ans(self.l_absorption_neuve), 3)
+        if self.etat == "entretenu" and self.absorption_solaire is not None:
+            return float(self.absorption_solaire)
+        return self.l_absorption_neuve
+
+    def en_clair(self, absorption_avant: float, emissivite_avant: float) -> List[str]:
+        """Ce que le revêtement change, avec l'origine de chaque valeur."""
+        a = self.absorption
+        if self.etat is None:
+            origine = ("donnée" if self.absorption_solaire is not None
+                       else "revêtement blanc de 0,80 de réflectance neuve, après 3 ans (Sleiman) [S]")
+        elif self.etat == "neuf":
+            origine = "état neuf, " + ("absorption neuve donnée" if self.absorption_neuve is not None
+                                       else "revêtement ou membrane blanc neuf [S : CARB]")
+        elif self.etat == "vieilli":
+            origine = (f"vieilli 3 ans sans entretien depuis {self.l_absorption_neuve:g} neuf, formule de Sleiman, "
+                       f"β = 0,76 (source citée, non relue)")
+        elif self.absorption_solaire is not None:
+            origine = "entretenu, absorption mesurée après nettoyage, donnée"
+        else:
+            origine = ("entretenu, pris à l'absorption neuve : BORNE HAUTE du gain [H] ; aucune source lue ne chiffre ce "
+                       "qu'un nettoyage rend (rapport CSTB 2024, p. 14)")
+        lignes = [f"toit : absorption solaire {absorption_avant:g} → {a:g} ({origine})"]
+        if self.emissivite is not None:
+            lignes.append(f"toit : émissivité {emissivite_avant:g} → {self.emissivite:g}, donnée")
+        else:
+            lignes.append(f"toit : émissivité {emissivite_avant:g} gardée (défaut d'EnergyPlus et de Honeybee [S], "
+                          f"réglable par emissivite)")
+        return lignes
 
 
 @dataclass(frozen=True)
 class PhotovoltaiqueEnToiture:
-    """Des panneaux posés au-dessus du toit. Ils produisent, et ils font de l'ombre au toit toute l'année."""
+    """Des panneaux posés au-dessus du toit. Ils produisent, et ils font de l'ombre au toit toute l'année.
+
+    2 poses :
+      - LA NAPPE À PLAT (sans `inclinaison_deg`, le défaut et l'ancien comportement) : une seule surface horizontale par
+        toit, `hauteur_m` au-dessus, réduite autour de son centre à `couverture` de l'aire du toit ;
+      - DES RANGÉES INCLINÉES (avec `inclinaison_deg`) : des rangées de panneaux de `profondeur_de_rangee_m` dans la
+        pente, inclinées de `inclinaison_deg` et tournées vers `azimut_deg` (0 nord, 90 est, 180 sud, 270 ouest),
+        posées sur tout le toit à `retrait_m` de ses bords. `couverture` y est le taux de couverture au sol des
+        rangées, au sens de PVWatts (« ground coverage ratio », EnergyPlus 25.2, Generator:PVWatts) : la longueur de
+        panneau dans la pente sur l'entraxe des rangées. Avec `est_ouest = true`, chaque rangée a 2 pans dos à dos,
+        l'un vers `azimut_deg` (l'est par défaut), l'autre à l'opposé ; la couverture compte alors les 2 pans.
+        Chaque rangée est une surface d'EnergyPlus : l'ombre d'une rangée sur la suivante, celle du bâtiment et des
+        voisins sur les panneaux, et celle des panneaux sur le toit sont calculées par EnergyPlus, comme les autres
+        ombres. Un pan de toit qui n'est pas plat (plus de 10° de pente) reçoit la nappe, parallèle au pan.
+
+    La puissance crête est celle que Honeybee écrit pour PVWatts : aire des panneaux × 0,9 de surface active ×
+    rendement × 1 000 W/m².
+
+    `consommation_en_plus_kw` : une puissance électrique constante, toute l'année, que le calcul ne connaît pas (des
+    serveurs, une veille) ; elle s'ajoute à la consommation du bâtiment pour l'autoconsommation (rayflect.autoconsommation).
+    """
     couverture: float = 0.5             # part de la surface du toit couverte de panneaux [H]
-    hauteur_m: float = 0.3              # lame d'air entre le toit et les panneaux [H]
+    hauteur_m: float = 0.3              # lame d'air entre le toit et les panneaux [H] ; en rangées : sous le bord bas
     rendement: float = 0.20             # [H] module courant
-    pertes_du_systeme: float = 0.14     # câbles, onduleur, salissure : la valeur par défaut de PVWatts [S]
+    pertes_du_systeme: float = 0.14     # câbles, salissure, disparités : la valeur par défaut de PVWatts [S]
+    inclinaison_deg: Optional[float] = None     # None : la nappe à plat ; un angle : des rangées inclinées
+    azimut_deg: Optional[float] = None          # [H] 180 (plein sud) ; 90 (l'est) avec est_ouest
+    est_ouest: bool = False
+    profondeur_de_rangee_m: Optional[float] = None  # [H] 1,0 m dans la pente : l'ordre de grandeur d'un module
+    retrait_m: Optional[float] = None               # [H] 0,5 m laissé libre le long des bords du toit
+    consommation_en_plus_kw: float = 0.0            # [D] à donner : rien par défaut
 
     def __post_init__(self) -> None:
         if not 0.0 < self.couverture <= 1.0:
             raise ValueError("la couverture est une part du toit, entre 0 et 1")
+        if self.inclinaison_deg is None:
+            for nom in ("azimut_deg", "profondeur_de_rangee_m", "retrait_m"):
+                if getattr(self, nom) is not None:
+                    raise ValueError(f"{nom} : seulement avec inclinaison_deg (des rangées inclinées)")
+            if self.est_ouest:
+                raise ValueError("est_ouest : seulement avec inclinaison_deg (des rangées inclinées)")
+        else:
+            if isinstance(self.inclinaison_deg, bool) or not 0.0 <= float(self.inclinaison_deg) <= 60.0:
+                raise ValueError("inclinaison_deg : un angle de 0 à 60°, depuis l'horizontale")
+            if self.azimut_deg is not None and (isinstance(self.azimut_deg, bool)
+                                                or not 0.0 <= float(self.azimut_deg) < 360.0):
+                raise ValueError("azimut_deg : de 0 à 360°, depuis le nord, dans le sens horaire (180 : le sud)")
+            if not isinstance(self.est_ouest, bool):
+                raise ValueError("est_ouest : vrai ou faux")
+            if self.profondeur_de_rangee_m is not None and not 0.2 <= float(self.profondeur_de_rangee_m) <= 5.0:
+                raise ValueError("profondeur_de_rangee_m : de 0,2 à 5 m dans la pente")
+            if self.retrait_m is not None and not 0.0 <= float(self.retrait_m) <= 5.0:
+                raise ValueError("retrait_m : de 0 à 5 m")
+        if (isinstance(self.consommation_en_plus_kw, bool) or not isinstance(self.consommation_en_plus_kw, (int, float))
+                or self.consommation_en_plus_kw < 0):
+            raise ValueError("consommation_en_plus_kw : une puissance en kW, 0 ou plus")
+
+    @property
+    def en_rangees(self) -> bool:
+        return self.inclinaison_deg is not None
+
+    @property
+    def l_azimut(self) -> float:
+        if self.azimut_deg is not None:
+            return float(self.azimut_deg)
+        return 90.0 if self.est_ouest else 180.0
+
+    @property
+    def la_profondeur(self) -> float:
+        return float(self.profondeur_de_rangee_m) if self.profondeur_de_rangee_m is not None else 1.0
+
+    @property
+    def le_retrait(self) -> float:
+        return float(self.retrait_m) if self.retrait_m is not None else 0.5
 
 
 PRODUCTION_PHOTOVOLTAIQUE = "Generator Produced DC Electricity Energy"
+# LA PRODUCTION EN COURANT ALTERNATIF, à la sortie de l'onduleur. Honeybee écrit un seul onduleur pour tous les
+# panneaux : ElectricLoadCenter:Inverter:PVWatts, rapport de taille DC/AC 1,10 et rendement nominal 0,96, les défauts
+# d'EnergyPlus [S : EnergyPlus 25.2, Input Output Reference, ElectricLoadCenter:Inverter:PVWatts, « Default: 1.10 »,
+# « Default: 0.96 »] et de Honeybee (ElectricLoadCenter). C'est l'onduleur de PVWatts, fait pour être associé à
+# Generator:PVWatts (même page) : un rendement qui varie avec la charge, et une puissance écrêtée à sa taille AC.
+PRODUCTION_ALTERNATIVE = "Inverter AC Output Electricity Energy"
+PART_ACTIVE = 0.9                       # [H] la part active d'un panneau, celle que Honeybee prend par défaut
+PENTE_D_UN_TOIT_PLAT_DEG = 10.0         # [H] au-delà, un pan de toit reçoit la nappe, parallèle à lui
 
 
-def _toits(modele):
+def toits(modele):
+    """Les faces de toit du modèle, celles qui touchent le dehors."""
     for piece in modele.rooms:
         for face in piece.faces:
             if face.type.name == "RoofCeiling" and face.boundary_condition.name == "Outdoors":
                 yield face
 
 
-def _poser_sur_l_enveloppe(modele, protection) -> int:
+def _poser_sur_l_enveloppe(modele, protection, contexte: Optional[dict] = None) -> int:
     from honeybee.shade import Shade
     from honeybee_energy.generator.pv import PVProperties
     from ladybug_geometry.geometry3d import Face3D, Point3D, Vector3D
 
     poses = 0
     if isinstance(protection, Balcon):
+        psi = protection.le_psi
+        refaites, longueur_totale = {}, 0.0
         for piece in modele.rooms:
             for face in piece.faces:
                 if face.type.name != "Wall" or face.boundary_condition.name != "Outdoors" or not face.apertures:
@@ -318,31 +586,143 @@ def _poser_sur_l_enveloppe(modele, protection) -> int:
                 ombre.properties.energy.construction = OPAQUE
                 modele.add_shade(ombre)
                 poses += 1
+                if psi is not None and psi[0] > 0:
+                    longueur = math.hypot(x2 - x1, y2 - y1)
+                    opaque = face.area - sum(b.area for b in face.apertures)
+                    if opaque <= 0.01:
+                        continue
+                    delta_u = round(psi[0] * longueur / opaque, 4)
+                    avant = face.properties.energy.construction
+                    cle = (avant.identifier, delta_u)
+                    if cle not in refaites:
+                        refaites[cle] = degrader(avant, delta_u, f"balcon_{int(round(delta_u * 10000))}")
+                    face.properties.energy.construction = refaites[cle]
+                    longueur_totale += longueur
+        if psi is not None and contexte is not None:
+            contexte.setdefault("a_dire", []).append(
+                f"balcon : pont thermique de la dalle, ψ = {psi[0]:g} W/m.K ({psi[1]}), sur {longueur_totale:.1f} m de "
+                f"liaison, soit {psi[0] * longueur_totale:.1f} W/K, posé dans le U des murs qui portent le balcon")
     elif isinstance(protection, Toit):
         refaits = {}
-        for face in _toits(modele):
+        # Le nom porte l'émissivité seulement quand elle est donnée : sans elle, le fichier écrit reste celui d'avant.
+        suffixe = f"_absorption_{int(round(protection.absorption * 100))}" + (
+            f"_emissivite_{int(round(protection.emissivite * 100))}" if protection.emissivite is not None else "")
+        for face in toits(modele):
             construction = face.properties.energy.construction
             if construction.identifier not in refaits:
                 nouvelle = construction.duplicate()
-                nouvelle.identifier = f"{construction.identifier}_absorption_{int(round(protection.absorption_solaire * 100))}"
+                nouvelle.identifier = f"{construction.identifier}{suffixe}"
                 dehors = nouvelle.materials[0].duplicate()
-                dehors.identifier = f"{dehors.identifier}_absorption_{int(round(protection.absorption_solaire * 100))}"
-                dehors.solar_absorptance = protection.absorption_solaire
+                dehors.identifier = f"{dehors.identifier}{suffixe}"
+                dehors.solar_absorptance = protection.absorption
+                if protection.emissivite is not None:
+                    dehors.thermal_absorptance = protection.emissivite
                 nouvelle.materials = [dehors] + list(nouvelle.materials[1:])
                 refaits[construction.identifier] = nouvelle
             face.properties.energy.construction = refaits[construction.identifier]
             poses += 1
     elif isinstance(protection, PhotovoltaiqueEnToiture):
         echelle = protection.couverture ** 0.5
-        for rang, face in enumerate(_toits(modele)):
+        panneaux = []
+        for rang, face in enumerate(toits(modele)):
+            plat = abs(face.normal.z) >= math.cos(math.radians(PENTE_D_UN_TOIT_PLAT_DEG))
+            if protection.en_rangees and plat:
+                panneaux += [(f"photovoltaique_{rang}_{k}", p) for k, p in enumerate(rangees(face.geometry, protection))]
+                continue
             panneau = face.geometry.scale(echelle, face.geometry.center).move(Vector3D(0, 0, protection.hauteur_m))
+            panneaux.append((f"photovoltaique_{rang}", panneau))
+        for nom, panneau in panneaux:
             if panneau.normal.z < 0:
                 panneau = panneau.flip()
-            ombre = Shade(f"photovoltaique_{rang}", panneau, is_detached=True)
+            ombre = Shade(nom, panneau, is_detached=True)
             ombre.properties.energy.construction = ShadeConstruction("panneau_photovoltaique", 0.1, 0.1)
             ombre.properties.energy.pv_properties = PVProperties(
-                f"photovoltaique_{rang}", protection.rendement, 0.9, "Standard", "FixedRoofMounted",
+                nom, protection.rendement, PART_ACTIVE, "Standard", "FixedRoofMounted",
                 protection.pertes_du_systeme)
             modele.add_shade(ombre)
             poses += 1
     return poses
+
+
+def puissance_crete_kw(modele) -> float:
+    """La puissance crête des panneaux posés : celle que Honeybee écrit pour PVWatts (aire × part active × rendement)."""
+    return sum(int(o.area * o.properties.energy.pv_properties.active_area_fraction
+                   * o.properties.energy.pv_properties.rated_efficiency * 1000) for o in modele.shades
+               if o.properties.energy.pv_properties is not None) / 1000.0
+
+
+def _intervalles(contour, u: float) -> List[Tuple[float, float]]:
+    """Les morceaux de la droite « u constant » qui sont dans le contour (des points (u, v)), rangés par v."""
+    coupes = []
+    for (u1, v1), (u2, v2) in zip(contour, contour[1:] + contour[:1]):
+        if (u1 <= u < u2) or (u2 <= u < u1):
+            coupes.append(v1 + (u - u1) * (v2 - v1) / (u2 - u1))
+    coupes.sort()
+    return [(coupes[i], coupes[i + 1]) for i in range(0, len(coupes) - 1, 2)]
+
+
+def _communs(a: List[Tuple[float, float]], b: List[Tuple[float, float]]) -> List[Tuple[float, float]]:
+    rendu = []
+    for a1, a2 in a:
+        for b1, b2 in b:
+            debut, fin = max(a1, b1), min(a2, b2)
+            if fin > debut:
+                rendu.append((debut, fin))
+    return rendu
+
+
+def rangees(toit, protection: PhotovoltaiqueEnToiture) -> list:
+    """Les panneaux en rangées inclinées sur un toit plat (une Face3D) : une Face3D par pan de rangée.
+
+    Dans le plan, u court vers où regardent les panneaux et v le long des rangées. Une rangée simple a son bord bas
+    devant (côté u croissant) ; une rangée est-ouest a 2 pans dont les bords hauts se rejoignent au faîte. Les rangées
+    se suivent à l'entraxe profondeur / couverture (2 profondeurs pour une rangée est-ouest), centrées sur le toit, à
+    `retrait_m` de ses bords. Un toit en L ou percé est coupé rangée par rangée : un morceau de rangée plus court que
+    sa profondeur n'est pas posé.
+    """
+    from ladybug_geometry.geometry3d import Face3D, Point3D
+
+    beta = math.radians(protection.inclinaison_deg)
+    a = math.radians(protection.l_azimut)
+    devant = (math.sin(a), math.cos(a))             # l'est en x, le nord en y
+    le_long = (math.cos(a), -math.sin(a))
+    longueur = protection.la_profondeur
+    projetee, montee = longueur * math.cos(beta), longueur * math.sin(beta)
+    pans = 2 if protection.est_ouest else 1
+    largeur = pans * projetee
+    entraxe = pans * longueur / protection.couverture
+    retrait = protection.le_retrait
+    sommets = toit.boundary
+    contour = [(p.x * devant[0] + p.y * devant[1], p.x * le_long[0] + p.y * le_long[1]) for p in sommets]
+    n, o = toit.normal, toit.center
+
+    def point(u: float, v: float, dz: float):
+        x, y = u * devant[0] + v * le_long[0], u * devant[1] + v * le_long[1]
+        z = o.z - (n.x * (x - o.x) + n.y * (y - o.y)) / n.z
+        return Point3D(x, y, z + protection.hauteur_m + dz)
+
+    u_min, u_max = min(u for u, _ in contour) + retrait, max(u for u, _ in contour) - retrait
+    if u_max - u_min < largeur:
+        return []
+    nombre = int((u_max - u_min - largeur) // entraxe) + 1
+    marge = (u_max - u_min - largeur - (nombre - 1) * entraxe) / 2.0
+    eps = 1e-6
+    panneaux = []
+    for k in range(nombre):
+        haut = u_max - marge - k * entraxe              # le bord avant de la rangée
+        bas = haut - largeur
+        morceaux = _communs(_intervalles(contour, bas + eps), _intervalles(contour, haut - eps))
+        for v1, v2 in morceaux:
+            v1, v2 = v1 + retrait, v2 - retrait
+            if v2 - v1 < longueur:
+                continue
+            if pans == 1:
+                panneaux.append(Face3D([point(haut, v1, 0.0), point(haut, v2, 0.0), point(haut - projetee, v2, montee),
+                                        point(haut - projetee, v1, montee)]))
+            else:
+                faite = haut - projetee
+                panneaux.append(Face3D([point(haut, v1, 0.0), point(haut, v2, 0.0), point(faite, v2, montee),
+                                        point(faite, v1, montee)]))
+                panneaux.append(Face3D([point(bas, v2, 0.0), point(bas, v1, 0.0), point(faite, v1, montee),
+                                        point(faite, v2, montee)]))
+    return panneaux

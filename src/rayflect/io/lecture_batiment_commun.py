@@ -234,15 +234,40 @@ def _cotes(emprise: List[Tuple[float, float]]):
             yield a, b, (sens * dy / longueur, -sens * dx / longueur)
 
 
+PRES_DU_COTE_M = 0.05          # un trait dont le milieu est à moins de 5 cm d'un côté de l'emprise est sur ce côté
+
+
 def _normale_d_un_trait(a, b, emprise) -> Tuple[float, float]:
-    """La normale d'un trait de façade qui s'éloigne du bâtiment."""
+    """La normale d'un trait de façade, vers le dehors du bâtiment.
+
+    Le dehors se lit sur l'emprise orientée : le trait est posé sur le côté de l'emprise qui le porte, dont le
+    sens de parcours dit le dehors (`_cotes`). Un trait hors de l'emprise s'oriente en s'éloignant de son centre.
+    PIÈGE MESURÉ le 09/12/2026 : s'éloigner du centre retourne les façades de l'angle rentrant d'un contour en L
+    ou en U (la normale pointait vers le bâtiment, ses baies avec). Sur un contour convexe, les 2 règles
+    donnent la même normale, au bit près.
+    """
     dx, dy = b[0] - a[0], b[1] - a[1]
     longueur = math.hypot(dx, dy) or 1.0
     n = (dy / longueur, -dx / longueur)
-    cx = sum(p[0] for p in emprise) / len(emprise)
-    cy = sum(p[1] for p in emprise) / len(emprise)
     milieu = ((a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0)
-    if n[0] * (milieu[0] - cx) + n[1] * (milieu[1] - cy) < 0:
+    porteurs = []
+    for c, d, dehors in _cotes(emprise):
+        ex, ey = d[0] - c[0], d[1] - c[1]
+        cote = math.hypot(ex, ey)
+        t = ((milieu[0] - c[0]) * ex + (milieu[1] - c[1]) * ey) / (cote * cote)
+        if not -1e-9 <= t <= 1.0 + 1e-9 or abs(ex * dy - ey * dx) > 1e-6 * cote * longueur:
+            continue                                # le milieu n'est pas en face de ce côté, ou il n'est pas parallèle
+        ecart = abs((milieu[0] - c[0]) * ey - (milieu[1] - c[1]) * ex) / cote
+        if ecart <= PRES_DU_COTE_M:
+            porteurs.append((ecart, dehors))
+    if porteurs:
+        dehors = min(porteurs)[1]
+        reference = (dehors[0], dehors[1])
+    else:
+        cx = sum(p[0] for p in emprise) / len(emprise)
+        cy = sum(p[1] for p in emprise) / len(emprise)
+        reference = (milieu[0] - cx, milieu[1] - cy)
+    if n[0] * reference[0] + n[1] * reference[1] < 0:
         n = (-n[0], -n[1])
     return n
 

@@ -1,0 +1,363 @@
+"""Les ponts thermiques de liaison, à la demande : `ponts_thermiques = true` dans l'étude, ou une table du même nom.
+
+Sans la clé, rien ne change : le modèle ne compte que les parois (U × A), comme avant. Avec elle, les 5 liaisons de la
+méthode 3CL-DPE 2021 sont comptées, chacune avec son coefficient linéique ψ (W/m.K) et sa longueur lue sur la
+géométrie du modèle :
+
+  - plancher bas / mur : le pied des murs extérieurs d'une pièce posée sur le sol, le dehors ou un local non chauffé ;
+  - plancher intermédiaire / mur : le pied des murs extérieurs d'une pièce posée sur un autre niveau chauffé ;
+  - plancher haut / mur : le haut des murs extérieurs d'une pièce sous un toit ou sous un local non chauffé ;
+  - refend / mur : la longueur forfaitaire de la 3CL pour un immeuble de logements, 2 × Hsp × (logements − niveaux),
+    quand le nombre de logements est donné (les cloisons du modèle sont légères : la 3CL les néglige) ;
+  - menuiserie / mur : le tour des fenêtres des murs extérieurs, et celui des portes sans leur seuil.
+
+SOURCE [S] : méthode 3CL-DPE 2021, annexe 1 de l'arrêté du 31 mars 2021, version consolidée « Dernière mise à jour -
+Octobre 2021 » (rt-re-batiment.developpement-durable.gouv.fr), §3.4, p. 32 à 37 ; lue le 10/12/2026. Les valeurs y sont
+les mêmes que dans la version de février 2021 ; seules les pages ont glissé de 1.
+  - « Aucun coefficient de réduction des températures (b) n'est appliqué aux ponts thermiques » (p. 33) ;
+  - l'isolation inconnue (p. 33) : avant 1975, la paroi n'est pas isolée ; à partir de 1975, les murs sont isolés par
+    l'intérieur, les plafonds par l'extérieur, les planchers sur terre-plein ne sont pas isolés avant 2001 et le sont
+    par l'extérieur (en sous-face) à partir de 2001, les autres planchers sont isolés par l'extérieur ;
+  - « les murs en ossature bois sont traités comme des murs à isolation répartie » (p. 33) ; « seuls les murs et
+    planchers constitués d'un matériau lourd » portent les ponts de plancher et de refend (p. 35 et 36).
+
+OÙ VA LE PONT : chaque pièce reçoit la somme de ses ψ × L, posée dans le U de ses murs extérieurs (ΔU = Σ ψ L / aire
+opaque des murs), comme le pont du balcon (rayflect.protections_solaires.Balcon) : la chaleur part bien vers le dehors,
+à la bonne pièce ; ni le froid local de la liaison, ni sa masse ne sont représentés.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+from typing import Dict, List, Optional, Sequence, Tuple
+
+SOURCE = "[S] 3CL-DPE 2021, annexe 1 de l'arrêté du 31/03/2021, version consolidée d'octobre 2021, §3.4"
+MURS = ("non_isole", "iti", "ite", "itr")                 # isolé par l'intérieur, l'extérieur, isolation répartie
+PLANCHERS = ("non_isole", "iti", "ite")                   # plancher bas : ITI sous chape, ITE en sous-face
+POSITIONS = ("nu_exterieur", "tunnel", "nu_interieur")    # la menuiserie dans l'épaisseur du mur
+DORMANTS_CM = (5, 10)
+
+# kpb, plancher bas / mur, p. 35 : PLANCHER_BAS[mur][plancher].
+PLANCHER_BAS = {
+    "non_isole": {"non_isole": 0.39, "iti": 0.47, "ite": 0.80},
+    "iti": {"non_isole": 0.31, "iti": 0.08, "ite": 0.71},
+    "ite": {"non_isole": 0.49, "iti": 0.48, "ite": 0.64},
+    "itr": {"non_isole": 0.35, "iti": 0.10, "ite": 0.45},
+}
+# kpi, plancher intermédiaire / mur, p. 35.
+PLANCHER_INTERMEDIAIRE = {"non_isole": 0.86, "iti": 0.92, "ite": 0.13, "itr": 0.24}
+# kph, plancher haut lourd / mur, p. 36 : PLANCHER_HAUT[mur][plancher]. ITI : isolant sous le plancher haut ; ITE : dessus.
+PLANCHER_HAUT = {
+    "non_isole": {"non_isole": 0.30, "iti": 0.83, "ite": 0.40},
+    "iti": {"non_isole": 0.27, "iti": 0.07, "ite": 0.75},
+    "ite": {"non_isole": 0.55, "iti": 0.76, "ite": 0.58},
+    "itr": {"non_isole": 0.40, "iti": 0.30, "ite": 0.48},
+}
+# krf, refend / mur, p. 36.
+REFEND = {"non_isole": 0.73, "iti": 0.82, "ite": 0.13, "itr": 0.20}
+# kmen, menuiserie / mur, p. 37 : MENUISERIE[(mur, retour d'isolant)][position] = (Lp 5 cm, Lp 10 cm). ITR : 0,2 partout.
+MENUISERIE = {
+    ("non_isole", False): {"nu_exterieur": (0.43, 0.29), "tunnel": (0.31, 0.19), "nu_interieur": (0.38, 0.25)},
+    ("iti", True): {"nu_exterieur": (0.22, 0.18), "tunnel": (0.16, 0.13), "nu_interieur": (0.0, 0.0)},
+    ("iti", False): {"nu_exterieur": (0.43, 0.29), "tunnel": (0.31, 0.19), "nu_interieur": (0.0, 0.0)},
+    ("ite", True): {"nu_exterieur": (0.0, 0.0), "tunnel": (0.19, 0.15), "nu_interieur": (0.25, 0.20)},
+    ("ite", False): {"nu_exterieur": (0.0, 0.0), "tunnel": (0.45, 0.40), "nu_interieur": (0.90, 0.80)},
+    ("itr", True): {"nu_exterieur": (0.2, 0.2), "tunnel": (0.2, 0.2), "nu_interieur": (0.2, 0.2)},
+    ("itr", False): {"nu_exterieur": (0.2, 0.2), "tunnel": (0.2, 0.2), "nu_interieur": (0.2, 0.2)},
+}
+# [H] La place de la menuiserie quand l'étude ne la donne pas : la 3CL n'en donne pas par défaut. Celle où l'isolant,
+# s'il y en a, vient contre le dormant : au nu intérieur derrière un doublage, au nu extérieur sous un isolant
+# extérieur ; en tunnel dans un mur sans isolant. Une isolation extérieure posée après coup, fenêtres restées au nu
+# intérieur, se donne : menuiseries = "nu_interieur" (0,9 W/m.K sans retour d'isolant, au lieu de 0).
+POSITION_PAR_DEFAUT = {"non_isole": "tunnel", "iti": "nu_interieur", "ite": "nu_exterieur", "itr": "tunnel"}
+EN_CLAIR = {"non_isole": "non isolé", "iti": "ITI", "ite": "ITE", "itr": "ITR", "nu_exterieur": "au nu extérieur",
+            "tunnel": "en tunnel", "nu_interieur": "au nu intérieur"}
+DORMANT_PAR_DEFAUT_CM = 5           # [H] un dormant courant ; la 3CL arrondit à 5 ou 10 cm
+AVANT_1975 = ("avant_1948", "1949_1974")
+DEPUIS_2001 = ("2001_2005", "2006_2012", "2013_2020", "2021_et_apres")
+TOLERANCE_M = 0.01
+
+
+@dataclass(frozen=True)
+class PontsThermiques:
+    """Ce que l'étude dit des ponts thermiques ; tout ce qui est laissé vide vient de la 3CL (période) ou d'une [H].
+
+    `murs`, `plancher_bas`, `plancher_haut` : le type d'isolation (MURS, PLANCHERS) ; `menuiseries` : leur place
+    (POSITIONS) ; `dormant_cm` : 5 ou 10 ; `retour_d_isolant` : l'isolant revient contre le dormant ; `logements` : le
+    nombre de logements d'un immeuble, pour le refend.
+    """
+    murs: Optional[str] = None
+    plancher_bas: Optional[str] = None
+    plancher_haut: Optional[str] = None
+    menuiseries: Optional[str] = None
+    dormant_cm: Optional[int] = None
+    retour_d_isolant: Optional[bool] = None
+    logements: Optional[int] = None
+
+    def __post_init__(self) -> None:
+        for nom, connus in (("murs", MURS), ("plancher_bas", PLANCHERS), ("plancher_haut", PLANCHERS),
+                            ("menuiseries", POSITIONS)):
+            valeur = getattr(self, nom)
+            if valeur is not None and valeur not in connus:
+                raise ValueError(f"{nom} : « {valeur} » ; connus : {', '.join(connus)}")
+        if self.dormant_cm is not None and (isinstance(self.dormant_cm, bool) or self.dormant_cm not in DORMANTS_CM):
+            raise ValueError(f"dormant_cm : {self.dormant_cm!r} ; la 3CL donne 5 ou 10 (arrondir au plus proche)")
+        if self.retour_d_isolant is not None and not isinstance(self.retour_d_isolant, bool):
+            raise ValueError("retour_d_isolant : true ou false")
+        if self.logements is not None and (isinstance(self.logements, bool) or not isinstance(self.logements, int)
+                                           or self.logements < 1):
+            raise ValueError(f"logements : {self.logements!r} ; un nombre entier de logements")
+
+
+def lire(donnee) -> Optional[PontsThermiques]:
+    """La clé d'étude : true, false, ou une table. Lève ValueError."""
+    if donnee is None or donnee is False:
+        return None
+    if donnee is True:
+        return PontsThermiques()
+    if isinstance(donnee, dict):
+        try:
+            return PontsThermiques(**donnee)
+        except TypeError as erreur:
+            connues = ", ".join(PontsThermiques.__dataclass_fields__)
+            raise ValueError(f"clé inconnue ({str(erreur).split(' ')[-1]}) ; connues : {connues}") from erreur
+    raise ValueError(f"{donnee!r} : true, false, ou une table [ponts_thermiques]")
+
+
+def isolations(ponts: PontsThermiques, periode: str, parois) -> Dict[str, Tuple[str, str]]:
+    """Le type d'isolation retenu des murs, du plancher bas sur le sol, des autres planchers bas et du plancher haut,
+    chacun avec son origine : {"murs": ("iti", "…"), ...}. `parois` : rayflect.hypotheses.Parois."""
+    avant = periode in AVANT_1975
+    regle = "[S] 3CL p. 33, isolation inconnue"
+    retenu: Dict[str, Tuple[str, str]] = {}
+    if ponts.murs is not None:
+        retenu["murs"] = (ponts.murs, "donné")
+    elif parois.inertie == "legere":
+        retenu["murs"] = ("itr", "[S] 3CL p. 33 : un mur à ossature est traité comme à isolation répartie")
+    elif parois.isolation_des_murs is not None:
+        retenu["murs"] = ({"aucune": "non_isole", "interieure": "iti", "exterieure": "ite"}[parois.isolation_des_murs],
+                          "[parois] isolation_des_murs")
+    elif parois.isolant_des_murs_cm:
+        retenu["murs"] = ("iti", "isolant donné, place inconnue : ITI [S] 3CL p. 35")
+    else:
+        retenu["murs"] = ("non_isole", f"{regle}, avant 1975") if avant else ("iti", f"{regle}, à partir de 1975")
+    for cle, sur_le_sol in (("plancher_bas_sur_le_sol", True), ("plancher_bas_autre", False)):
+        if ponts.plancher_bas is not None:
+            retenu[cle] = (ponts.plancher_bas, "donné")
+        elif parois.isolant_du_plancher_cm:
+            retenu[cle] = ("ite", "isolant donné, place inconnue : ITE [S] 3CL p. 35")
+        elif avant:
+            retenu[cle] = ("non_isole", f"{regle}, avant 1975")
+        elif sur_le_sol and periode not in DEPUIS_2001:
+            retenu[cle] = ("non_isole", f"{regle}, terre-plein avant 2001")
+        else:
+            retenu[cle] = ("ite", f"{regle}, " + ("terre-plein à partir de 2001" if sur_le_sol else "à partir de 1975"))
+    if ponts.plancher_haut is not None:
+        retenu["plancher_haut"] = (ponts.plancher_haut, "donné")
+    elif parois.isolant_du_toit_cm:
+        retenu["plancher_haut"] = ("ite", "isolant donné, place inconnue : ITE [S] 3CL p. 36")
+    else:
+        retenu["plancher_haut"] = ("non_isole", f"{regle}, avant 1975") if avant else ("ite", f"{regle}, à partir de 1975")
+    return retenu
+
+
+def coefficients(ponts: PontsThermiques, types: Dict[str, Tuple[str, str]], lourd: bool) -> Dict[str, Tuple[float, str]]:
+    """ψ (W/m.K) de chaque liaison avec son origine. `lourd` : murs et planchers en matériau lourd."""
+    mur = types["murs"][0]
+    nul = (0.0, "[S] 3CL p. 35-36 : nul hors des parois lourdes")
+    position = ponts.menuiseries or POSITION_PAR_DEFAUT[mur]
+    dormant = ponts.dormant_cm or DORMANT_PAR_DEFAUT_CM
+    retour = bool(ponts.retour_d_isolant) and mur != "non_isole"
+    menuiserie = (f"[S] 3CL §3.4.5, p. 37 ; {EN_CLAIR[position]}{'' if ponts.menuiseries else ' [H]'}, dormant "
+                  f"{dormant} cm{'' if ponts.dormant_cm else ' [H]'}, "
+                  + ("avec" if retour else "sans") + " retour d'isolant"
+                  + ("" if ponts.retour_d_isolant is not None or mur == "non_isole" else " [H]"))
+    psi = {
+        "plancher_bas_sur_le_sol": (PLANCHER_BAS[mur][types["plancher_bas_sur_le_sol"][0]], "[S] 3CL §3.4.1, p. 35")
+        if lourd else nul,
+        "plancher_bas_autre": (PLANCHER_BAS[mur][types["plancher_bas_autre"][0]], "[S] 3CL §3.4.1, p. 35") if lourd else nul,
+        "plancher_intermediaire": (PLANCHER_INTERMEDIAIRE[mur], "[S] 3CL §3.4.2, p. 35") if lourd else nul,
+        "plancher_haut": (PLANCHER_HAUT[mur][types["plancher_haut"][0]], "[S] 3CL §3.4.3, p. 36") if lourd else nul,
+        "refend": (REFEND[mur], "[S] 3CL §3.4.4, p. 36") if lourd else nul,
+        "menuiserie": (MENUISERIE[(mur, retour)][position][DORMANTS_CM.index(dormant)], menuiserie),
+    }
+    return psi
+
+
+# ════════════════════════════════════════════════════════════════════════════
+#  LES LONGUEURS, LUES SUR LA GÉOMÉTRIE
+# ════════════════════════════════════════════════════════════════════════════
+def _horizontale_a(face_geometrie, z: float) -> float:
+    """La longueur des côtés horizontaux d'un polygone posés à la hauteur z (m)."""
+    return sum(s.length for s in face_geometrie.boundary_segments
+               if abs(s.p1.z - z) < TOLERANCE_M and abs(s.p2.z - z) < TOLERANCE_M)
+
+
+def _perimetre(face_geometrie) -> float:
+    return sum(s.length for s in face_geometrie.boundary_segments)
+
+
+def _de_dessous(piece, z: float, non_chauffees: Sequence[str]) -> Optional[str]:
+    """Ce qui est sous le pied d'un mur à la hauteur z : « sol », « autre » (dehors, local non chauffé),
+    « niveau » (une pièce chauffée) ; None si aucun plancher de la pièce n'est à cette hauteur."""
+    for face in piece.faces:
+        if face.type.name != "Floor" or abs(face.geometry.max.z - z) > TOLERANCE_M:
+            continue
+        limite = face.boundary_condition.name
+        if limite == "Ground":
+            return "sol"
+        if limite == "Outdoors":
+            return "autre"
+        if limite == "Surface" and _voisine(face) in non_chauffees:
+            return "autre"
+        return "niveau"
+    return None
+
+
+def _de_dessus(piece, z: float, non_chauffees: Sequence[str]) -> bool:
+    """Le haut d'un mur à la hauteur z est-il sous un plancher haut (le dehors, un local non chauffé) ?"""
+    for face in piece.faces:
+        if face.type.name != "RoofCeiling" or abs(face.geometry.min.z - z) > TOLERANCE_M:
+            continue
+        limite = face.boundary_condition.name
+        if limite == "Outdoors" or (limite == "Surface" and _voisine(face) in non_chauffees):
+            return True
+    return False
+
+
+def _voisine(face) -> Optional[str]:
+    objets = getattr(face.boundary_condition, "boundary_condition_objects", ())
+    return objets[-1] if objets else None
+
+
+def lineaires(modele, non_chauffees: Sequence[str] = ()) -> Dict[str, Dict[str, float]]:
+    """Par pièce chauffée : les longueurs de chaque liaison (m), et l'aire opaque de ses murs extérieurs (m²)."""
+    par_piece: Dict[str, Dict[str, float]] = {}
+    for piece in modele.rooms:
+        if piece.identifier in non_chauffees:
+            continue
+        compte = dict.fromkeys(("plancher_bas_sur_le_sol", "plancher_bas_autre", "plancher_intermediaire",
+                                "plancher_haut", "menuiserie", "aire_opaque_m2"), 0.0)
+        for face in piece.faces:
+            if face.type.name != "Wall" or face.boundary_condition.name != "Outdoors":
+                continue
+            bas, haut = face.geometry.min.z, face.geometry.max.z
+            dessous = _de_dessous(piece, bas, non_chauffees)
+            if dessous is not None:
+                cle = {"sol": "plancher_bas_sur_le_sol", "autre": "plancher_bas_autre",
+                       "niveau": "plancher_intermediaire"}[dessous]
+                compte[cle] += _horizontale_a(face.geometry, bas)
+            if _de_dessus(piece, haut, non_chauffees):
+                compte["plancher_haut"] += _horizontale_a(face.geometry, haut)
+            compte["menuiserie"] += sum(_perimetre(b.geometry) for b in face.apertures)
+            # Une porte : son tour sans le seuil, que la 3CL ne compte pas (p. 37).
+            compte["menuiserie"] += sum(_perimetre(p.geometry) - _horizontale_a(p.geometry, p.geometry.min.z)
+                                        for p in face.doors)
+            compte["aire_opaque_m2"] += face.area - sum(b.area for b in face.apertures) - sum(p.area for p in face.doors)
+        par_piece[piece.identifier] = compte
+    return par_piece
+
+
+def refend_forfaitaire(modele, logements: int, non_chauffees: Sequence[str] = ()) -> Tuple[float, float, int]:
+    """(longueur du refend, hauteur sous plafond moyenne, niveaux) : 2 × Hsp × (logements − niveaux) [S] 3CL p. 33,
+    nul quand il n'y a pas plus de logements que de niveaux."""
+    pieces = [p for p in modele.rooms if p.identifier not in non_chauffees and p.floor_area > 0]
+    niveaux = len({round(p.min.z, 1) for p in pieces})
+    plancher = sum(p.floor_area for p in pieces)
+    hsp = sum(p.volume for p in pieces) / plancher if plancher > 0 else 0.0
+    return max(0.0, 2.0 * hsp * (logements - niveaux)), hsp, niveaux
+
+
+def deperditions_des_parois(modele, non_chauffees: Sequence[str] = ()) -> float:
+    """Σ U × A des parois qui donnent sur le dehors ou le sol, baies comprises (W/K), U de la construction posée."""
+    total = 0.0
+    for piece in modele.rooms:
+        if piece.identifier in non_chauffees:
+            continue
+        for face in piece.faces:
+            if face.boundary_condition.name not in ("Outdoors", "Ground"):
+                continue
+            ouvertures = list(face.apertures) + list(face.doors)
+            total += face.properties.energy.construction.u_factor * (face.area - sum(o.area for o in ouvertures))
+            total += sum(o.properties.energy.construction.u_factor * o.area for o in ouvertures)
+    return total
+
+
+# ════════════════════════════════════════════════════════════════════════════
+#  LA POSE
+# ════════════════════════════════════════════════════════════════════════════
+LIAISONS = (("plancher_bas_sur_le_sol", "plancher bas sur le sol / mur"), ("plancher_bas_autre", "plancher bas / mur"),
+            ("plancher_intermediaire", "plancher intermédiaire / mur"), ("plancher_haut", "plancher haut / mur"),
+            ("refend", "refend / mur"), ("menuiserie", "menuiserie / mur"))
+
+
+def poser(modele, ponts: PontsThermiques, periode: str, parois, usage: str,
+          non_chauffees: Sequence[str] = ()) -> Tuple[List[str], Dict[str, float]]:
+    """Pose les ponts thermiques dans le U des murs extérieurs de chaque pièce. Rend (ce qu'il faut en dire, le
+    décompte en W/K : une clé par liaison, « ponts », « parois » sans les ponts). Lève ValueError."""
+    from rayflect.protections_solaires import degrader
+
+    types = isolations(ponts, periode, parois)
+    psi = coefficients(ponts, types, lourd=parois.inertie == "lourde")
+    longueurs = lineaires(modele, non_chauffees)
+    parois_w_k = deperditions_des_parois(modele, non_chauffees)
+    refend_m, hsp, niveaux = 0.0, 0.0, 0
+    if ponts.logements is not None and usage == "logement":
+        refend_m, hsp, niveaux = refend_forfaitaire(modele, ponts.logements, non_chauffees)
+    aire_totale = sum(c["aire_opaque_m2"] for c in longueurs.values())
+    for compte in longueurs.values():         # le refend forfaitaire, réparti au prorata des murs extérieurs
+        compte["refend"] = refend_m * compte["aire_opaque_m2"] / aire_totale if aire_totale > 0 else 0.0
+    decompte = {cle: 0.0 for cle, _nom in LIAISONS}
+    metres = {cle: 0.0 for cle, _nom in LIAISONS}
+    refaites: Dict[Tuple[str, float], object] = {}
+    for piece in modele.rooms:
+        compte = longueurs.get(piece.identifier)
+        if compte is None:
+            continue
+        w_k = 0.0
+        for cle, _nom in LIAISONS:
+            decompte[cle] += psi[cle][0] * compte[cle]
+            metres[cle] += compte[cle]
+            w_k += psi[cle][0] * compte[cle]
+        if w_k <= 0:
+            continue
+        if compte["aire_opaque_m2"] <= TOLERANCE_M:
+            raise ValueError(f"ponts thermiques : la pièce {piece.identifier} n'a pas de mur opaque où les poser")
+        delta_u = round(w_k / compte["aire_opaque_m2"], 4)
+        for face in piece.faces:
+            if face.type.name != "Wall" or face.boundary_condition.name != "Outdoors":
+                continue
+            avant = face.properties.energy.construction
+            cle_refaite = (avant.identifier, delta_u)
+            if cle_refaite not in refaites:
+                refaites[cle_refaite] = degrader(avant, delta_u, f"ponts_{int(round(delta_u * 10000))}",
+                                                 "des ponts thermiques")
+            face.properties.energy.construction = refaites[cle_refaite]
+    ponts_w_k = sum(decompte.values())
+    decompte.update(ponts=ponts_w_k, parois=parois_w_k)
+    dit = [f"ponts thermiques ({SOURCE}) : {ponts_w_k:.0f} W/K, soit {_part(ponts_w_k, parois_w_k)} des pertes par "
+           f"l'enveloppe (parois {parois_w_k:.0f} W/K [D] + ponts) ; posés dans le U des murs extérieurs, pièce par pièce"]
+    dit.append("  isolation retenue : " + " ; ".join(
+        f"{nom} {EN_CLAIR[types[cle][0]]} ({types[cle][1]})"
+        for cle, nom in (("murs", "murs"), ("plancher_bas_sur_le_sol", "plancher sur le sol"),
+                         ("plancher_bas_autre", "autre plancher bas"), ("plancher_haut", "plancher haut"))))
+    for cle, nom in LIAISONS:
+        if metres[cle] <= 0 and cle != "refend":
+            continue
+        if cle == "refend" and refend_m <= 0:
+            raison = ("nombre de logements non donné ([ponts_thermiques] logements)" if usage == "logement"
+                      and ponts.logements is None else "la 3CL ne le chiffre que pour un immeuble de logements"
+                      if usage != "logement" else "pas plus de logements que de niveaux")
+            dit.append(f"  {nom} : non compté, {raison}")
+            continue
+        longueur = (f"{metres[cle]:.0f} m [D] géométrie" if cle != "refend" else
+                    f"{metres[cle]:.0f} m = 2 × {hsp:.2f} m (hauteur des pièces du modèle [D]) × ({ponts.logements} "
+                    f"logements − {niveaux} niveaux) [S] 3CL p. 33")
+        dit.append(f"  {nom} : ψ = {psi[cle][0]:g} W/m.K ({psi[cle][1]}) × {longueur} = {decompte[cle]:.0f} W/K")
+    return dit, decompte
+
+
+def _part(ponts_w_k: float, parois_w_k: float) -> str:
+    total = ponts_w_k + parois_w_k
+    return f"{100.0 * ponts_w_k / total:.0f} %" if total > 0 and math.isfinite(total) else "une part inconnue"

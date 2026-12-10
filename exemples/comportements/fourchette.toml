@@ -1,0 +1,54 @@
+# La fourchette des occupants : chaque scénario joué 3 fois, selon ce que font ceux qui manœuvrent les fenêtres et
+# les stores. « jamais » : personne ne manœuvre ; « mesure » : comme mesuré (rayflect.comportements) ; « toujours » :
+# à chaque occasion. Voir rayflect.fourchette.
+#
+#     rayflect etude exemples/comportements/fourchette.toml
+#
+# Le bâtiment est celui de etude.toml et du guide d'installation : des bureaux de 2 niveaux à Bordeaux. Les scénarios
+# ne disent rien du comportement : c'est la fourchette qui le donne, la même pour tous. Les noms des scénarios à BSO
+# manuels n'ont pas d'accent : les plannings de ces BSO s'écrivent au chemin entier, qu'EnergyPlus ne trouve pas quand
+# il porte un accent (défaut connu, voir tests/test_comportements_mesures_energyplus.py).
+
+usage = "bureau"
+periode = "1975_1988"
+ombres_tous_les_n_jours = 1
+fourchette_des_occupants = true
+
+[lieu]
+latitude = 44.841
+longitude = -0.570
+
+[batiment]
+longueur_m = 30.0
+largeur_m = 12.0
+niveaux = 2
+hauteur_d_etage_m = 3.0
+vitrage_m2 = { S = 60.0, N = 40.0 }
+
+# Les fenêtres s'ouvrent aux heures de bureau, par la règle de la RE2020 ; c'est ce que la fourchette manœuvre ici.
+[[scenario]]
+nom = "tel quel"
+
+# On laisse aussi ouvert du soir au matin, sur la même façade.
+[[scenario]]
+nom = "nuits ouvertes"
+[[scenario.element]]
+type = "ouvrants"
+heures = [18, 8]
+aussi_en_occupation = true
+
+# Des BSO manœuvrés à la main, au sud.
+[[scenario]]
+nom = "BSO manuels au sud"
+[[scenario.element]]
+type = "bso"
+pilotage = "occupants"
+orientations = ["S"]
+
+# Une casquette fixe : personne ne la manœuvre, seules les fenêtres changent d'un point à l'autre.
+[[scenario]]
+nom = "casquette au sud"
+[[scenario.element]]
+type = "casquette"
+profondeur_m = 1.0
+orientations = ["S"]

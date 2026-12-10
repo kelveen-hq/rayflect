@@ -136,6 +136,30 @@ prix_electricite_eur_kwh = 0.2
 
 
 @pytest.mark.parametrize("texte, attendu", [
+    ('climatisation = "false"\n', "climatisation = 'false' : il faut true ou false"),
+    ('climatisation = 0\n', "climatisation = 0"),
+    ('voisins = "non"\n', "voisins"),
+    ('zones = "true"\n', "zones"),
+    ('[ventilation]\ndouble_flux = "false"\n', r"\[ventilation\] double_flux"),
+    ('[ventilation]\nsurventilation = "oui"\n', r"\[ventilation\] surventilation"),
+    ('[[scenario]]\nnom = "x"\n[[scenario.element]]\ntype = "ouvrants"\ntraversant = "false"\n',
+     "« ouvrants » : traversant = 'false'"),
+])
+def test_une_cle_vrai_ou_faux_refuse_une_chaine(tmp_path, texte, attendu):
+    # « "false" » est une chaîne non vide, donc vraie pour Python : lue par bool(), elle climatisait l'étude.
+    with pytest.raises(etude.EtudeInvalide, match=attendu):
+        etude.lire(_ecrire(tmp_path, 'maquette = "a.ifc"\n' + texte))
+
+
+def test_une_cle_vrai_ou_faux_ecrite_en_toml_se_lit(tmp_path):
+    lue = etude.lire(_ecrire(tmp_path, 'maquette = "a.ifc"\nclimatisation = false\nvoisins = true\n'
+                                       '[[scenario]]\nnom = "x"\n[[scenario.element]]\ntype = "ouvrants"\n'
+                                       'traversant = true\n'))
+    assert lue.climatisation is False and lue.voisins is True
+    assert lue.scenarios[-1].elements[0].traversant is True
+
+
+@pytest.mark.parametrize("texte, attendu", [
     ('maquette = "a.ifc"\n[parois]\nvitrage = "quadruple"\n', r"\[parois\] : vitrage inconnu"),
     ('maquette = "a.ifc"\n[parois]\nepaisseur = 3\n', r"\[parois\]"),
     ('maquette = "a.ifc"\n[energie]\nchauffage = "charbon"\n', r"\[energie\] : chauffage inconnu"),

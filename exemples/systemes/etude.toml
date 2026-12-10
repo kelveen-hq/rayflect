@@ -1,0 +1,76 @@
+# Une pompe à chaleur et une climatisation réelles : ce que la machine consomme, et de combien baisse la puissance de
+# la PAC quand on isole.
+#
+# LE BÂTIMENT est celui du guide d'installation (docs/INSTALLATION.md, §4) : des bureaux de 2 niveaux à Bordeaux,
+# 30 × 12 m, construits entre 1975 et 1988, l'année type de PVGIS, climatisés à 26 °C.
+#
+#     rayflect etude exemples/systemes/etude.toml
+#
+# LE CHAUFFAGE est une pompe à chaleur air-eau sur des radiateurs, posée en 2018 : COP de chaque heure selon l'air du
+# dehors et le départ d'eau (forme de Ruhnau et al. 2019, niveau réglé sur le SCOP par défaut de la 3CL-DPE 2021),
+# puissance qui baisse par grand froid, appoint électrique au-delà.
+# Sa puissance n'est pas donnée : elle est dimensionnée pour couvrir sans appoint le jour de base du bâtiment tel quel,
+# et c'est la même machine dans tous les scénarios. Chaque scénario dit aussi la puissance qu'IL demanderait.
+# LA CLIMATISATION est un split : EER de chaque heure selon le dehors, niveau réglé sur le SEER par défaut de la 3CL.
+# Tout cela est écrit dans le compte rendu, valeur par valeur, avec son origine (rayflect.systemes).
+
+usage = "bureau"
+periode = "1975_1988"
+climatisation = true
+ombres_tous_les_n_jours = 1         # 30 pour un premier essai rapide
+calculs_en_meme_temps = 2
+
+[lieu]
+latitude = 44.841
+longitude = -0.570
+
+[batiment]
+longueur_m = 30.0
+largeur_m = 12.0
+niveaux = 2
+hauteur_d_etage_m = 3.0
+vitrage_m2 = { S = 60.0, N = 40.0 }
+
+[energie]
+chauffage = "pac_air_eau"           # ou pac_air_air, chaudiere_gaz_condensation, effet_joule... (systemes.GENERATEURS)
+# Pour la valeur actuelle nette : VALEURS DE L'EXEMPLE [H], pas des valeurs de Rayflect, qui n'en suppose aucune.
+# Sans elles, seul le délai de retour simple sort.
+taux_d_actualisation = 0.04
+derive_du_prix_de_l_energie = 0.02
+
+[energie.installation]
+emetteur = "radiateurs"             # loi d'eau de radiateurs à basse température : 50 °C par -10 °C
+annee_du_generateur = 2018
+climatiseur = "split"
+annee_du_climatiseur = 2018
+# puissance_generateur_kw = 20      # à +7 °C ; sans elle, dimensionnée sur le premier scénario
+# scop = 3.2                        # le SCOP de la machine, s'il est connu : il règle le niveau de sa courbe
+# temperature_de_depart_c = 65      # des radiateurs anciens, au jour de base
+
+[[scenario]]
+nom = "tel quel"
+
+# Une mesure passive sur l'enveloppe : 12 cm d'isolant par l'extérieur sur les murs.
+[[scenario]]
+nom = "murs isolés 12 cm"
+[scenario.parois]
+isolation_des_murs = "exterieure"
+isolant_des_murs_cm = 12
+# Le coût : SAISI À TITRE D'EXEMPLE [H], ni un devis, ni une valeur de Rayflect. Le remplacer par celui du projet.
+[scenario.cout]
+investissement_eur = 60000
+entretien_eur_an = 0
+duree_de_vie_ans = 30
+
+# Une protection solaire : des BSO au soleil, pilotés sur la chaleur. Elle ne change pas la puissance de chauffage
+# (le jour de base se joue sans soleil), mais baisse le froid.
+[[scenario]]
+nom = "BSO au sud"
+[[scenario.element]]
+type = "bso"
+pilotage = "chaleur"
+# Le coût : SAISI À TITRE D'EXEMPLE [H], ni un devis, ni une valeur de Rayflect.
+[scenario.cout]
+investissement_eur = 20000
+entretien_eur_an = 200
+duree_de_vie_ans = 25

@@ -208,10 +208,48 @@ def _position_de_la_maquette(releve) -> Optional[Tuple[float, float]]:
     return float(releve.latitude), float(releve.longitude)
 
 
+def _position_du_batiment_commun(releve) -> Optional[Tuple[float, float, str]]:
+    """(latitude, longitude, provenance) d'un bâtiment commun qui dit d'où vient sa position ; None sinon.
+
+    Une position supposée ne compte pas : personne ne l'a dite.
+    """
+    provenance = (getattr(releve, "provenances", None) or {}).get("lieu.position")
+    position = _position_de_la_maquette(releve)
+    if provenance is None or position is None or provenance.startswith("supposee"):
+        return None
+    return position[0], position[1], provenance
+
+
 def choisir(adresse: Optional[str] = None, coordonnees: Optional[Tuple[float, float]] = None,
             releve=None) -> Lieu:
-    """Le lieu de l'étude, par ordre de confiance : adresse, coordonnées données, position de la maquette."""
+    """Le lieu de l'étude, par ordre de confiance : adresse, coordonnées données, position de la maquette.
+
+    UN BÂTIMENT COMMUN QUI DIT SA POSITION passe avant l'adresse (pas avant des coordonnées données). Sa position est
+    celle du bâtiment lui-même, lue dans une base ou dessinée ; le point d'une adresse est souvent sur la voie.
+    Mesuré le 09/12/2026, hôtel de ville de Mérignac : le point de l'adresse est à 100 m du bâtiment ; les voisins
+    posés autour de lui n'étaient pas calés (recherche à 40 m) et le bâtiment pouvait devenir son propre masque.
+    L'adresse sert alors à la commune, et un écart de plus de 500 m entre les 2 est signalé.
+    """
     maquette = _position_de_la_maquette(releve)
+    commun = _position_du_batiment_commun(releve)
+    if commun is not None and coordonnees is None:
+        lieu = Lieu(commun[0], commun[1], "position du bâtiment commun", "bâtiment commun")
+        lieu.remarques.append(f"position du bâtiment lui-même ({commun[2]}), prise avant celle de l'adresse")
+        if adresse:
+            try:
+                par_l_adresse = geocoder(adresse)
+            except LieuIntrouvable as erreur:
+                lieu.remarques.append(f"adresse non retrouvée ({erreur}) : la position du bâtiment suffit")
+                return lieu
+            lieu.libelle = f"{par_l_adresse.libelle}, au bâtiment"
+            for nom in ("commune", "code_commune", "departement", "population"):
+                setattr(lieu, nom, getattr(par_l_adresse, nom))
+            lieu.remarques += par_l_adresse.remarques
+            ecart = distance_m((lieu.latitude, lieu.longitude), (par_l_adresse.latitude, par_l_adresse.longitude))
+            if ecart > ECART_A_SIGNALER_M:
+                lieu.remarques.append(f"LIEU À VÉRIFIER : le bâtiment est à {ecart / 1000.0:.1f} km du point de "
+                                      f"l'adresse ; la position du bâtiment est prise")
+        return lieu
     if adresse:
         lieu = geocoder(adresse)
     elif coordonnees is not None:

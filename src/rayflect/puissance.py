@@ -48,6 +48,7 @@ PART_DES_PAROIS = 0.5                   # [S] EnergyPlus, Engineering Reference 
 NOM_DU_PLANNING = "part_des_parois_dans_la_consigne"
 PRESSION_PA = 101325.0                  # [H] pression au niveau de la mer, à toute altitude
 VENT_DU_JOUR_DE_BASE_M_S = 4.0          # [H] un vent moyen ; il règle l'échange des parois avec le dehors
+PAS_PAR_HEURE = 4                       # les pas de temps d'une heure, tels que rayflect.etude les règle
 
 
 @dataclass(frozen=True)
@@ -150,13 +151,28 @@ def _quand(heure: int) -> str:
     return f"{instant.day}/{instant.month} à {instant.hour} h"
 
 
+def dehors_de_l_heure(valeurs: Sequence[float], heure: int, pas_par_heure: int = PAS_PAR_HEURE) -> float:
+    """La température du dehors qu'EnergyPlus a jouée pendant l'heure `heure`, en moyenne sur ses pas de temps.
+
+    La météo donne une température à chaque heure ronde ; ladybug range celle de h:00 au rang h. L'heure h d'une
+    sortie d'EnergyPlus va de h:00 à h+1:00, et chaque pas de temps y lit la météo interpolée en ligne droite entre
+    les 2 heures rondes, à la fin du pas [D : relevé sur EnergyPlus 25.2, « Site Outdoor Air Drybulb Temperature »
+    retrouvée à 0,001 °C près sur toute l'année du guide, le 09/12/2026]. Avec n pas, la moyenne vaut
+    (n - 1) / 2n de la température de h:00 et (n + 1) / 2n de celle de h+1:00 : 0,375 et 0,625 pour 4 pas.
+    Lire la seule température de h:00 donnait la pointe de froid d'une heure de septembre à 27,7 °C dehors, là où
+    EnergyPlus avait joué 28,5 °C.
+    """
+    avant, apres = valeurs[heure % len(valeurs)], valeurs[(heure + 1) % len(valeurs)]
+    return ((pas_par_heure - 1) * avant + (pas_par_heure + 1) * apres) / (2 * pas_par_heure)
+
+
 def _pointe(series: Sequence, epw) -> Optional[dict]:
     ensemble = _ensemble(series)
     if not ensemble or max(ensemble) <= 0:
         return None
     heure = max(range(len(ensemble)), key=ensemble.__getitem__)
     return {"kw": round(ensemble[heure], 2), "quand": _quand(heure),
-            "dehors_c": round(epw.dry_bulb_temperature.values[heure], 1)}
+            "dehors_c": round(dehors_de_l_heure(epw.dry_bulb_temperature.values, heure), 1)}
 
 
 def _series(lire, noms) -> list:
@@ -182,7 +198,8 @@ def lire(annee: Annee, epw, base: Optional[Base], chauffage, froid: str, aire_m2
     }
 
 
-def expliquer(base: Base, climatisation: bool, consigne: str = "air") -> List[str]:
+def expliquer(base: Base, climatisation: bool, consigne: str = "air",
+              froid_reduit_c: Optional[float] = None) -> List[str]:
     """Ce qu'il faut dire à côté des puissances, pour qu'elles ne soient pas lues de travers."""
     lignes = [
         f"chauffage au jour de base : {base.temperature_c:g} °C dehors ({base.origine}), sans soleil ni apports "
@@ -202,6 +219,11 @@ def expliquer(base: Base, climatisation: bool, consigne: str = "air") -> List[st
     else:
         lignes.append("la pointe de froid compte la vapeur d'eau que condense un air soufflé à 13 °C ; c'est la "
                       "puissance que la machine doit fournir, plus haute que le seul froid sensible")
+        if froid_reduit_c is not None:
+            lignes.append("froid en occupation seule : la pointe de froid est lue sur les heures où la consigne "
+                          "redescend à l'arrivée des occupants, dans un bâtiment qui a chauffé la nuit ou le "
+                          "week-end ; le froid y reprend en 1 heure, sans mise en marche anticipée, et la pointe "
+                          "peut monter face au froid tenu à toute heure")
     return lignes
 
 

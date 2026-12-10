@@ -87,12 +87,13 @@ def parts_baissees(usage: Usage, residentiel: bool, comportement: str, soleil: S
 
 
 def plannings(usage: Usage, residentiel: bool, n_baies: int, soleil: Sequence[float],
-              temperature_c: Optional[Sequence[float]] = None, horloge=None) -> List[Tuple[str, Tuple[int, ...]]]:
+              temperature_c: Optional[Sequence[float]] = None, horloge=None,
+              population: Optional[Sequence[Tuple[str, float]]] = None) -> List[Tuple[str, Tuple[int, ...]]]:
     """Un planning annuel (0 levé, 1 baissé) par baie de la façade, avec le comportement qui le produit.
 
     Rangé en heure normale ; `poser` l'écrit pour EnergyPlus par `horloge.pour_energyplus`."""
     resultat = []
-    for comportement, n in repartir(n_baies, population_bso_manuel(residentiel)):
+    for comportement, n in repartir(n_baies, population if population is not None else population_bso_manuel(residentiel)):
         parts = parts_baissees(usage, residentiel, comportement, soleil, temperature_c, horloge=horloge)
         for rang in range(n):
             seuil = (rang + 0.5) / n
@@ -102,8 +103,11 @@ def plannings(usage: Usage, residentiel: bool, n_baies: int, soleil: Sequence[fl
 
 def poser(modele, epw, usage: Usage, residentiel: bool,
           temperatures_c: Optional[Dict[str, Sequence[float]]] = None,
-          orientations: Optional[Sequence[str]] = None, horloge=None) -> Dict[str, dict]:
+          orientations: Optional[Sequence[str]] = None, horloge=None,
+          population: Optional[Sequence[Tuple[str, float]]] = None) -> Dict[str, dict]:
     """Équipe chaque baie du modèle d'un BSO manœuvré à la main. Rend, par orientation, le bilan de la pose.
+
+    `population` : la part des baies de chaque comportement, donnée par l'étude ; None : celle du dépôt.
 
     `temperatures_c` : par identifiant de pièce, la température heure par heure d'un calcul précédent. Elle
     ne sert qu'aux comportements déclenchés par la chaleur (le logement).
@@ -122,7 +126,7 @@ def poser(modele, epw, usage: Usage, residentiel: bool,
         for azimut, baies in par_facade.items():
             if azimut not in soleils:
                 soleils[azimut] = soleil_direct_sur_facade(epw, float(azimut))
-            series = plannings(usage, residentiel, len(baies), soleils[azimut], temperature, horloge)
+            series = plannings(usage, residentiel, len(baies), soleils[azimut], temperature, horloge, population)
             # On alterne les comportements le long de la façade plutôt que de les ranger par blocs.
             ordre = sorted(range(len(series)), key=lambda i: (i * 0.6180339887) % 1.0)
             for baie, rang in zip(baies, ordre):
@@ -131,8 +135,9 @@ def poser(modele, epw, usage: Usage, residentiel: bool,
                 cle = (vitrage.identifier, valeurs)
                 if cle not in deja:
                     numero = len(deja)
-                    # EnergyPlus décale ce fichier à l'heure d'été comme les autres plannings : il est écrit pour
-                    # être lu à l'heure normale, celle où il a été rangé (rayflect.horloge).
+                    # Honeybee écrit ce fichier avec le champ « Adjust Schedule for Daylight Savings » à son défaut
+                    # (Yes) : EnergyPlus le décale à l'heure d'été comme les autres plannings, il est écrit pour être
+                    # lu à l'heure normale, celle où il a été rangé ; 1 heure par an reste de travers (rayflect.horloge).
                     a_ecrire = horloge.pour_energyplus(valeurs) if horloge is not None else list(valeurs)
                     planning = ScheduleFixedInterval(f"bso_manuel_{numero}", a_ecrire, limites.fractional)
                     # Chaque BSO écrit aussi son vitrage nu dans le fichier EnergyPlus : il lui faut un nom à lui.

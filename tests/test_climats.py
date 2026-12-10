@@ -196,3 +196,92 @@ def test_la_comparaison_des_climats():
                                         "futur": bilan("climat 2040-2049", 900, 800)})
     assert "année type" in texte and "climat 2040-2049" in texte
     assert "sans" in texte and "1000" in texte and "800" in texte
+
+
+# LE CACHE PARTAGÉ : plusieurs calculs préparent la même météo en même temps (2 processus du même banc, ou 2 études). Un
+# fichier déjà là n'est pas réécrit ; un fichier qui change est écrit à côté puis renommé : un lecteur voit l'ancien ou
+# le nouveau, jamais un fichier à moitié écrit (le défaut vu le 09/12/2026 : « 0 heures au lieu de 8 760 »).
+
+def _entier(chemin: Path) -> bool:
+    lignes = chemin.read_text(encoding="utf-8", errors="replace").splitlines()
+    return len(lignes) == meteo.LIGNES_D_EN_TETE + 8760 and lignes[-1].count(",") > 20
+
+
+def test_une_annee_reelle_deja_preparee_n_est_pas_reecrite(tmp_path):
+    _archive(tmp_path, 2021)
+    premier = climats.annee_reelle(LAT, LON, 2021, DENVER, tmp_path).chemin
+    brut = premier.with_name(premier.stem + "_brut.epw")
+    avant = {c: (c.stat().st_mtime_ns, c.read_bytes()) for c in (premier, brut)}
+    second = climats.annee_reelle(LAT, LON, 2021, DENVER, tmp_path).chemin
+    assert second == premier
+    assert {c: (c.stat().st_mtime_ns, c.read_bytes()) for c in (premier, brut)} == avant
+
+
+def test_une_lecture_pendant_la_preparation_voit_toujours_un_fichier_entier(tmp_path):
+    import threading
+
+    _archive(tmp_path, 2021)
+    chemin = climats.annee_reelle(LAT, LON, 2021, DENVER, tmp_path).chemin
+    fini, vus, fautes = threading.Event(), [0], []
+
+    def preparer():
+        try:
+            for _ in range(3):
+                climats.annee_reelle(LAT, LON, 2021, DENVER, tmp_path)
+        except Exception as erreur:  # noqa: BLE001
+            fautes.append(f"préparation : {erreur!r}")
+
+    def lire():
+        while not fini.is_set():
+            try:
+                if not _entier(chemin):
+                    fautes.append("fichier lu incomplet")
+            except OSError as erreur:
+                fautes.append(f"lecture : {erreur!r}")
+            vus[0] += 1
+
+    lecteur = threading.Thread(target=lire)
+    lecteur.start()
+    ecrivains = [threading.Thread(target=preparer) for _ in range(2)]
+    for t in ecrivains:
+        t.start()
+    for t in ecrivains:
+        t.join()
+    fini.set()
+    lecteur.join()
+    assert vus[0] > 0 and not fautes, fautes[:3]
+
+
+def test_un_fichier_qui_change_est_remplace_d_un_coup_meme_lu_en_meme_temps(tmp_path):
+    """2 contenus écrits tour à tour pendant qu'on lit : le lecteur voit l'un ou l'autre, entier ; l'écriture aboutit
+    même quand un lecteur tient le fichier ouvert (sous Windows, un renommage sur un fichier ouvert est refusé).
+    Sous Windows, une ouverture tombée à l'instant même du renommage est refusée (PermissionError) : c'est un refus,
+    pas un fichier faux, et le cas courant (le même contenu) ne renomme plus rien."""
+    import threading
+
+    chemin = tmp_path / "partage.epw"
+    contenus = [("a," * 50_000).encode(), ("b," * 60_000).encode()]
+    meteo.deposer(chemin, contenus[0])
+    fini, fautes = threading.Event(), []
+
+    def lire():
+        while not fini.is_set():
+            try:
+                if chemin.read_bytes() not in contenus:
+                    fautes.append("contenu mêlé ou incomplet")
+            except PermissionError:
+                continue
+            except OSError as erreur:
+                fautes.append(f"lecture : {erreur!r}")
+
+    lecteur = threading.Thread(target=lire)
+    lecteur.start()
+    try:
+        for k in range(40):
+            meteo.deposer(chemin, contenus[k % 2])
+    finally:
+        fini.set()
+        lecteur.join()
+    assert not fautes, fautes[:3]
+    assert chemin.read_bytes() == contenus[1]
+    assert not list(tmp_path.glob("*.tmp"))

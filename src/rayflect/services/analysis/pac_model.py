@@ -8,6 +8,9 @@ température extérieure baisse (givre sur échangeur, Carnot défavorable).
 Ce module fournit la courbe COP = f(T_ext) basée sur les données
 constructeurs et les normes EN 14825 / EHPA.
 
+NON BRANCHÉ (09/12/2026) : les facteurs de dégradation de SYSTEM_DEFAULTS n'ont pas de source lue. Le calcul
+d'une étude passe par rayflect.systemes (COP de chaque heure, sources citées) ; ce module reste sans appelant.
+
 Usage:
     from rayflect.services.analysis.pac_model import (
         pac_cop_at_temperature,

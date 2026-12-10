@@ -4,7 +4,7 @@
   "title": "Les résultats d'une étude Rayflect (resultats.json), version 1",
   "description": "Ce que la commande « rayflect etude » écrit dans resultats.json. Les grandeurs par scénario sont des objets dont les clés sont les noms des scénarios, dans l'ordre de la clé « scenarios ». Les grandeurs par pièce ont pour clé « rang | niveau | côté » ; la clé « pieces » donne les mêmes pièces en clair. Une valeur inconnue est null, jamais 0. Unités dans le nom de la clé : _kwh par an, _kw, _c en °C, _m2, _s.",
   "x-version": 1,
-  "x-empreinte": "942341a47cf40b48",
+  "x-empreinte": "ce5adeefabf45030",
   "type": "object",
   "required": ["format", "maquette", "lieu", "lieu_fiche", "meteo", "meteo_a_savoir", "hypotheses", "heures_d_occupation",
                "scenarios", "pieces", "repris", "voisins", "bso_manuels", "a_demander", "heures_au_dessus_de_26",
@@ -70,7 +70,7 @@
       }
     },
     "energie_comment": {"$ref": "#/$defs/textes"},
-    "production_pv_kwh": {"$ref": "#/$defs/par_scenario_nombre", "description": "Vide sans photovoltaïque."},
+    "production_pv_kwh": {"$ref": "#/$defs/par_scenario_nombre", "description": "Production photovoltaïque en courant continu, avant l'onduleur ; la production alternative est dans `photovoltaique`. Vide sans photovoltaïque."},
     "duree_s": {"$ref": "#/$defs/par_scenario_nombre", "description": "Durée du calcul de chaque scénario."},
     "changements": {"type": "object", "description": "Ce que chaque scénario change, en clair.",
                     "additionalProperties": {"$ref": "#/$defs/textes"}},
@@ -110,6 +110,181 @@
       "type": "object",
       "description": "Par scénario, le nom du fichier CSV (dans le dossier de sortie, à côté de ce fichier) de ses températures heure par heure : une ligne par heure (8 760), `date_heure_normale` en heure normale du lieu (celle des sorties d'EnergyPlus toute l'année, heure d'été comprise), puis par pièce chauffée ou occupée `air_c [clé de la pièce]` (température d'air) et `ressentie_c [clé de la pièce]` (température ressentie), en °C à 2 décimales ; voir rayflect.temperatures_horaires.",
       "additionalProperties": {"type": "string"}
+    },
+    "photovoltaique": {
+      "type": "object",
+      "description": "Par scénario qui porte du photovoltaïque, son bilan heure par heure sans batterie (rayflect.autoconsommation) : production alternative après l'onduleur, consommation électrique comptée (poste par poste ; `non_comptes` dit ce qui n'y est pas), consommé sur place = somme horaire de min(production, consommation), surplus, acheté, en kWh par an et par mois (12, de janvier à décembre) ; autoconsommation = consommé sur place / production, autoproduction = consommé sur place / consommation (null sans dénominateur). `fichier` : le CSV horaire à côté de ce fichier, 8 760 lignes en heure normale du lieu. `euros` seulement avec une table [energie] ; le surplus y vaut 0 € sans tarif donné.",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["fichier", "puissance_crete_kw", "production_dc_kwh", "production_kwh", "consommation_kwh", "consomme_sur_place_kwh", "surplus_kwh", "achete_kwh", "autoconsommation", "autoproduction", "par_mois", "kwh_par_kwc", "postes_kwh", "comptes", "non_comptes", "dits"],
+        "additionalProperties": false,
+        "properties": {
+          "fichier": {"type": "string"},
+          "puissance_crete_kw": {"type": "number", "minimum": 0},
+          "production_dc_kwh": {"type": ["number", "null"]},
+          "production_kwh": {"type": "number"},
+          "consommation_kwh": {"type": "number"},
+          "consomme_sur_place_kwh": {"type": "number"},
+          "surplus_kwh": {"type": "number"},
+          "achete_kwh": {"type": "number"},
+          "autoconsommation": {"type": ["number", "null"]},
+          "autoproduction": {"type": ["number", "null"]},
+          "kwh_par_kwc": {"type": ["number", "null"]},
+          "par_mois": {"type": "array", "minItems": 12, "maxItems": 12, "items": {"$ref": "#/$defs/bilan_photovoltaique_du_mois"}},
+          "postes_kwh": {"type": "object", "additionalProperties": {"type": "number"}},
+          "comptes": {"type": "array", "items": {"type": "string"}},
+          "non_comptes": {"type": "array", "items": {"type": "string"}},
+          "dits": {"type": "array", "items": {"type": "string"}},
+          "euros": {
+            "type": "object",
+            "required": ["achat_evite_kwh", "achat_evite_euros", "achat_evite_kgco2", "surplus_kwh", "surplus_euros", "tarif_du_surplus_donne"],
+            "additionalProperties": false,
+            "properties": {
+              "achat_evite_kwh": {"type": "number"},
+              "achat_evite_euros": {"type": ["number", "null"]},
+              "achat_evite_kgco2": {"type": ["number", "null"]},
+              "surplus_kwh": {"type": "number"},
+              "surplus_euros": {"type": "number"},
+              "tarif_du_surplus_donne": {"type": "boolean"}
+            }
+          }
+        }
+      }
+    },
+    "rentabilite": {
+      "type": "object",
+      "description": "Avec un coût donné dans au moins un scénario ([scenario.cout], rayflect.rentabilite) : le retour face à la référence `reference`, sur les seuls coûts donnés. Par scénario chiffré : investissement_eur et entretien_en_plus_eur_an (en plus de la référence), duree_de_vie_ans (donnée ou null), depense_evitee_eur_an (chauffage, climatisation, photovoltaïque et capteur solaire à air), gain_net_eur_an, retour_simple_ans (null sans gain net), remarque (pourquoi pas de retour, ou au-delà de la durée de vie), valeur_actuelle_nette_eur (null sans taux, dérive et durée de vie donnés), ecart_puissance_requise_kw (rayflect.systemes, jamais converti en euros), retour_carbone_ans (rayflect.carbone). taux_d_actualisation et derive_du_prix_de_l_energie : ceux de [energie], ou null.",
+      "required": ["reference", "taux_d_actualisation", "derive_du_prix_de_l_energie", "scenarios", "hypotheses"],
+      "additionalProperties": false,
+      "properties": {
+        "reference": {"type": "string"},
+        "taux_d_actualisation": {"type": ["number", "null"]},
+        "derive_du_prix_de_l_energie": {"type": ["number", "null"]},
+        "hypotheses": {"$ref": "#/$defs/textes"},
+        "scenarios": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object", "additionalProperties": false,
+            "required": ["investissement_eur", "entretien_en_plus_eur_an", "duree_de_vie_ans", "depense_evitee_eur_an", "gain_net_eur_an", "retour_simple_ans", "remarque", "valeur_actuelle_nette_eur", "ecart_puissance_requise_kw", "retour_carbone_ans"],
+            "properties": {
+              "investissement_eur": {"type": "number"}, "entretien_en_plus_eur_an": {"type": "number"},
+              "duree_de_vie_ans": {"type": ["number", "null"]},
+              "depense_evitee_eur_an": {"type": ["number", "null"]}, "gain_net_eur_an": {"type": ["number", "null"]},
+              "retour_simple_ans": {"type": ["number", "null"]}, "remarque": {"type": ["string", "null"]},
+              "valeur_actuelle_nette_eur": {"type": ["number", "null"]},
+              "ecart_puissance_requise_kw": {"type": ["number", "null"]},
+              "retour_carbone_ans": {"type": ["number", "null"]}
+            }
+          }
+        }
+      }
+    },
+    "systemes": {
+      "type": "object",
+      "description": "Avec une installation décrite dans [energie] (rayflect.systemes) : ce que la machine consomme, scénario par scénario, la machine étant celle de la référence `reference`. chauffage (null sans générateur décrit) : besoin_kwh, achete_kwh (énergie achetée, PCI), rendement_saisonnier (besoin / achat), generation (Rg ou COP saisonnier de la production), emission, distribution, regulation (3CL-DPE 2021), cop_saisonnier (PAC, appoint compris), pointe_electrique_kw, appoint_kwh et part_sans_appoint (PAC), puissance_generateur_kw (PAC à +7 °C, chaudière nominale), temperature_de_bivalence_c (PAC, null si elle couvre le jour de base), puissance_requise_kw (la puissance qu'il faudrait à ce scénario). climatisation (null sans climatiseur) : besoin_kwh (vapeur comprise), electricite_kwh, eer_saisonnier, pointe_electrique_kw. jour_de_base_kw et ecart_jour_de_base_kw : la puissance de chauffage au jour de base et son écart à la référence. emetteurs : la puissance au jour de base par niveau et par pièce (clé de `pieces`), kW. hypotheses : les phrases du compte rendu.",
+      "required": ["reference", "scenarios", "hypotheses"], "additionalProperties": false,
+      "properties": {
+        "reference": {"type": "string"},
+        "hypotheses": {"$ref": "#/$defs/textes"},
+        "scenarios": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object", "required": ["chauffage", "climatisation", "jour_de_base_kw", "ecart_jour_de_base_kw", "emetteurs"],
+            "additionalProperties": false,
+            "properties": {
+              "chauffage": {
+                "type": ["object", "null"], "additionalProperties": false,
+                "required": ["generateur", "energie", "besoin_kwh", "achete_kwh", "rendement_saisonnier", "generation", "emission", "distribution", "regulation", "cop_saisonnier", "pointe_electrique_kw", "appoint_kwh", "part_sans_appoint", "puissance_generateur_kw", "temperature_de_bivalence_c", "puissance_requise_kw"],
+                "properties": {
+                  "generateur": {"type": "string"}, "energie": {"type": "string"},
+                  "besoin_kwh": {"type": "number"}, "achete_kwh": {"type": "number"},
+                  "rendement_saisonnier": {"type": ["number", "null"]}, "generation": {"type": ["number", "null"]},
+                  "emission": {"type": "number"}, "distribution": {"type": "number"}, "regulation": {"type": "number"},
+                  "cop_saisonnier": {"type": ["number", "null"]}, "pointe_electrique_kw": {"type": ["number", "null"]},
+                  "appoint_kwh": {"type": ["number", "null"]}, "part_sans_appoint": {"type": ["number", "null"]},
+                  "puissance_generateur_kw": {"type": ["number", "null"]},
+                  "temperature_de_bivalence_c": {"type": ["number", "null"]},
+                  "puissance_requise_kw": {"type": ["number", "null"]}
+                }
+              },
+              "climatisation": {
+                "type": ["object", "null"], "additionalProperties": false,
+                "required": ["climatiseur", "besoin_kwh", "electricite_kwh", "eer_saisonnier", "pointe_electrique_kw"],
+                "properties": {
+                  "climatiseur": {"type": "string"}, "besoin_kwh": {"type": "number"},
+                  "electricite_kwh": {"type": "number"}, "eer_saisonnier": {"type": ["number", "null"]},
+                  "pointe_electrique_kw": {"type": ["number", "null"]}
+                }
+              },
+              "jour_de_base_kw": {"type": ["number", "null"]},
+              "ecart_jour_de_base_kw": {"type": ["number", "null"]},
+              "emetteurs": {
+                "type": "object", "required": ["par_niveau", "par_piece"], "additionalProperties": false,
+                "properties": {"par_niveau": {"$ref": "#/$defs/par_scenario_nombre"},
+                               "par_piece": {"$ref": "#/$defs/par_scenario_nombre"}}
+              }
+            }
+          }
+        }
+      }
+    },
+    "capteur_solaire_a_air": {
+      "type": "object",
+      "description": "Par scénario qui porte un capteur solaire à air en façade, son calcul heure par heure après le calcul du bâtiment (rayflect.capteur_solaire_a_air) : le besoin de chauffage du bâtiment tel qu'EnergyPlus le rend (le capteur n'y est pas), le chauffage évité (la chaleur gagnée par l'air neuf préchauffé et l'air en plus, bornée chaque heure par le besoin de cette heure), sa part du besoin, la chaleur produite (débit × ρc_p × (T sortie − T dehors) aux heures où le capteur tourne) et la part non utilisée (déviée), l'électricité du ventilateur (null s'il n'est pas compté), en kWh par an et par mois (12, de janvier à décembre). rendement_en_marche : chaleur produite / soleil reçu par le capteur aux heures où il tourne. faces : par orientation, la surface, le soleil reçu masques compris (kWh/m² par an), l'efficacité d'échange et son origine. `fichier` : le CSV horaire à côté de ce fichier, 8 760 lignes en heure normale du lieu. `euros` seulement avec une table [energie] ; le net y vaut null sans ventilateur compté.",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["fichier", "tole", "orientations", "surface_m2", "debit_m3_h_m2", "debit_m3_h", "air_neuf_m3_h", "recuperation", "marche", "seuil_k", "faces", "besoin_de_chauffage_kwh", "chauffage_evite_kwh", "chaleur_produite_kwh", "chaleur_non_utilisee_kwh", "ventilateur_kwh", "part_du_besoin_couverte", "rendement_en_marche", "heures_de_soufflage", "par_mois", "non_comptes", "dits"],
+        "additionalProperties": false,
+        "properties": {
+          "fichier": {"type": "string"},
+          "tole": {"type": "string"},
+          "orientations": {"type": "array", "items": {"type": "string"}},
+          "surface_m2": {"type": "number", "minimum": 0},
+          "debit_m3_h_m2": {"type": "number"},
+          "debit_m3_h": {"type": "number"},
+          "air_neuf_m3_h": {"type": "number"},
+          "recuperation": {"type": "number"},
+          "marche": {"type": "string"},
+          "seuil_k": {"type": "number"},
+          "faces": {"type": "object", "additionalProperties": {
+            "type": "object",
+            "required": ["surface_m2", "soleil_kwh_m2", "efficacite_d_echange", "origine_de_l_efficacite", "hauteur_des_murs_m", "milieu_m"],
+            "additionalProperties": false,
+            "properties": {
+              "surface_m2": {"type": "number"}, "soleil_kwh_m2": {"type": "number"},
+              "efficacite_d_echange": {"type": "number"}, "origine_de_l_efficacite": {"type": "string"},
+              "hauteur_des_murs_m": {"type": "number"}, "milieu_m": {"type": "number"}
+            }
+          }},
+          "besoin_de_chauffage_kwh": {"type": "number"},
+          "chauffage_evite_kwh": {"type": "number"},
+          "chaleur_produite_kwh": {"type": "number"},
+          "chaleur_non_utilisee_kwh": {"type": "number"},
+          "ventilateur_kwh": {"type": ["number", "null"]},
+          "part_du_besoin_couverte": {"type": ["number", "null"]},
+          "rendement_en_marche": {"type": ["number", "null"]},
+          "heures_de_soufflage": {"type": "integer"},
+          "par_mois": {"type": "array", "minItems": 12, "maxItems": 12, "items": {"$ref": "#/$defs/capteur_solaire_a_air_du_mois"}},
+          "non_comptes": {"$ref": "#/$defs/textes"},
+          "dits": {"$ref": "#/$defs/textes"},
+          "euros": {
+            "type": "object",
+            "required": ["achat_evite_kwh", "energie_de_chauffage", "euros_evites", "kgco2_evites", "ventilateur_kwh", "ventilateur_euros", "ventilateur_kgco2", "net_euros", "net_kgco2"],
+            "additionalProperties": false,
+            "properties": {
+              "achat_evite_kwh": {"type": "number"},
+              "energie_de_chauffage": {"type": "string"},
+              "euros_evites": {"type": ["number", "null"]},
+              "kgco2_evites": {"type": ["number", "null"]},
+              "ventilateur_kwh": {"type": ["number", "null"]},
+              "ventilateur_euros": {"type": ["number", "null"]},
+              "ventilateur_kgco2": {"type": ["number", "null"]},
+              "net_euros": {"type": ["number", "null"]},
+              "net_kgco2": {"type": ["number", "null"]}
+            }
+          }
+        }
+      }
     },
     "trajectoires": {
       "type": "object",
@@ -178,6 +353,26 @@
         }
       }
     },
+    "toit_frais": {
+      "type": "object",
+      "description": "Par scénario qui change le revêtement du toit (élément toit, ou absorption_du_toit dans [scenario.parois]), face à sa référence `reference` : le scénario qui a tout pareil sauf le toit, sinon le premier de l'étude (rayflect.toit_frais). Tout se lit en évité : positif quand le scénario fait mieux. chauffage_en_plus_kwh : besoin de chauffage du scénario moins celui de la référence. froid_evite_kwh et net_kwh (froid évité moins chauffage en plus, en besoins) seulement si l'étude est climatisée, null sinon. piece : la pièce la plus chaude de la référence ; dh_evites et heures_chaudes_evitees y sont lus. euros_evites et kgco2_evites : chauffage et climatisation achetés, avec une table [energie], null sinon. puissance_inchangee : la puissance de chauffage au jour de base est la même (null sans puissance). toiture et toiture_reference : le poste toiture du bilan de chaleur, kWh, l'année, l'hiver (novembre à mars) et l'été (juin à août). a_savoir : les phrases du compte rendu quand le net est négatif ou proche de 0.",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["reference", "chauffage_en_plus_kwh", "froid_evite_kwh", "net_kwh", "piece", "dh_evites",
+                     "heures_chaudes_evitees", "euros_evites", "kgco2_evites", "puissance_inchangee", "toiture",
+                     "toiture_reference", "a_savoir"],
+        "additionalProperties": false,
+        "properties": {
+          "reference": {"type": "string"}, "chauffage_en_plus_kwh": {"type": "number"},
+          "froid_evite_kwh": {"type": ["number", "null"]}, "net_kwh": {"type": ["number", "null"]},
+          "piece": {"type": ["string", "null"]}, "dh_evites": {"type": ["number", "null"]},
+          "heures_chaudes_evitees": {"type": ["number", "null"]}, "euros_evites": {"type": ["number", "null"]},
+          "kgco2_evites": {"type": ["number", "null"]}, "puissance_inchangee": {"type": ["boolean", "null"]},
+          "toiture": {"$ref": "#/$defs/toiture_du_bilan"}, "toiture_reference": {"$ref": "#/$defs/toiture_du_bilan"},
+          "a_savoir": {"$ref": "#/$defs/textes"}
+        }
+      }
+    },
     "moteur": {
       "type": "object", "description": "Ce qui a produit le résultat.",
       "required": ["versions", "reglages", "avertissements", "calculs_en_meme_temps"], "additionalProperties": false,
@@ -186,10 +381,69 @@
                      "calculs_en_meme_temps": {"type": "integer", "minimum": 1}}
     },
     "extensions": {"type": "object", "description": "Ce que les éléments d'un autre paquet ont lu, par scénario puis par type ; leur forme est la leur.",
-                   "additionalProperties": {"type": "object"}}
+                   "additionalProperties": {"type": "object"}},
+    "fourchette_des_occupants": {
+      "type": "object",
+      "description": "Seulement avec fourchette_des_occupants (rayflect.fourchette) : chaque scénario joué 3 fois, « jamais » (personne ne manœuvre), « mesure » (le catalogue des comportements mesurés ; c'est le point de tout le reste de ce fichier), « toujours » (à chaque occasion). `dossiers` : où chaque point est joué, relatif à ce fichier. `grandeurs` : par grandeur (chauffage_kwh, froid_kwh, dh, heures_au_dessus_de_26 ; dh et heures de la pièce la plus chaude de chaque scénario), par scénario les 3 valeurs et `dans_l_etendue` (la valeur mesurée entre jamais et toujours ; null sans les 3) ; `tient` : aucune paire de scénarios ne s'inverse d'un point à l'autre (plus petit vaut mieux, une égalité n'inverse rien) ; `inversions` : les paires inversées, la plus grande d'abord. `phrase` : ce que le compte rendu en dit.",
+      "required": ["points", "dossiers", "definitions", "manoeuvres", "grandeurs", "phrase"],
+      "additionalProperties": false,
+      "properties": {
+        "points": {"type": "array", "items": {"type": "string"}, "minItems": 3, "maxItems": 3},
+        "dossiers": {"type": "object", "additionalProperties": {"type": "string"}},
+        "definitions": {"type": "object", "additionalProperties": {"type": "string"}},
+        "manoeuvres": {"$ref": "#/$defs/textes"},
+        "grandeurs": {"type": "object", "additionalProperties": {"$ref": "#/$defs/grandeur_de_la_fourchette"}},
+        "phrase": {"type": "string"}
+      }
+    }
   },
   "$defs": {
+    "grandeur_de_la_fourchette": {
+      "type": "object", "required": ["titre", "unite", "par_scenario", "tient", "inversions", "phrase"],
+      "additionalProperties": false,
+      "properties": {
+        "titre": {"type": "string"}, "unite": {"type": "string"},
+        "par_scenario": {"type": "object", "additionalProperties": {
+          "type": "object", "required": ["jamais", "mesure", "toujours", "dans_l_etendue"], "additionalProperties": false,
+          "properties": {"jamais": {"type": ["number", "null"]}, "mesure": {"type": ["number", "null"]},
+                         "toujours": {"type": ["number", "null"]}, "dans_l_etendue": {"type": ["boolean", "null"]}}}},
+        "tient": {"type": "boolean"},
+        "inversions": {"type": "array", "items": {
+          "type": "object", "required": ["a", "b", "a_mieux_quand", "b_mieux_quand", "ecart"], "additionalProperties": false,
+          "properties": {"a": {"type": "string"}, "b": {"type": "string"}, "a_mieux_quand": {"type": "string"},
+                         "b_mieux_quand": {"type": "string"}, "ecart": {"type": "number"}}}},
+        "phrase": {"type": "string"}
+      }
+    },
+    "bilan_photovoltaique_du_mois": {
+      "type": "object",
+      "required": ["production_kwh", "consommation_kwh", "consomme_sur_place_kwh", "surplus_kwh", "achete_kwh", "autoconsommation", "autoproduction"],
+      "additionalProperties": false,
+      "properties": {
+        "production_kwh": {"type": "number"},
+        "consommation_kwh": {"type": "number"},
+        "consomme_sur_place_kwh": {"type": "number"},
+        "surplus_kwh": {"type": "number"},
+        "achete_kwh": {"type": "number"},
+        "autoconsommation": {"type": ["number", "null"]},
+        "autoproduction": {"type": ["number", "null"]}
+      }
+    },
+    "capteur_solaire_a_air_du_mois": {
+      "type": "object",
+      "required": ["besoin_de_chauffage_kwh", "chauffage_evite_kwh", "chaleur_produite_kwh", "chaleur_non_utilisee_kwh", "ventilateur_kwh"],
+      "additionalProperties": false,
+      "properties": {
+        "besoin_de_chauffage_kwh": {"type": "number"},
+        "chauffage_evite_kwh": {"type": "number"},
+        "chaleur_produite_kwh": {"type": "number"},
+        "chaleur_non_utilisee_kwh": {"type": "number"},
+        "ventilateur_kwh": {"type": ["number", "null"]}
+      }
+    },
     "textes": {"type": "array", "items": {"type": "string"}},
+    "toiture_du_bilan": {"type": ["object", "null"], "required": ["annee", "hiver", "ete"], "additionalProperties": false,
+                         "properties": {"annee": {"type": "integer"}, "hiver": {"type": "integer"}, "ete": {"type": "integer"}}},
     "par_scenario_nombre": {"type": "object", "additionalProperties": {"type": ["number", "null"]}},
     "par_piece": {"type": "object", "additionalProperties": {"type": "object", "additionalProperties": {"type": ["number", "null"]}}},
     "pointe": {"type": ["object", "null"], "required": ["kw", "quand", "dehors_c"], "additionalProperties": false,

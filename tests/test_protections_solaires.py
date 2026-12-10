@@ -1,5 +1,7 @@
 """Les protections paramétrables : elles se posent où on le demande et laissent un modèle valide."""
 
+import math
+
 import pytest
 
 pytest.importorskip("honeybee_energy")
@@ -130,6 +132,50 @@ def test_le_vieillissement_d_un_toit_blanc():
     assert ps.TOIT_CLAIR_NEUF < ps.TOIT_CLAIR_VIEILLI < ps.TOIT_COURANT < ps.TOIT_SOMBRE < ps.TOIT_NOIR
 
 
+def test_sans_cle_nouvelle_le_toit_pose_ce_qu_il_posait(salle):
+    """Le défaut et le nom écrit dans le fichier restent ceux d'avant : un scénario « toit » existant ne bouge pas."""
+    from rayflect import hypotheses as hyp
+    hyp.appliquer(salle, hyp.Hypotheses())
+    toit = next(f for f in salle.rooms[0].faces if f.type.name == "RoofCeiling")
+    avant = toit.properties.energy.construction.identifier
+    ps.poser(salle, ps.Toit())
+    construction = toit.properties.energy.construction
+    assert construction.identifier == f"{avant}_absorption_35"
+    assert construction.materials[0].solar_absorptance == ps.TOIT_CLAIR_VIEILLI
+    assert construction.materials[0].thermal_absorptance == ps.EMISSIVITE_PAR_DEFAUT == 0.9
+
+
+def test_l_emissivite_du_toit_se_regle_et_rien_d_autre(salle):
+    from rayflect import hypotheses as hyp
+    hyp.appliquer(salle, hyp.Hypotheses())
+    toit = next(f for f in salle.rooms[0].faces if f.type.name == "RoofCeiling")
+    u_avant = toit.properties.energy.construction.u_factor
+    ps.poser(salle, ps.Toit(0.2, emissivite=0.25))
+    dehors = toit.properties.energy.construction.materials[0]
+    assert (dehors.solar_absorptance, dehors.thermal_absorptance) == (0.2, 0.25)
+    assert toit.properties.energy.construction.identifier.endswith("_absorption_20_emissivite_25")
+    assert toit.properties.energy.construction.u_factor == pytest.approx(u_avant)
+
+
+def test_les_3_etats_d_un_toit_clair():
+    assert ps.Toit(etat="neuf").absorption == ps.TOIT_CLAIR_NEUF
+    assert ps.Toit(etat="vieilli").absorption == pytest.approx(ps.absorption_apres_3_ans(ps.TOIT_CLAIR_NEUF), abs=1e-3)
+    assert ps.Toit(etat="vieilli", absorption_neuve=0.1).absorption == pytest.approx(1 - (0.2 + 0.76 * 0.7), abs=1e-3)
+    # Entretenu : sans mesure après nettoyage, la borne haute (l'absorption neuve), et le compte rendu le dit.
+    assert ps.Toit(etat="entretenu", absorption_neuve=0.1).absorption == 0.1
+    assert ps.Toit(etat="entretenu", absorption_neuve=0.1, absorption_solaire=0.18).absorption == 0.18
+    assert any("BORNE HAUTE" in ligne for ligne in ps.Toit(etat="entretenu").en_clair(0.7, 0.9))
+    assert ps.Toit().absorption == ps.TOIT_CLAIR_VIEILLI and ps.Toit(0.5).absorption == 0.5
+
+
+@pytest.mark.parametrize("cles", [dict(emissivite=1.0), dict(emissivite=0.0), dict(emissivite=True),
+                                  dict(etat="propre"), dict(absorption_neuve=0.2),
+                                  dict(etat="vieilli", absorption_solaire=0.3), dict(etat="neuf", absorption_neuve=1.5)])
+def test_les_cles_du_toit_se_verifient(cles):
+    with pytest.raises(ValueError):
+        ps.Toit(**cles)
+
+
 def test_une_absorption_impossible_est_refusee():
     with pytest.raises(ValueError):
         ps.Toit(0.0)
@@ -145,3 +191,59 @@ def test_le_photovoltaique_couvre_la_part_demandee_du_toit(salle):
     assert panneau.geometry.normal.z > 0
     assert panneau.properties.energy.pv_properties.rated_efficiency == 0.20
     assert salle.check_all(raise_exception=False) == ""
+
+
+def _toit_de_30_par_12():
+    return Model("bureaux", rooms=[Room.from_box("plateau", 30, 12, 6)])
+
+
+def test_sans_les_nouvelles_cles_le_photovoltaique_reste_une_nappe_a_plat():
+    modele = _toit_de_30_par_12()
+    assert ps.poser(modele, ps.PhotovoltaiqueEnToiture()) == 1
+    (nappe,) = modele.shades
+    assert nappe.identifier == "photovoltaique_0"
+    assert nappe.geometry.normal.z == pytest.approx(1.0)
+    assert ps.puissance_crete_kw(modele) == pytest.approx(180 * 0.9 * 0.2)       # 32,4 kWc
+
+
+def test_des_rangees_au_sud_inclinees_a_30_degres():
+    modele = _toit_de_30_par_12()
+    pv = ps.PhotovoltaiqueEnToiture(inclinaison_deg=30)
+    rangees = ps.poser(modele, pv)
+    # 11 m de toit utile du sud au nord, entraxe 1 m / 0,5 = 2 m, emprise d'une rangée 0,87 m : 6 rangées de 29 m.
+    assert rangees == 6
+    for rangee in modele.shades:
+        n = rangee.geometry.normal
+        assert n.z == pytest.approx(math.cos(math.radians(30)), abs=1e-6)
+        assert n.y == pytest.approx(-0.5, abs=1e-6) and n.x == pytest.approx(0.0, abs=1e-6)     # vers le sud
+        assert rangee.area == pytest.approx(29.0 * 1.0)
+        assert min(p.z for p in rangee.vertices) == pytest.approx(6.3)
+        assert max(p.z for p in rangee.vertices) == pytest.approx(6.8)
+    sud = sorted(min(p.y for p in r.vertices) for r in modele.shades)
+    assert [b - a for a, b in zip(sud, sud[1:])] == pytest.approx([2.0] * 5)      # l'entraxe
+    assert modele.check_all(raise_exception=False) == ""
+
+
+def test_des_rangees_est_ouest_ont_2_pans_dos_a_dos():
+    modele = _toit_de_30_par_12()
+    ps.poser(modele, ps.PhotovoltaiqueEnToiture(inclinaison_deg=10, est_ouest=True, couverture=0.9))
+    est = [r for r in modele.shades if r.geometry.normal.x > 0]
+    ouest = [r for r in modele.shades if r.geometry.normal.x < 0]
+    assert len(est) == len(ouest) > 0
+    assert all(r.geometry.normal.x == pytest.approx(math.sin(math.radians(10)), abs=1e-6) for r in est)
+    # Les bords hauts se rejoignent au faîte.
+    faite_est = {round(p.x, 6) for p in est[0].vertices if p.z > 6.4}
+    faite_ouest = {round(p.x, 6) for r in ouest for p in r.vertices if p.z > 6.4}
+    assert faite_est <= faite_ouest
+
+
+def test_un_toit_trop_petit_ne_recoit_aucune_rangee():
+    modele = Model("abri", rooms=[Room.from_box("abri", 2, 1, 3)])
+    assert ps.poser(modele, ps.PhotovoltaiqueEnToiture(inclinaison_deg=30)) == 0
+
+
+@pytest.mark.parametrize("cles", [dict(azimut_deg=180), dict(est_ouest=True), dict(retrait_m=1.0),
+                                  dict(inclinaison_deg=75), dict(inclinaison_deg=30, azimut_deg=400)])
+def test_les_cles_des_rangees_se_verifient(cles):
+    with pytest.raises(ValueError):
+        ps.PhotovoltaiqueEnToiture(**cles)

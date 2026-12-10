@@ -53,6 +53,7 @@ PALETTE: Tuple[Mesure, ...] = (
            ({"type": "ouvrants", "heures": [0, 24], "traversant": True},)),
     Mesure("surventilation_de_nuit", "surventilation mécanique de nuit",
            ({"type": "ventilation", "surventilation_vol_h": 4.0},)),
+    # Le toit clair à son état vieilli 3 ans (protections_solaires.TOIT_CLAIR_VIEILLI) : le gain qui tient sans entretien.
     Mesure("toit_clair", "toit clair", ({"type": "toit"},)),
     Mesure("murs_clairs", "murs clairs", parois=(("absorption_des_murs", 0.4),)),        # [S] Th-Bât : teinte claire
     Mesure("vitrage_controle_solaire", "vitrage à contrôle solaire", parois=(("vitrage", "controle_solaire"),)),

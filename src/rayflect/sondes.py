@@ -185,7 +185,10 @@ def texte(sondes: Sondes, planning: Path, sol_c: float, amplitude_k: float) -> s
         + tuyau("usage_retour", "usage_retour_entree", "usage_fin")
         + "ScheduleTypeLimits,\n  sans_limite;\n\n"
         "Schedule:Constant,\n  toujours, sans_limite, 1;\n\n"
-        f"Schedule:File,\n  charge_w, sans_limite, {Path(planning).resolve()}, 1, 1, {HEURES}, Comma, No, 60, No;\n\n"
+        # Le fichier de la charge est nommé sans son chemin : il est à côté de in.idf, dans le dossier d'où EnergyPlus
+        # est lancé (rayflect.moteur). Un chemin entier y passerait mal : EnergyPlus lit le fichier d'entrée octet par
+        # octet et ne trouve plus un dossier au nom accentué (« Étude d'été », mesuré le 09/12/2026 sur EnergyPlus 25.2).
+        f"Schedule:File,\n  charge_w, sans_limite, {Path(planning).name}, 1, 1, {HEURES}, Comma, No, 60, No;\n\n"
         + "".join(f"Output:Variable,\n  *, {nom}, Hourly;\n\n"
                   for nom in (SORTIE_DU_SOL, ENTREE_DU_SOL, EAU_MOYENNE, PUISSANCE_DU_SOL))
         + "Output:SQLite,\n  Simple;\n")

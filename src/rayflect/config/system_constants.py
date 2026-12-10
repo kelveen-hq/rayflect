@@ -38,10 +38,6 @@ class SystemConstants:
     Volet roulant PVC, tablier de 12 mm au plus : règles Th-U, tableau 2 [S] ; EN ISO 10077-1.
     """
 
-    # --- Consignes ---
-    setpoint_heating_default_c: float = 19.0
-    """Consigne de chauffage par défaut (°C) : RT2012, RE2020 [S]."""
-
     # --- Casquette ---
     casquette_depth_typical_m: float = 0.40
     """Profondeur d'une casquette courante (m) [H]."""
@@ -107,6 +103,7 @@ class SystemConstants:
         ("dynamique", 1.0, 1.0, 1.0, 0.0, "soleil"),
         ("probabiliste", 0.30, 0.18, 0.30, 0.05, "soleil"),
         ("chaleur", 0.50, 0.30, 0.50, 0.10, "soleil_et_chaud"),
+        ("a_chaque_occasion", 1.0, 1.0, 1.0, 1.0, "soleil_et_chaud"),
     )
     """Les comportements des occupants qui manœuvrent (probabilités par occasion).
 
@@ -119,6 +116,9 @@ class SystemConstants:
     « chaleur » : le logement, qui baisse contre la chaleur quand le soleil est sur la façade ;
     probabilités [H] (aucune mesure trouvée), calées pour qu'environ 35 % des protections soient fermées à
     30 °C (RENOPTIM, CSTB, été 2023 : plus de 60 % ouvertes [S]).
+    « a_chaque_occasion » : une borne, pas une mesure [D] : l'occupant présent baisse à chaque heure où le soleil
+    direct ET la chaleur sont là, et relève à chaque heure où l'un des 2 manque ; c'est le « toujours » de la fourchette
+    des occupants (rayflect.fourchette). Aucune population par défaut ne le porte.
     """
 
     bso_manuel_parts_tertiaire: tuple = (

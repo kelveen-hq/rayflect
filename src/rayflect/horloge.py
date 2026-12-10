@@ -11,23 +11,32 @@ chaque sorte, `RunPeriodControl:DaylightSavingTime` du dernier dimanche de mars 
     lit la valeur de l'heure k + 1, celle du lendemain à 0 h pour la dernière heure du jour ;
   - NI LA MÉTÉO, NI LE SOLEIL, NI L'HEURE DES SORTIES : les séries de eplusout.sql restent rangées en heure normale,
     8 760 heures, avec un drapeau « Dst » à 1 les jours d'été.
+UN Schedule:File PEUT ÉCHAPPER AU DÉCALAGE : son dernier champ, « Adjust Schedule for Daylight Savings », vaut Yes par
+défaut ; à No, EnergyPlus lit la ligne k à l'heure normale k, même un jour d'été. Mesuré le 07/12/2026 sur EnergyPlus
+25.2 (Denver, la série 0, 1, 2, ... 8 759 lue heure par heure dans les sorties) :
+  - champ à No, série écrite telle quelle : 0 heure lue de travers ;
+  - champ par défaut, série passée par `pour_energyplus` : 1 heure lue de travers (le jour du retour à l'heure normale) ;
+  - champ à No ET série passée par `pour_energyplus` : 5 711 heures lues de travers, celles de l'heure précédente. C'est
+    le défaut qu'avaient la convection du vent et les apports horaires jusqu'ici : à ne pas refaire.
 D'où le moyen : l'objet natif d'EnergyPlus, posé par `regler`, décale les horaires humains ; les fichiers horaires qui
-suivent la météo (la convection du vent, la température des modules d'un mur végétal, un apport horaire donné, la
-part des BSO que les occupants baissent au soleil) sont écrits avec `pour_energyplus`, qui compense le décalage ; et
-ce qui relit les sorties (heures occupées, nuit du logement) les relit par `occupees` et `heures_legales`, qui suivent
-la même règle qu'EnergyPlus.
+suivent la météo (la convection du vent, la température des modules d'un mur végétal, un apport horaire donné) sont
+écrits TELS QUELS, avec « No » à ce champ, et nommés sans leur chemin ; seule la part des BSO que les occupants baissent
+au soleil, écrite par Honeybee (qui ne pose pas ce champ), passe par `pour_energyplus`, qui compense le décalage
+(1 heure par an reste de travers) ; et ce qui relit les sorties (heures occupées, nuit du logement) les relit par
+`occupees` et `heures_legales`, qui suivent la même règle qu'EnergyPlus.
 
 CE QUI SUIT QUELLE HEURE :
   - à l'heure légale, décalés par EnergyPlus : la présence, les apports intérieurs, l'air neuf programmé (avance et
-    maintien compris), la consigne réduite de chauffage (rayflect.hypotheses), les ouvrants aux heures d'occupation
-    ou à heures fixes (rayflect.aeration), la ventilation de nuit à heures fixes (rayflect.ventilation) : ce sont des
-    horaires d'occupants ou d'exploitation, réglés sur la montre ;
+    maintien compris), la consigne réduite de chauffage et celle de froid hors occupation (rayflect.hypotheses,
+    `froid_reduit_c`), les ouvrants aux heures d'occupation ou à heures fixes (rayflect.aeration), la ventilation de
+    nuit à heures fixes (rayflect.ventilation) : ce sont des horaires d'occupants ou d'exploitation, réglés sur la
+    montre ;
   - à l'heure légale, rangés par Rayflect : les BSO manœuvrés par les occupants (rayflect.bso_occupants) ; les
     occupants y décident à leur heure, devant le soleil et la chaleur de l'heure normale ;
-  - à l'heure normale, compensés par `pour_energyplus` : la convection du vent (rayflect.exterieur), la température
-    des modules d'un mur végétal (rayflect.vegetation, rayflect.evaporation), un apport horaire donné
-    (rayflect.apports) : sa colonne est lue comme les heures de la météo [H : celles d'un autre calcul sur la même
-    météo, le cas prévu] ;
+  - à l'heure normale, écrits tels quels avec « No » à « Adjust Schedule for Daylight Savings » : la convection du vent
+    (rayflect.exterieur), la température des modules d'un mur végétal (rayflect.vegetation, rayflect.evaporation), un
+    apport horaire donné (rayflect.apports) : sa colonne est lue comme les heures de la météo [H : celles d'un autre
+    calcul sur la même météo, le cas prévu] ;
   - hors de ce module : la charge des sondes géothermiques (rayflect.sondes) part d'un calcul séparé, sans heure
     d'été, sur les sorties en heure normale ; les plannings par dates seules (saisons des lames, du feuillage, du
     mur Trombe, été fermé) ne connaissent pas l'heure ;
@@ -132,6 +141,9 @@ class Horloge:
     def pour_energyplus(self, valeurs: Sequence[float]) -> List[float]:
         """Une série horaire en heure normale, écrite pour qu'EnergyPlus la lise à l'heure normale malgré l'heure d'été.
 
+        Pour un Schedule:File dont le champ « Adjust Schedule for Daylight Savings » est à son défaut (Yes), comme ceux
+        de Honeybee. Avec « No » à ce champ, ne pas l'appeler : EnergyPlus ne décale pas, la compensation décalerait.
+
         Un jour d'été, EnergyPlus lit la ligne k + 1 à l'heure k : la ligne k + 1 reçoit donc la valeur k. Le jour du
         retour à l'heure normale, la ligne lue 2 fois garde la sienne : 1 heure par an est décalée [D]."""
         rendu = list(valeurs)
@@ -206,6 +218,42 @@ def occupees(usage, horloge: Optional[Horloge] = None) -> List[bool]:
             ouvre = False
         masque.append(ouvre and usage.heures[0] <= heure < usage.heures[1])
     return masque
+
+
+def jour_de_la_plage(jour: date, heure: int, heures: Tuple[int, int]) -> Optional[date]:
+    """Le jour où commence la plage [début, fin[ qui contient cette heure des occupants, ou None hors de la plage.
+
+    Une plage qui passe minuit ([22, 6]) forme une seule nuit, comptée au soir où elle commence ; [0, 24] est la
+    journée entière. La même règle pour les ouvrants (rayflect.aeration) et les appareils (rayflect.appareils)."""
+    debut, fin = heures
+    if debut < fin:
+        return jour if debut <= heure < fin else None
+    if heure >= debut:
+        return jour
+    return date.fromordinal(jour.toordinal() - 1) if heure < fin else None
+
+
+def planning_des_occupants(valeurs: Sequence[float], dossier, nom: str, limites: str, entete: str,
+                           horloge: Optional[Horloge] = None, fichier: Optional[str] = None) -> str:
+    """Écrit un planning des occupants de 8 760 heures dans `dossier` et rend son texte d'EnergyPlus (ses limites de 0 à
+    1 et son Schedule:File). La seule façon de le faire, pour les ouvrants assidus et les appareils.
+
+    `valeurs` : rangées à l'heure normale, les heures lues à l'horloge des occupants. Elles sont écrites pour
+    qu'EnergyPlus ne les décale pas une seconde fois à l'heure d'été (`Horloge.pour_energyplus`, comme les BSO des
+    occupants) : le dernier champ du Schedule:File (l'heure d'été) garde son défaut, « Yes », le décalage que
+    `pour_energyplus` compense. `fichier` : le nom du CSV sans son extension, `nom` par défaut.
+
+    LE FICHIER EST NOMMÉ SANS SON CHEMIN, et pas par un ScheduleFixedInterval de Honeybee, qui écrit le chemin entier :
+    mesuré le 07/12/2026 sur EnergyPlus 25.2, lancé avec « -x » comme le fait rayflect.moteur, un Schedule:File au
+    chemin entier n'est pas trouvé quand ce chemin porte un accent ; le nom seul est cherché dans le dossier du
+    calcul, et trouvé."""
+    a_ecrire = horloge.pour_energyplus(valeurs) if horloge is not None else list(valeurs)
+    dossier = Path(dossier)
+    dossier.mkdir(parents=True, exist_ok=True)
+    chemin = dossier / f"{fichier or nom}.csv"
+    chemin.write_text(f"{entete}\n" + "".join(f"{v:g}\n" for v in a_ecrire), encoding="utf-8")
+    return (f"\nScheduleTypeLimits,\n  {limites}, 0, 1, Continuous;\n"
+            f"\nSchedule:File,\n  {nom}, {limites}, {chemin.name}, 1, 1, {len(a_ecrire)}, Comma, No, 60;\n")
 
 
 def annee_jouee(annee: int) -> int:

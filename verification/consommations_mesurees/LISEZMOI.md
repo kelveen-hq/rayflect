@@ -1,0 +1,510 @@
+# Calculé contre mesuré : des bâtiments réels et leur compteur de gaz
+
+Rayflect est vérifié contre des cas de norme (ANSI/ASHRAE 140, dalle) et contre 2 bancs de mesure de composants
+(mur Trombe, mur végétalisé). Ce banc le confronte pour la première fois à des CONSOMMATIONS RÉELLES de bâtiments
+entiers : des immeubles de Gironde dont le gaz relevé est public, décrits à Rayflect par leurs seuls chiffres
+publics, calculés sur l'année réelle du relevé.
+
+- Les bâtiments et leurs compteurs : `banc.json`, extrait par `verification/consommations_mesurees_extraire.py` de
+  la Base de données nationale des bâtiments (BDNB).
+- Le calcul et le tableau des écarts : `verification/consommations_mesurees.py`.
+- L'essai rapide, sans EnergyPlus : `tests/test_consommations_mesurees.py`.
+
+Les parties 1 à 5 ont été écrites et figées le 09/12/2026 AVANT le premier calcul d'un seul de ces bâtiments par
+Rayflect, et avant d'avoir ouvert les compteurs bâtiment par bâtiment au-delà de ce que la sélection lit. La
+partie 6 (les résultats) a été écrite après. Un critère qui changerait se daterait à côté, avec sa raison ; celui-ci
+ne se retouche pas pour faire passer un résultat.
+
+## 1. Les données, et leur droit
+
+| Donnée | Source | Licence |
+|---|---|---|
+| Bâtiments : contour, emprise, niveaux, année, usage, logements, hauteur | BDNB, millésime 2026-02-a, département 33 (export CSV), tables `batiment_groupe`, `batiment_groupe_ffo_bat`, `batiment_groupe_bdtopo_bat` | Licence Ouverte v2.0 d'Etalab |
+| Gaz relevé des logements, par bâtiment et par année | BDNB, table `batiment_groupe_dle_gaz_multimillesime` : données locales de l'énergie du SDES | Licence Ouverte v2.0 d'Etalab |
+| Gaz des bureaux, sur factures | BDNB, table `batiment_groupe_dpe_tertiaire` : DPE tertiaires de l'ADEME, méthode « facture » | Licence Ouverte v2.0 d'Etalab |
+| Chauffage, eau chaude, part vitrée, consommation du DPE des logements | BDNB, table `batiment_groupe_dpe_representatif_logement` : DPE de l'ADEME | Licence Ouverte v2.0 d'Etalab |
+| Météo de l'année du relevé | réanalyse ERA5 de Copernicus par Open-Meteo, téléchargée au calcul, jamais dans le dépôt (`io/climats`) | CC BY 4.0 |
+
+`banc.json` est un extrait de quelques dizaines de valeurs par bâtiment, pas la base. Il ne porte aucune donnée
+personnelle : ni adresse, ni propriétaire, ni SIREN, ni numéro de DPE, ni contour. Il garde l'identifiant BDNB du
+groupe de bâtiments, la commune, l'année, les surfaces, et ce que le calcul tire du contour (longueur, largeur,
+orientation, façades mitoyennes). Le point de calcul est celui de la COMMUNE (moyenne des bâtiments de la commune
+dans la BDNB), arrondi au 0,05° (environ 5 km, la maille de la réanalyse) ; c'est la seule chose envoyée à un
+service extérieur (la météo d'ERA5 par Open-Meteo, et l'en-tête de l'année type par PVGIS, que `io/climats` lit
+pour écrire le fichier de l'année réelle).
+
+## 2. Les bâtiments : 2 classes, tirées par une règle et non à la main
+
+Chaque classe est tirée dans l'ordre de l'empreinte SHA-256 de l'identifiant BDNB, au plus 15 bâtiments par classe,
+tous si la règle en trouve moins. Aucun bâtiment n'est choisi ni écarté à la main.
+
+**Règles communes (ce qu'un pavé de Rayflect sait décrire).** Le contour, le plus grand s'il y en a plusieurs, remplit
+au moins 70 % de son plus petit rectangle englobant [H : en dessous, un pavé ne le décrit plus] ; au moins 2 côtés du
+rectangle ne sont pas mitoyens ; l'année de construction est connue ; la hauteur moyenne de la BD TOPO, divisée par
+le nombre de niveaux, fait un étage plausible.
+
+**Classe « logement collectif, chaufferie gaz ».** C'est celle où le compteur isole le mieux le chauffage : un
+point de livraison pour tout l'immeuble, le chauffage pour l'essentiel.
+
+- Usage BDNB « Résidentiel collectif », au moins 8 logements, de 2 à 12 niveaux, emprise de 100 à 4 000 m²,
+  étage de 2,4 à 4,5 m.
+- DPE représentatif : chauffage collectif au gaz.
+- Compteur : un millésime des données locales de l'énergie avec 1 à 3 points de livraison résidentiels et une
+  consommation positive, 2 ans au moins après l'année de construction (l'année de livraison et la suivante ne
+  sont pas des années d'occupation pleine). Le plus récent de ces millésimes.
+- **Contrôle de périmètre**, sur le compteur seul et avant tout calcul : le relevé par m² habitable doit être
+  entre 1/3 et 3 fois la consommation 5 usages en énergie finale du DPE représentatif. Hors de cette fenêtre, le
+  compteur ne mesure pas l'immeuble (une chaufferie qui sert plusieurs bâtiments, un compteur qui n'en sert
+  qu'une partie) : le bâtiment est écarté, et compté. La fenêtre est large exprès : le DPE n'est pas une mesure,
+  et un facteur 2 entre DPE et consommation est courant. Surface habitable : celle de l'immeuble dans le DPE si
+  elle fait de 0,4 à 1 fois le plancher, sinon 0,8 fois le plancher [H].
+
+**Classe « bureaux chauffés au gaz ».**
+
+- Usage BDNB tertiaire, de 1 à 10 niveaux, emprise de 100 à 5 000 m², étage de 2,4 à 5 m (un seul niveau : 8 m
+  au plus).
+- DPE tertiaire de méthode « facture », type ERP de bureaux (« w : », « locaux d'entreprise (bureaux) », « ghw »),
+  chauffage au gaz, gaz consommé positif, dernière année de consommation de 2016 à 2025 et 2 ans au moins après la
+  construction ; surface du DPE (SHON, sinon surface utile × 1,1) de 0,5 à 1,5 fois le plancher (emprise × niveaux).
+  Plusieurs DPE : le plus récent.
+
+Hors banc, et dit comme tel : le chauffage électrique (le compteur porte tous les usages), les réseaux de chaleur,
+les chaudières individuelles des logements (le compteur par logement porte aussi la cuisson, et le nombre de
+points de livraison se lit mal), les autres usages tertiaires.
+
+## 3. Ce que Rayflect reçoit : des chiffres publics, rien de calibré
+
+La fiche de chaque bâtiment est faite de valeurs publiques, chacune avec son origine : [S] lue, [D] déduite par un
+calcul écrit dans `consommations_mesurees_extraire.py`, [H] hypothèse.
+
+| Entrée de Rayflect | Valeur | Origine |
+|---|---|---|
+| `usage` | `logement` ou `bureau` | [S] usage BDNB, type ERP du DPE |
+| `periode` | la période de Rayflect qui contient l'année de construction | [D] de l'année [S] |
+| `[batiment] niveaux` | nombre de niveaux | [S] BDNB |
+| `[batiment] longueur_m`, `largeur_m` | les proportions du plus petit rectangle englobant le contour, à l'aire de l'emprise | [D] du contour et de l'emprise [S] |
+| `[batiment] azimut_avant_deg` | la normale du grand côté qui regarde vers le sud (de 90 à 270°) | [D] du contour (Lambert-93, sans la convergence des méridiens, 2 à 3° en Gironde) |
+| `[batiment] hauteur_d_etage_m` | hauteur moyenne de la BD TOPO / niveaux | [D] de [S] |
+| `[batiment] mitoyennes` | les côtés dont au moins la moitié du contour touche un voisin (à 1 m près) | [D] des contours voisins de la BDNB [H : seuils] |
+| `[batiment] vitrage_m2` | part vitrée × aire des façades non mitoyennes, au prorata de leur longueur | part vitrée du DPE représentatif [S] si elle est entre 0,05 et 0,60, sinon 0,20 [H] ; aire [D] |
+| `[energie] chauffage` | `gaz` (0,90) pour une chaudière à condensation, `gaz_ancien` (0,75) pour une chaudière standard ou basse température, `gaz` sinon (le système par défaut de Rayflect) | [D] du générateur du DPE [S], rendements de Rayflect [H] |
+| `[lieu]` | point de la commune, arrondi au 0,05° ; département 33 | [D] de la BDNB |
+| `[lieu] climat` | l'année du relevé, réelle (ERA5) | [S] millésime du compteur |
+
+**Tout le reste est la valeur par défaut de Rayflect, et c'est voulu** : les parois de la période (U des murs, du
+toit, du plancher, vitrage), l'étanchéité à l'air de la 3CL, les apports internes, la consigne et les horaires de
+l'usage, la ventilation simple flux, l'émetteur type de l'usage, les fenêtres ouvrables, tous les niveaux chauffés,
+aucun voisin qui fasse de l'ombre, la répartition du vitrage. Le banc mesure donc Rayflect tel qu'un utilisateur le
+lance avec ce qu'il trouve en données ouvertes, pas un modèle réglé. Aucune constante n'est calibrée, ni ici ni
+ailleurs : un tiers rejoue le banc avec Rayflect, l'export CSV de la BDNB et Open-Meteo.
+
+Ce que le DPE dit et que le banc NE reprend PAS, exprès : les U des parois, la surface vitrée par orientation, le
+type de vitrage, la ventilation. Ce sont des valeurs du DPE, pas des mesures ; une variante du banc qui les donnerait
+à Rayflect dirait ce qu'elles valent.
+
+## 4. Ce qui se compare : la part chauffage du compteur, en kWh PCS
+
+**Rayflect rend** un besoin de chauffage (la chaleur à fournir aux pièces), converti en énergie achetée par le
+rendement du système (`energie`), puis en kWh PCS par le rapport PCS/PCI que lit `energie.PCS_SUR_PCI_DU_GAZ` : le
+gaz se compte au pouvoir calorifique supérieur [C]. Il ne connaît NI l'eau chaude, NI la cuisson, NI les pertes de
+la boucle de distribution d'une chaufferie, NI les usages réels (consignes, horaires, logements vacants).
+
+**Le compteur porte plus que le chauffage.** On en retire ce qu'on sait estimer, en fourchette, et toutes les bornes
+sont larges exprès : le banc juge Rayflect sur ce que le compteur AUTORISE.
+
+- Logements, chaufferie : M = gaz résidentiel du millésime [S], en kWh PCS [C : les gestionnaires de réseau
+  comptent au PCS]. Quand le DPE dit l'eau chaude collective au gaz, elle est sur le même compteur : retrait de
+  1 500 à 3 500 kWh PCS par logement et par an, 2 500 au centre [H : ordre de grandeur d'une production collective
+  avec sa boucle, ni lu ni calibré ; à remplacer par le besoin de la 3CL-DPE 2021, §11, et un rendement lu]. Eau
+  chaude électrique ou solaire : aucun retrait. La cuisson n'est pas sur le compteur de la chaufferie.
+  Part chauffage H = M − 2 500 n ; fourchette [M − 3 500 n ; M − 1 500 n]. *Remplacé par l'amendement plus bas,
+  avant tout calcul.*
+- Bureaux, sur factures : M = gaz de la dernière année [S], en « kWh d'énergie finale » sans que le DPE dise si
+  c'est le PCS de la facture ou le PCI : facteur u de 1,00 à 1,11, 1,055 au centre. Eau chaude au gaz : retrait de
+  0 à 8 kWh PCS par m² du DPE, 3 au centre [H]. Comparaison par m² : Rayflect sur le plancher qu'il modélise, le
+  compteur sur la surface du DPE. H = 1,055 M − 3 S ; fourchette [1,00 M − 8 S ; 1,11 M].
+
+**L'année** est celle du relevé, jouée telle qu'elle a été (ERA5) : aucune correction de degrés-jours.
+
+**Amendement du 09/12/2026, écrit AVANT le premier calcul de Rayflect** (le banc était extrait, aucun bâtiment
+calculé). Le retrait d'eau chaude par logement annule la part chauffage de 3 immeubles à petits logements : 202
+logements de 25 m² habitables en moyenne relèvent 429 400 kWh, moins que 202 × 2 500 ; 296 logements de 26 m² en
+relèvent 798 540. Un retrait par logement ne suit pas la taille des logements, alors que le besoin d'eau chaude suit le
+nombre d'occupants, qui suit la surface. Le retrait passe donc au m² habitable (la surface de la partie 2) : **15 à 40
+kWh PCS par m² habitable et par an, 25 au centre** [H : un besoin de l'ordre de 15 à 25 kWh/m² pour un logement
+collectif, divisé par un rendement de production et de boucle de 0,5 à 0,8 ; ni lu ni calibré, à remplacer par la
+3CL-DPE 2021, §11]. Part chauffage H = M − 25 Sh ; fourchette [M − 40 Sh ; M − 15 Sh]. Le reste ne change pas.
+
+## 5. Le critère, fixé avant le calcul
+
+Pour chaque bâtiment, r = calculé / part chauffage centrale du compteur.
+
+- **Un bâtiment tient le critère** quand r est entre 2/3 et 3/2.
+- **C1, le biais** : la médiane de r est entre 0,80 et 1,25.
+- **C2, la dispersion** : au moins la moitié des bâtiments tient le critère.
+- Rapportés, non jugés : la part des bâtiments dont le calcul tombe dans la fourchette du compteur, la part entre
+  ×0,5 et ×2, les quartiles de r et l'écart interquartile rapporté à la médiane.
+
+Le banc tient quand C1 et C2 tiennent sur l'ensemble des bâtiments. Chaque classe est rapportée ; elle n'est
+jugée seule que si elle compte au moins 10 bâtiments.
+
+**Pourquoi ces seuils.** Un modèle calé sur des relevés vise quelques pour cent (le guide ASHRAE 14 demande 5 % de
+biais en mensuel). Rayflect n'est pas calé et ne reçoit que des valeurs par défaut : l'étanchéité seule, divisée par
+2 ou doublée, déplace le chauffage de −19 à +41 % (`poids_des_hypotheses.py`), et l'occupation réelle d'un immeuble
+autant. ×1,5 par bâtiment est l'écart qu'une hypothèse lourde explique à elle seule ; 25 % de biais médian est ce
+qu'un outil d'aide à la conception peut se permettre sans tromper sur un ordre de grandeur.
+
+**Ce que le banc ne prouve pas, même s'il tient.** Qu'un bâtiment donné soit bien calculé : la médiane peut tenir par
+compensation d'erreurs (des parois trop isolantes et une étanchéité trop mauvaise, par exemple). Que Rayflect compare
+bien des protections solaires, le confort d'été ou le froid : seul le chauffage d'hiver est confronté. Qu'il vaille
+ailleurs qu'en Gironde, sous climat océanique, ni pour d'autres usages. Que les valeurs par défaut soient justes :
+seulement que leur ensemble, sur ce parc, donne ou non le bon ordre de grandeur. Et s'il ne tient pas, il ne dit pas
+seul pourquoi : la partie 6 classe les causes probables, sans les avoir mesurées une à une.
+
+## 6. Les résultats (premier passage, 09/12/2026)
+
+Rayflect 0.0.1 sur la branche de ce banc, EnergyPlus 25.2.0, 30 bâtiments (15 par classe), 2 calculs à la fois,
+2 h 50 en tout. **Le banc ne tient pas** : ni C1, ni C2, ni sur l'ensemble, ni dans une classe. Rien n'a été réglé
+pour réduire l'écart.
+
+| Bâtiment | Classe | Commune | Construit | Relevé | Calculé | Mesuré (fourchette) | Rapport |
+|---|---|---|---|---|---|---|---|
+| bdnb-bg-2AZN-PJ46-5D4Q | logement | Floirac | 2013 | 2020 | 14 617 | 265 220 (237 050 à 284 000) | 0,06 |
+| bdnb-bg-BDMU-NRVN-97AM | logement | Pessac | 1968 | 2020 | 536 256 | 645 810 (645 810 à 645 810) | 0,83 |
+| bdnb-bg-C79T-2NSD-B3WT | logement | Bordeaux | 1900 | 2020 | 139 457 | 316 960 (298 720 à 329 120) | 0,44 |
+| bdnb-bg-F4MS-CMWY-YUPN | logement | Bordeaux | 1993 | 2020 | 103 490 | 303 450 (227 880 à 353 830) | 0,34 |
+| bdnb-bg-KZ2J-NKLY-XCAN | logement | Bordeaux | 1916 | 2020 | 224 771 | 491 655 (456 120 à 515 345) | 0,46 |
+| bdnb-bg-LCBY-GWAB-WGHP | logement | Bordeaux | 1973 | 2020 | 339 264 | 721 210 (649 660 à 768 910) | 0,47 |
+| bdnb-bg-LVTH-2V8S-1EZU | logement | Bordeaux | 2009 | 2020 | 14 318 | 259 250 (222 350 à 283 850) | 0,06 |
+| bdnb-bg-M4KG-BLVJ-MXU3 | logement | Bordeaux | 1972 | 2020 | 230 812 | 254 680 (210 520 à 284 120) | 0,91 |
+| bdnb-bg-MCGV-DS8V-8RKT | logement | Bègles | 2012 | 2020 | 59 460 | 430 800 (346 050 à 487 300) | 0,14 |
+| bdnb-bg-T674-RTNU-155B | logement | Bordeaux | 1951 | 2020 | 329 526 | 249 430 (249 430 à 249 430) | 1,32 |
+| bdnb-bg-V2FK-EKFL-SWQW | logement | Bordeaux | 1993 | 2020 | 33 341 | 360 320 (333 890 à 377 940) | 0,09 |
+| bdnb-bg-VJUA-9USL-SFN2 | logement | Bordeaux | 2008 | 2020 | 61 744 | 607 240 (492 460 à 683 760) | 0,10 |
+| bdnb-bg-XM9M-4SDJ-U5F9 | logement | Pessac | 2012 | 2020 | 27 744 | 376 435 (349 390 à 394 465) | 0,07 |
+| bdnb-bg-Z231-Y8J7-XXBP | logement | Bègles | 2017 | 2020 | 17 739 | 272 675 (232 430 à 299 505) | 0,07 |
+| bdnb-bg-ZJAC-HG9P-KHZ7 | logement | Talence | 1972 | 2020 | 148 918 | 233 450 (201 620 à 254 670) | 0,64 |
+| bdnb-bg-1HAG-UA1T-3EVP | bureau | Gradignan | 1949 | 2025 | 131,0 | 99,0 (94 à 104) | 1,32 |
+| bdnb-bg-1YK7-NYKX-9MNE | bureau | Saint-Médard-en-Jalles | 1997 | 2022 | 30,5 | 69,1 (60 à 76) | 0,44 |
+| bdnb-bg-3Y9R-FPE7-4VRE | bureau | Cenon | 2009 | 2023 | 23,4 | 91,8 (82 à 100) | 0,25 |
+| bdnb-bg-48MZ-AQ1C-16DV | bureau | Bordeaux | 1960 | 2022 | 183,0 | 140,3 (128 à 151) | 1,30 |
+| bdnb-bg-9BZB-4FCS-KK9Q | bureau | Pessac | 1993 | 2022 | 29,0 | 87,6 (78 à 95) | 0,33 |
+| bdnb-bg-CE9J-XZVS-HELE | bureau | Bordeaux | 1870 | 2022 | 109,2 | 81,4 (72 à 89) | 1,34 |
+| bdnb-bg-DRHJ-DLDG-2NVY | bureau | Cadaujac | 1850 | 2022 | 252,4 | 50,7 (43 à 57) | 4,98 |
+| bdnb-bg-JCPD-RR7K-8P75 | bureau | Blaye | 2010 | 2024 | 18,8 | 49,1 (41 à 55) | 0,38 |
+| bdnb-bg-KJTB-LGAX-PW6V | bureau | Cadaujac | 2011 | 2022 | 15,1 | 46,1 (39 à 52) | 0,33 |
+| bdnb-bg-RHDE-7VWN-ZNEX | bureau | Mérignac | 1968 | 2021 | 117,2 | 72,7 (64 à 80) | 1,61 |
+| bdnb-bg-TNAL-K9S5-T4ZT | bureau | Saint-André-de-Cubzac | 2014 | 2024 | 8,2 | 63,6 (55 à 70) | 0,13 |
+| bdnb-bg-UMB4-NFH2-K15S | bureau | Arcachon | 1914 | 2022 | 148,6 | 245,2 (227 à 261) | 0,61 |
+| bdnb-bg-V3T2-KPXT-JW9W | bureau | Pessac | 2016 | 2024 | 12,6 | 50,9 (43 à 57) | 0,25 |
+| bdnb-bg-W8ZM-P7KG-UHQR | bureau | Cenon | 1931 | 2021 | 243,4 | 147,7 (135 à 159) | 1,65 |
+| bdnb-bg-X27U-YC9H-QATZ | bureau | Saint-Médard-en-Jalles | 1905 | 2019 | 202,1 | 83,3 (79 à 88) | 2,43 |
+
+Logement : kWh PCS par an pour l'immeuble. Bureau : kWh PCS par an et par m². Rapport : calculé / mesuré central.
+
+| | Bâtiments | Médiane (C1 : 0,80 à 1,25) | Quartiles | Extrêmes | Dans le critère (C2 : 50 %) | Dans la fourchette | Entre ×0,5 et ×2 |
+|---|---|---|---|---|---|---|---|
+| Ensemble | 30 | **0,44** | 0,17 et 1,21 | 0,06 et 4,98 | **20 %** | 3 % | 33 % |
+| Logements | 15 | 0,34 | 0,08 et 0,55 | 0,06 et 1,32 | 20 % | 7 % | 27 % |
+| Bureaux | 15 | 0,61 | 0,33 et 1,48 | 0,13 et 4,98 | 20 % | 0 % | 40 % |
+
+L'écart interquartile vaut 2,4 fois la médiane : la dispersion est aussi grande que le biais.
+
+### Où Rayflect est bon, où il est mauvais
+
+**L'écart suit la période de construction, et c'est le résultat principal.** Construits avant 1975 : médiane 0,64 en
+logement (7 bâtiments), 1,48 en bureau (8). Construits en 1975 et après : 0,08 en logement (8), 0,33 en bureau (7).
+Rayflect est dans le bon ordre de grandeur pour le bâti ancien (les 6 bâtiments dans le critère sont tous d'avant 1975 ;
+les bureaux anciens sont surestimés, jusqu'à ×5 sur un bureau de 1850) et il est très en dessous pour le bâti récent :
+3 à 10 kWh de besoin par m² modélisé pour les 6 immeubles de 2008 à 2017, dont le compteur dit 76 à 209 kWh PCS de
+chauffage par m² habitable. D'un bâtiment à l'autre, le gaz calculé par m² varie d'un facteur 50 en logement et 30 en
+bureau ; le gaz relevé, d'un facteur 4 à 5. Le classement des bâtiments entre eux n'est que faiblement tenu (corrélation
+de rang de 0,40 en logement, 0,53 en bureau, par m²).
+
+### Causes probables, classées (non mesurées une à une)
+
+1. **Les valeurs par défaut par période, qui écartent trop les périodes entre elles** (hypothèses par défaut). Les
+   parois de la 3CL vont d'un U de mur de 2,5 W/m².K avant 1948 à 0,23 en 2013-2020, l'étanchéité de 4,6 à 1 m³/h.m².
+   Le parc réel s'écarte des 2 bouts : le bâti ancien a souvent été doublé, ses fenêtres changées, ses murs épais
+   sont moins mauvais que 2,5 ; le bâti récent ne tient pas la performance de sa réglementation. Ce sont aussi les
+   hypothèses que `poids_des_hypotheses.py` dit lourdes (U des murs : de −27 à +47 % ; étanchéité : de −19 à +41 %).
+2. **Les apports internes du logement, posés sur tout le plancher modélisé** (hypothèses par défaut). 4,9 W/m²
+   jour et nuit, soit 43 kWh/m² par an, sur l'emprise multipliée par les niveaux (circulations et murs compris) : dans
+   un immeuble récent, ils couvrent presque toutes les pertes d'hiver. Le besoin qui reste est la petite différence de
+   2 grands nombres, d'où des rapports de 0,06.
+3. **La consigne de 19 °C** (hypothèses par défaut). Un chauffage collectif chauffe souvent plus, et partout :
+   chaque degré pèse d'autant plus que le besoin est petit.
+4. **Ce que le compteur porte et que Rayflect ne connaît pas** (périmètre de la mesure). Les pertes de la chaudière
+   et de la boucle de distribution d'une chaufferie, presque fixes, pèsent lourd quand le besoin est petit ;
+   l'eau chaude n'est retirée que par une fourchette [H] ; le gaz des bureaux est d'unité incertaine (PCS ou PCI,
+   11 %). Les 15 relevés des logements sont de 2020, année de confinement : plus de présence, plus de chauffage.
+5. **Les données d'entrée** (données d'entrée). Une part vitrée prise à 0,20 [H] pour tous les bureaux et 3
+   logements ; un plancher modélisé brut (emprise × niveaux) ; des bureaux de plain-pied hauts de 5 à 8 m pour 1
+   niveau (le plancher bas et le toit y perdent plus de 100 kWh/m² par an dans le calcul des 7 bureaux d'avant 1975) ; un pavé pour un contour qui
+   n'en est pas un tout à fait ; aucun voisin qui fasse de l'ombre.
+
+Ce que le banc ne départage pas : la part de chaque cause. La prochaine étape utile est de rejouer le même banc en
+ne changeant qu'une chose à la fois (les U et l'étanchéité du DPE, la consigne, des apports sur la surface habitable,
+une perte de chaufferie lue), chacune déclarée avant de la jouer, pour dire laquelle porte l'écart.
+
+### Rejouer
+
+    python verification/consommations_mesurees_extraire.py open_data_millesime_2026-02-a_dep33_csv.zip
+    python verification/consommations_mesurees.py
+
+Le premier refait `banc.json` à l'identique depuis l'export de la BDNB (vérifié le 09/12/2026). Le second écrit le
+tableau et `resultats.json`, avec le bilan de chaleur de chaque bâtiment, dans `verification/sorties/`.
+
+## 7. Les causes, une à une : le plan, écrit avant de jouer (09/12/2026)
+
+Le résultat de la partie 6 reste tel quel. Cette partie cherche ses causes sans rien régler dans Rayflect : chaque
+variante change une seule hypothèse, par les clés d'étude qui existent déjà, sur les mêmes bâtiments, face au premier
+passage. Le script est `verification/consommations_mesurees_variantes.py`.
+
+### Le sous-banc : 10 bâtiments, choisis par une règle
+
+Par classe, les bâtiments sont rangés en 2 groupes : construits avant 1975, et en 1975 et après. Dans chaque groupe,
+le plus petit plancher modélisé (emprise × niveaux) d'abord, pour tenir le temps de calcul (un immeuble de 10 000 m²
+demande plus d'une heure par variante) ; le groupe le plus nombreux de la classe en donne 3, l'autre 2. Ce choix
+ignore le rapport du premier passage. Il penche vers les petits bâtiments : c'est une limite, dite ici.
+
+| Classe | Avant 1975 | 1975 et après |
+|---|---|---|
+| Logement (7 et 8 bâtiments) | C79T, ZJAC | XM9M, 2AZN, V2FK |
+| Bureau (8 et 7) | W8ZM, UMB4, DRHJ | JCPD, TNAL |
+
+La base est le premier passage (même code, mêmes fiches) : elle n'est pas rejouée.
+
+### La source des valeurs de la 3CL
+
+Les pages citées dans cette partie sont celles de la version OFFICIELLE consolidée de la méthode : annexe 1 de
+l'arrêté du 31 mars 2021, « Dernière mise à jour - Octobre 2021 », publiée sur rt-re-batiment.developpement-durable.gouv.fr.
+Le plan du 09/12/2026 citait une copie de février 2021 obtenue sur un site tiers ; relue contre l'officielle le
+10/12/2026, table par table, ses valeurs sont les mêmes pour tout ce que ce banc emploie (consigne, apports, Qvarep et
+Q4Pa du §4, Re, Rd et Rr du §12, ψ du §3.4, PCS/PCI du gaz) ; ses pages sont décalées de 1 à 2, corrigées ici. Une
+seule valeur diffère entre les 2 versions, que ce banc n'emploie pas : la « ventilation par ouverture des fenêtres »
+du §4, 2,60 m³/h.m² en février, 1,2 en octobre. La relecture a trouvé une erreur de libellé dans la variante c : la
+valeur jouée, 1,97, est celle d'une VMC autoréglable d'AVANT 1982 (celle de 1982 à 2000 vaut 1,65) ; le libellé est
+corrigé, les chiffres sont ceux qui ont été joués.
+
+### Les variantes
+
+Chacune seule face à la base, puis toutes ensemble. Sh : surface habitable du DPE [S] ; plancher : emprise × niveaux,
+celui du modèle [D].
+
+| | Ce qui change | Valeur | Origine | Ce qu'elle teste |
+|---|---|---|---|---|
+| a | `[usage_regle] apports_w_m2` | la valeur de l'usage divisée par 2 (logement 2,45 au lieu de 4,9 ; bureau 10,05 au lieu de 20,1 W/m²) | [H] | le poids des apports intérieurs |
+| b | `[usage_regle] chauffage_c` | 21 °C au lieu de 19 | [S] la 3CL-DPE 2021 (§6, p. 43) appelle 21 °C le « comportement dépensier » ; la température mesurée en chambre (CNL2, catalogue `comportements.py`) a une médiane de 19,1 °C et un P90 de 21,8 : 21 °C est un majorant du parc, pas sa moyenne | la consigne |
+| c | `[usage_regle] air_neuf_m3_h_m2` (logement) et `[parois] n50` (les 2 classes) | air neuf : 1,97 m³/h par m² habitable, ramené au plancher du modèle (× Sh / plancher) ; infiltrations : la perméabilité sous 4 Pa de la période précédente (avant 1948 garde la sienne, la plus forte), traduite en n50 par la formule de Rayflect | [S] 3CL-DPE 2021, §4, p. 40 : Qvarep conventionnel d'une « VMC SF autoréglable < 1982 » (écrit « de 1982 à 2000 » jusqu'au 10/12/2026 : c'est la ligne d'avant 1982 qui vaut 1,97, celle de 1982 à 2000 vaut 1,65 ; la valeur jouée est 1,97) ; [S] 3CL §4, p. 39, pour la perméabilité ; [H] le choix de la ligne et de la période | l'air |
+| d | `[parois] u_mur, u_toit, u_plancher, u_vitrage, g_vitrage` | celles de la période précédente pour le bâti de 1975 et après (isolation réelle moins bonne que la règle) ; celles de 1975-1988 pour le bâti d'avant 1975 (rénové depuis) | [S] les tableaux de la 3CL que Rayflect lit déjà ; [H] le décalage d'une période | les parois |
+| e | rien dans Rayflect : le gaz calculé est divisé en plus par Re × Rd × Rr, à la main | Re 0,95 (« autres équipements », radiateurs à eau) ; Rd 0,90 (réseau collectif moyenne ou basse température, isolé) pour 1975 et après, 0,85 (haute température, non isolé) avant ; Rr 0,95 (radiateur avec robinet thermostatique) pour 1975 et après, 0,90 (sans) avant. Soit 0,81 et 0,73 | [S] 3CL-DPE 2021, §12.1 à 12.3, p. 76 ; [H] le choix des lignes. Le rendement de la chaudière (0,90 ou 0,75 de Rayflect) est pris comme rendement de génération ; les pertes à l'arrêt (§13) ne sont pas calculées | les pertes de la chaufferie et de son réseau, logements seuls (les bureaux n'ont aucune donnée de leur installation) |
+| f | `[usage_regle] apports_w_m2` et `air_neuf_m3_h_m2` | la valeur de l'usage × Sh / plancher (logement) ; × surface du DPE / plancher (bureau), et le gaz des bureaux rapporté à la surface du DPE plutôt qu'au plancher modélisé | [D] | la surface : les apports et l'air d'occupants ne vivent que sur la surface habitable, l'enveloppe reste celle du bâtiment entier |
+| tout | a, b, c, d, e et f ensemble | apports : a × f ; air neuf : celui de c (déjà ramené à la surface habitable) | | si les causes s'additionnent |
+
+Une remarque lue avant de jouer, qui ne change pas la variante a : la 3CL-DPE 2021 (§6, p. 43) pose en logement
+(3,18 + 0,34) W/m² d'équipements et d'éclairage plus 90 W × 132/168 par adulte équivalent, par m² HABITABLE ; pour un
+logement moyen de 60 m², c'est plus que les 4,9 W/m² de Rayflect. Elle ne soutient donc pas des apports plus faibles
+par m² habitable ; seule la surface (f) les réduit par m² de plancher.
+
+Ce que le sous-banc rend, par variante : la médiane du rapport dans chacun des 4 groupes et la part des 10 bâtiments
+dans le critère (2/3 à 3/2). Le critère de la partie 5 ne se juge pas sur ce sous-banc : 10 bâtiments choisis pour le
+temps de calcul ne sont pas le banc.
+
+### Avant les variantes : le bilan de 2 immeubles récents (rapport 0,06)
+
+Le bilan de chaleur que Rayflect rend déjà, relu mois par mois dans le calcul du premier passage, en kWh par m²
+habitable (Sh du DPE). L'hiver va de novembre à mars (`rayflect.bilan.HIVER`) ; l'année compte aussi l'été, où les
+fenêtres ouvertes évacuent la chaleur.
+
+| Poste, kWh/m² habitable | 2AZN (2013), hiver | 2AZN, année | LVTH (2009 au cadastre), hiver | LVTH, année |
+|---|---|---|---|---|
+| murs | −5,1 | −7,0 | −4,3 | −6,6 |
+| baies, conduction | −3,6 | −3,6 | −11,0 | −14,3 |
+| toiture et plancher bas | −2,1 | −4,6 | −5,1 | −9,3 |
+| infiltrations | −5,6 | −9,9 | −8,2 | −13,9 |
+| ventilation et fenêtres ouvertes | −23,8 | −67,6 | −27,1 | −83,5 |
+| baies, soleil | +8,3 | +26,0 | +26,9 | +65,1 |
+| apports intérieurs | +25,5 | +61,6 | +25,4 | +61,3 |
+| **chauffage calculé (besoin)** | **+6,3** | **+6,3** | **+3,9** | **+4,0** |
+| chaleur utile tirée du compteur (part chauffage × rendement de Rayflect / 1,11) | | 114,5 | | 71,2 |
+
+Ce que la décomposition montre :
+
+- **Aucun terme n'est hors d'échelle face aux conventions publiées, et aucun ne suffit.** Même sans aucun apport,
+  ni soleil ni occupants, toutes les pertes d'hiver du modèle font 40 kWh/m² habitable pour 2AZN et 56 pour LVTH ; le
+  compteur dit 115 et 71 de chaleur utile. L'écart ne peut donc pas venir des seuls apports : il faut, ou des pertes
+  2 à 3 fois plus fortes, ou un compteur qui porte plus que ce bâtiment chauffé à 19 °C.
+- **Les apports** : 7,0 W/m² habitable pour 2AZN (4,9 W/m² posés sur un plancher brut 1,43 fois plus grand) ; la 3CL
+  (§6, p. 43 ; Nadeq du §11.1) en donne 5,5 pour la même taille de logement (27 logements, 1 878 m²). Pour LVTH (84
+  petits logements), 7,0 dans Rayflect et 6,8 dans la 3CL. Ils sont du bon ordre.
+- **L'air** : 1,25 m³/h par m² de plancher brut, soit 1,79 par m² habitable pour 2AZN ; la 3CL donne 1,09 pour une
+  VMC hygroréglable B posée après 2012 (§4, p. 40 ; le DPE de 2AZN dit « hygroréglable »). Rayflect ventile déjà plus
+  que la convention.
+- **L'enveloppe** : Rayflect n'a pas de ponts thermiques. Le DPE de 2AZN (fait sur 1 logement de 48 m² sous le toit)
+  compte 29,8 W/K de ponts thermiques pour 13,2 W/K de murs. Le DPE de LVTH (immeuble entier) donne 2 852 W/K de parois
+  et de ponts thermiques ; le modèle en a 1 936 (U × A lus dans son calcul), 1,5 fois moins.
+- **Une donnée d'entrée fausse** : LVTH est daté de 2009 par les fichiers fonciers, de 1972 par son DPE (période
+  1948-1974, fenêtres à Uw 3,1 au lieu de 1,4 dans le modèle). Sur les 15 immeubles du banc, 3 ont une année du
+  cadastre qui contredit leur DPE : LVTH (2009 contre 1972), C79T (1900 contre 1971), KZ2J (1916 contre une période
+  1978-1982). Le banc a pris l'année du cadastre, comme écrit en partie 3 : il n'est pas corrigé ici.
+- **Le compteur au-dessus du DPE** : pour 2AZN, le gaz relevé fait 166 kWh PCS par m² habitable, 1,66 fois la
+  consommation conventionnelle du DPE (100 kWh/m² en énergie finale, 5 usages, eau chaude comprise) ; pour XM9M, 1,79.
+  La convention réglementaire elle-même est loin sous ces compteurs.
+
+### Les résultats des variantes (10/12/2026)
+
+60 calculs, 2 à la fois ; 3 ont échoué au premier tour sur un fichier météo lu pendant qu'un autre calcul le
+réécrivait (voir plus bas) et ont été rejoués à l'identique. Médiane du rapport calculé / mesuré par groupe :
+
+| Variante | Logement avant 1975 (2) | Logement 1975 et après (3) | Bureau avant 1975 (3) | Bureau 1975 et après (2) | Dans le critère |
+|---|---|---|---|---|---|
+| base (premier passage) | 0,54 | 0,07 | 1,65 | 0,26 | 0 sur 10 |
+| a : apports ÷ 2 [H] | 0,64 | 0,15 | 1,75 | 0,43 | 1 sur 10 |
+| b : consigne 21 °C | 0,81 | 0,14 | 2,27 | 0,44 | 2 sur 10 |
+| c : air d'une VMC d'avant 1982, fuites de la période précédente | 0,66 | 0,09 | 1,65 | 0,30 | 1 sur 10 |
+| d : parois décalées d'une période | 0,26 | 0,11 | 0,94 | 0,38 | 1 sur 10 |
+| e : pertes de chaufferie de la 3CL | 0,74 | 0,09 | 1,65 | 0,26 | 1 sur 10 |
+| f : surface habitable pour les apports et l'air | 0,54 | 0,07 | 1,71 | 0,33 | 1 sur 10 |
+| tout ensemble | 0,97 | 0,47 | 1,48 | 1,09 | 5 sur 10 |
+
+| Bâtiment | base | a | b | c | d | e | f | tout |
+|---|---|---|---|---|---|---|---|---|
+| XM9M (logement, 2012) | 0,07 | 0,12 | 0,14 | 0,10 | 0,11 | 0,09 | 0,07 | 0,39 |
+| 2AZN (logement, 2013) | 0,06 | 0,15 | 0,12 | 0,09 | 0,08 | 0,07 | 0,05 | 0,47 |
+| V2FK (logement, 1993) | 0,09 | 0,20 | 0,18 | 0,06 | 0,14 | 0,11 | 0,09 | 0,52 |
+| C79T (logement, 1900) | 0,44 | 0,51 | 0,65 | 0,47 | 0,23 | 0,61 | 0,44 | 0,68 |
+| ZJAC (logement, 1972) | 0,64 | 0,77 | 0,96 | 0,85 | 0,28 | 0,88 | 0,63 | 1,26 |
+| W8ZM (bureau, 1931) | 1,65 | 1,75 | 2,27 | 1,65 | 0,94 | 1,65 | 1,71 | 1,48 |
+| UMB4 (bureau, 1914) | 0,61 | 0,66 | 0,87 | 0,61 | 0,32 | 0,61 | 0,68 | 0,59 |
+| DRHJ (bureau, 1850) | 4,98 | 5,25 | 6,79 | 4,98 | 2,85 | 4,98 | 6,21 | 5,22 |
+| JCPD (bureau, 2010) | 0,38 | 0,59 | 0,63 | 0,38 | 0,52 | 0,38 | 0,49 | 1,30 |
+| TNAL (bureau, 2014) | 0,13 | 0,26 | 0,26 | 0,21 | 0,24 | 0,13 | 0,17 | 0,88 |
+
+Contrôle : c ne change rien aux 3 bâtiments d'avant 1948 (même perméabilité, passée par n50) ; leur besoin est
+identique au premier passage, ce qui vérifie la traduction de la perméabilité en n50.
+
+### Ce qui pèse, ce qui ne pèse pas
+
+- **Dans le bâti récent, chaque cause seule pèse peu en valeur, beaucoup en proportion.** Le besoin y est la petite
+  différence de 2 grands nombres : diviser les apports par 2 (a) ou chauffer à 21 °C (b) double le rapport des
+  logements récents (0,07 à 0,15 et 0,14), sans l'approcher de 1. Les parois de la période précédente (d) le portent
+  à 0,11, l'air (c) à 0,09, les pertes de chaufferie (e) à 0,09.
+- **Toutes ensemble, les causes se multiplient plus qu'elles ne s'additionnent** : les logements récents passent de
+  0,07 à 0,47, les bureaux récents de 0,26 à 1,09, et 5 bâtiments sur 10 entrent dans le critère au lieu de 0. Mais
+  « tout ensemble » empile 6 hypothèses défavorables, dont 2 [H] (a, et le décalage d'une période en d) et une
+  consigne de 21 °C que les mesures de CNL2 placent entre le P75 et le P90 du parc : c'est un majorant, pas un
+  réglage.
+- **Les logements récents restent à 0,39 à 0,52 même tout ensemble.** C'est l'écart inexpliqué principal : un facteur
+  2 que ni les apports, ni la consigne, ni l'air, ni les parois de la période précédente, ni les pertes de chaufferie
+  ne referment, chacun pris à une valeur publiée ou à un majorant.
+- **La rénovation supposée du bâti ancien (d) ne tient pas pour les logements** : elle fait tomber les 2 logements
+  anciens de 0,54 à 0,26. Leurs parois d'origine (U 2,5) sont plus proches de leur compteur que des parois rénovées.
+  Pour les bureaux anciens, elle rapproche W8ZM (1,65 à 0,94) et DRHJ (4,98 à 2,85), et éloigne UMB4 (0,61 à 0,32).
+- **La surface (f) ne pèse presque pas** : ramener les apports ET l'air neuf à la surface habitable baisse les 2 de la
+  même part ; leurs effets se compensent (logements : médianes inchangées).
+- **Les pertes de chaufferie (e)** relèvent les logements de 23 % (1975 et après) à 38 % (avant 1975), par
+  construction : c'est un facteur fixe sur le gaz, lu dans la 3CL.
+
+### Ce qui reste inexpliqué
+
+1. **Les logements récents** (facteur 2 tout ensemble, 10 à 15 au premier passage). La décomposition montre qu'il
+   faudrait des pertes 2 à 3 fois plus fortes que celles du modèle, ou un compteur qui porte plus que le bâtiment.
+   Pistes non jouées ici, faute de clé d'étude ou de donnée : les ponts thermiques (absents de Rayflect ; le DPE de
+   2AZN en compte plus que de murs), les pertes de la boucle d'eau chaude collective, comptées dans la part chauffage
+   si le retrait de l'eau chaude (25 kWh PCS/m² [H]) est trop faible, et le périmètre du point de livraison (une
+   chaufferie qui sert un autre bâtiment que le groupe de la BDNB).
+2. **DRHJ, bureau de 1850** : de 2,85 à 6,79 selon la variante, jamais dans le critère. 5 855 kWh relevés pour 115 m²
+   (50,7 kWh/m²), un seul niveau de 7 m de haut : le relevé est celui d'un bâtiment peu chauffé ou partiellement
+   chauffé, ou la surface du DPE n'est pas celle du modèle. Aucune variante ne départage.
+3. **L'année de construction** : 3 immeubles sur 15 ont une année du cadastre que leur DPE contredit (voir plus
+   haut). Ce n'est pas une hypothèse de Rayflect : c'est la donnée d'entrée du banc.
+
+Ce que ces variantes ne permettent pas de dire : qu'une valeur par défaut de Rayflect soit fausse. Celles qui ont été
+comparées à une source publiée (apports et air face à la 3CL) sont du même ordre que la source, l'air même au-dessus.
+Le seul manque relevé dans le modèle, chiffre à l'appui, est l'absence des ponts thermiques (DPE de LVTH : parois et
+ponts 1,5 fois le U × A du modèle).
+
+### Un défaut d'outillage relevé en passant (corrigé le 10/12/2026)
+
+`rayflect.io.climats.preparer` réécrivait le fichier météo de l'année réelle à chaque calcul, dans le cache partagé
+par tous les processus. 2 calculs lancés en même temps sur la même commune et la même année pouvaient lire un fichier
+à moitié écrit : 3 calculs sur 60 ont échoué ainsi (« 0 heures au lieu de 8 760 », « Unexpected End-of-File on EPW »),
+puis passé à l'identique au second tour. Un échec se voyait (le calcul s'arrêtait) ; aucun résultat faux n'a été relevé.
+Corrigé dans `rayflect.cache.deposer`, par où passent désormais toutes les écritures du cache (météo, réponses des
+services, prix, cartes) : un fichier n'est réécrit que s'il manque ou diffère, et il s'écrit dans un fichier
+provisoire renommé d'un coup. Les essais de `tests/test_climats.py` (2 préparations et une lecture en même temps)
+échouaient avant la correction et passent après.
+
+## 8. Les ponts thermiques : le plan, écrit avant de jouer (10/12/2026)
+
+Rayflect compte désormais, à la demande, les ponts thermiques de liaison (`rayflect.ponts_thermiques`, clé d'étude
+`ponts_thermiques`). Sans la clé, rien ne change : la base et les variantes a à f restent celles de la partie 7. Les 2
+variantes ci-dessous se jouent sur le même sous-banc de 10 bâtiments, avec le même script.
+
+| | Ce qui change | Valeur | Origine | Ce qu'elle teste |
+|---|---|---|---|---|
+| g | une table `[ponts_thermiques]`, avec `logements` = le nombre de logements de la BDNB pour un logement, vide pour un bureau | les 5 liaisons de la 3CL : plancher bas, plancher intermédiaire, plancher haut, refend (immeubles de logements seuls) et menuiserie / mur ; le type d'isolation de la période ; les longueurs de la géométrie du modèle | [S] 3CL-DPE 2021, §3.4, p. 32 à 37 (ψ, longueur forfaitaire du refend, isolation inconnue selon la période p. 33) ; [S] BDNB, nombre de logements ; [H] la place des menuiseries, au nu intérieur d'un mur isolé par l'intérieur (ψ nul), en tunnel dans un mur non isolé, dormant de 5 cm, sans retour d'isolant | le seul manque du modèle relevé en partie 7 |
+| tout + g | a, b, c, d, e, f et g ensemble | | | si les ponts referment l'écart qui reste |
+
+Ce que le sous-banc rend : les mêmes médianes par groupe et la même part dans le critère que la partie 7, et pour
+chaque bâtiment les ponts en W/K et leur part dans les pertes par l'enveloppe (parois + ponts), lues dans le compte
+rendu de Rayflect. Ce banc ne décide pas si les ponts deviennent le comportement par défaut : il donne les chiffres.
+
+### Les résultats (10/12/2026)
+
+20 calculs, 2 à la fois, aucun échec (le cache météo corrigé, voir plus bas). La base et les variantes a à f sont
+celles de la partie 7, inchangées.
+
+| Variante | Logement avant 1975 (2) | Logement 1975 et après (3) | Bureau avant 1975 (3) | Bureau 1975 et après (2) | Dans le critère |
+|---|---|---|---|---|---|
+| base (premier passage) | 0,54 | 0,07 | 1,65 | 0,26 | 0 sur 10 |
+| tout ensemble (a à f) | 0,97 | 0,47 | 1,48 | 1,09 | 5 sur 10 |
+| g : ponts thermiques | 0,60 | 0,12 | 1,71 | 0,46 | 1 sur 10 |
+| tout + g | 1,13 | 0,60 | 1,60 | 1,47 | 3 sur 10 |
+
+| Bâtiment | base | g | tout | tout + g | Ponts (W/K) | Part des ponts dans les pertes par l'enveloppe | Part dans toutes les pertes de l'année | Besoin de chauffage, base puis g (kWh) |
+|---|---|---|---|---|---|---|---|---|
+| XM9M (logement, 2012) | 0,07 | 0,11 | 0,39 | 0,46 | 606 | 27 % | 7 % | 22 495 puis 34 226 |
+| 2AZN (logement, 2013) | 0,06 | 0,12 | 0,47 | 0,60 | 620 | 43 % | 11 % | 11 852 puis 25 243 |
+| V2FK (logement, 1993) | 0,09 | 0,15 | 0,52 | 0,62 | 722 | 30 % | 9 % | 22 528 puis 35 740 |
+| C79T (logement, 1900) | 0,44 | 0,48 | 0,68 | 0,79 | 586 | 11 % | 3 % | 94 228 puis 102 787 |
+| ZJAC (logement, 1972) | 0,64 | 0,72 | 1,26 | 1,47 | 1 028 | 12 % | 4 % | 120 744 puis 135 646 |
+| W8ZM (bureau, 1931) | 1,65 | 1,71 | 1,48 | 1,60 | 65 | 6 % | 2 % | 24 279 puis 25 128 |
+| UMB4 (bureau, 1914) | 0,61 | 0,63 | 0,59 | 0,64 | 39 | 4 % | 1 % | 15 173 puis 15 657 |
+| DRHJ (bureau, 1850) | 4,98 | 5,09 | 5,22 | 5,50 | 49 | 3 % | 1 % | 29 057 puis 29 735 |
+| JCPD (bureau, 2010) | 0,38 | 0,63 | 1,30 | 1,74 | 68 | 32 % | 15 % | 1 859 puis 3 070 |
+| TNAL (bureau, 2014) | 0,13 | 0,29 | 0,88 | 1,19 | 77 | 33 % | 16 % | 1 068 puis 2 399 |
+
+Les 2 parts se lisent ainsi. Pertes par l'enveloppe : les ponts face à la somme des U × A des parois et des baies plus
+les ponts, en W/K, dans le compte rendu de Rayflect [D]. Toutes les pertes de l'année : ce que les murs perdent en plus
+avec les ponts (bilan de chaleur, poste « murs », g moins la base) face à toutes les pertes du bilan de l'année en g,
+air et fenêtres ouvertes de l'été compris [D] ; cette 2e part est donc petite par construction.
+
+Ce que les chiffres disent, sans trancher le comportement par défaut :
+
+- Dans le bâti de 1975 et après, les ponts font 27 à 43 % des pertes par l'enveloppe et multiplient le besoin de
+  chauffage par 1,5 à 2,2. Le plancher intermédiaire d'un mur isolé par l'intérieur (0,92 W/m.K, sur chaque niveau)
+  en fait la plus grande part, puis le refend forfaitaire des immeubles de logements.
+- Seuls, ils ne rapprochent pas les logements récents de leur compteur : 0,07 à 0,12. Ajoutés à « tout », ils les
+  portent de 0,47 à 0,60. Le facteur 2 de la partie 7 se réduit à 1,7 ; il ne se referme pas.
+- Dans le bâti d'avant 1975, sans isolant, les ponts pèsent 3 à 12 % des pertes par l'enveloppe : peu de chose.
+- Ajoutés à « tout », ils sortent du critère les 2 bureaux récents et ZJAC passe à 1,47 : 3 bâtiments sur 10 au lieu
+  de 5. « Tout » empile déjà des majorants (partie 7) ; les ponts de la 3CL, eux, sont des valeurs par défaut
+  conventionnelles, que la 3CL elle-même remplace par des valeurs justifiées quand on les connaît.
+
+Les 2 immeubles décomposés en partie 7 : 2AZN, 620 W/K de ponts, 43 % des pertes par l'enveloppe (816 W/K de parois
+et baies), 11 % de toutes les pertes de l'année, besoin de chauffage de 11 852 à 25 243 kWh ; LVTH (hors sous-banc,
+joué seul avec g et 84 logements, le 10/12/2026), 968 W/K de ponts, 34 % des pertes par l'enveloppe (1 904 W/K de
+parois et baies), 11 % de toutes les pertes de l'année, besoin de 9 674 à 21 501 kWh. Pour LVTH, le refend forfaitaire
+en fait plus de la moitié (525 W/K) : 2 × 4,0 m × (84 − 4), avec une hauteur d'étage de 4,0 m déduite de la hauteur
+BD TOPO, plancher compris, plus grande qu'une hauteur sous plafond ; c'est un doute sur ce chiffre. Parois et ponts
+du modèle font alors 2 873 W/K, du même ordre que les 2 852 W/K de murs et de ponts que donne son DPE (partie 7), qui
+ne comptent pourtant ni toit, ni plancher, ni baies : les 2 ne se comparent pas terme à terme.
+
+### Rejouer les variantes
+
+    python verification/consommations_mesurees_variantes.py
+
+Il lit la base dans `verification/sorties/consommations_mesurees/resultats.json`, reprend les calculs déjà faits
+(`calculs.json`), et écrit `tableau.txt` et `resultats.json` dans `verification/sorties/consommations_mesurees_variantes/`.

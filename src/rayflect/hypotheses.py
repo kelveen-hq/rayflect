@@ -119,9 +119,23 @@ APPORTS_ACTIVITE = DENSITE_ACTIVITE * 105.0 + 0.6 * 2.0 + 0.1 * 16.0
 AIR_NEUF_ACTIVITE = 0.6 * 0.14 * 45.0 + 0.1 * 0.1 * 25.0
 # LES FENÊTRES QUE LES OCCUPANTS OUVRENT (Th-BCE §5.9.3.3.1, p. 195 et 196) : la moitié des baies en bureau, 70 % en
 # enseignement, en logement collectif et en local d'activité, 80 % en santé avec hébergement ; et une baie s'ouvre au
-# plus sur 80 % de son aire, pour une fenêtre à la française (§5.13, tableau 44, p. 267) [H : le type d'ouvrant
-# n'est pas une entrée].
+# plus sur 80 % de son aire, pour une fenêtre à la française (§5.13, tableau 44, p. 267). La part ouvrante d'un usage
+# est Pocc × Rouvmax d'une française ; un autre type d'ouvrant se donne par `type_d_ouvrant` (rayflect.aeration).
 OUVRANT_FRANCAISE = 0.8
+# LE RATIO D'OUVERTURE MAXIMAL PAR TYPE D'OUVRANT, Rouvmax : l'aire la plus grande ouverte sur l'aire en tableau de
+# la baie [S] Th-BCE 2020, annexe III de l'arrêté du 4 août 2021, §5.13.3, tableau 44, p. 267, « valeurs par défaut »
+# (version consolidée, modifications citées jusqu'à l'arrêté du 19 mars 2026 :
+# https://rt-re-batiment.developpement-durable.gouv.fr/IMG/pdf/annexeiii_arrete_4_aout_2021_complet_compresse.pdf).
+# L'oscillo-battant y est pris en position oscillante (soufflet, angle de 7°) ; ouvert à la française, c'est une
+# française. Aucune formule ne relie l'angle à l'aire dans ce qui a été lu : seules ces 4 lignes.
+OUVRANTS = {
+    "francaise": 0.8,           # française et anglaise, angle de 90°
+    "anglaise": 0.8,
+    "italienne": 0.4,           # italienne et soufflet, angle de 15°
+    "soufflet": 0.4,
+    "oscillo_battant": 0.2,     # soufflet d'oscillo-battant, angle de 7°
+    "coulissant": 0.4,
+}
 
 USAGES = {
     "bureau": Usage(
@@ -181,10 +195,72 @@ USAGES = {
         source_ouvrante="[S] RE2020 : 70 % des baies manœuvrées en industrie ou artisanat, 80 % de l'aire d'une "
                         "fenêtre à la française"),
 }
+# LA PART ÉLECTRIQUE DES APPORTS : les équipements, sans la chaleur des occupants, en W/m² en occupation, d'après les
+# mêmes locaux types de la RE2020 que les apports ci-dessus [D] (rayflect.autoconsommation). Bureau : 16 W/m² sur
+# 60,47 % de la surface et 10 sur 10,47 % ; enseignement : 16 sur 10 % et 10 sur 5 % ; logement : la moyenne de la
+# semaine, 5,7 W/m² éveillé et 1,14 le reste ; santé : la moyenne de la semaine des chambres, bureaux et salles
+# communes ; activité : 2 W/m² sur 60 % et 16 sur 10 %. Hors occupation, personne n'est là : les apports que le
+# calcul joue sont des équipements (part_hors_occupation × apports_w_m2, au plus la valeur en occupation).
+EQUIPEMENTS_EN_OCCUPATION_W_M2 = {
+    "bureau": 0.6047 * 16.0 + 0.1047 * 10.0,
+    "enseignement": 0.1 * 16.0 + 0.05 * 10.0,
+    "logement": (76 * 5.7 + 92 * 1.14) / 168.0,
+    "sante": (0.5 * 6.8 * 92.4 + 0.1 * 16.0 * 63.0554 + 0.1 * 6.0 * 77.0) / 168.0,
+    "activite": 0.6 * 2.0 + 0.1 * 16.0,
+}
+
+
+def equipements_retenus(u: "Usage") -> Tuple[float, float, str]:
+    """(W/m² en occupation, W/m² hors occupation, d'où ils viennent) : la consommation électrique des équipements de
+    l'usage, telle que le calcul la joue dans ses apports."""
+    en_occupation = EQUIPEMENTS_EN_OCCUPATION_W_M2[u.nom]
+    origine = "[D] RE2020, Th-BCE, équipements des locaux types de l'usage, sans les occupants"
+    if u.apports_w_m2 < en_occupation:
+        en_occupation = u.apports_w_m2
+        origine = "[D] les apports donnés, plus faibles que les équipements de la RE2020 : tous comptés en équipements"
+    elif u.source_apports == DONNE:
+        origine = ("[H] apports donnés : leur part électrique n'est pas connue, celle des équipements de la RE2020 est "
+                   "gardée (à compléter par consommation_en_plus_kw ou un appareil électrique)")
+    hors = min(en_occupation, u.part_hors_occupation * u.apports_w_m2)
+    return round(en_occupation, 3), round(hors, 3), origine
+
+
 # LES HEURES D'OCCUPATION que la RE2020 donne à chaque usage (Th-BCE, page du tableau des scénarios) ; un usage
 # absent, ou des heures changées par l'étude, sont dits [H].
 HEURES_DE_LA_RE2020 = {"bureau": ((8, 18), 24), "enseignement": ((8, 17), 24), "sante": ((0, 24), 25),
                        "activite": ((8, 18), 25)}
+
+# LES CONSIGNES DE LA RE2020, EN OCCUPATION ET HORS OCCUPATION, par usage [S] Th-BCE (ci-dessus), tableau « Synthèse des
+# scénarios », colonnes « Température de consigne chaud/zone » et « Température de consigne froid/zone », chacune en
+# « confort », « réduit court » et « réduit long » : lues sur le PDF lui-même, la page rendue en image le 07/12/2026
+# (p. 24 : usages 2, 3 et 4 ; p. 25 : usages 19 et 24). La zone a 3 jeux de consignes : l'occupation, l'inoccupation de
+# moins de 48 h (réduit court) et celle de plus de 48 h (réduit long) [S] Th-BCE §4.1.3, p. 59. En °C : (chaud en
+# occupation, réduit court, réduit long, froid en occupation, réduit court, réduit long), puis la page.
+#   logement : usage 2, logements collectifs ; bureau : usage 3 ; enseignement : usage 4, enseignement primaire ;
+#   sante : usage 19, établissements sanitaires avec hébergement ; activite : usage 24, industries ou artisanats 8 h à
+#   18 h. Tous les usages du tableau (1 à 24) ont 30 °C de froid hors occupation, en réduit court comme en long.
+# Ce sont des repères que l'étude appelle par leur nom (REPERE_RE2020) : aucun n'est posé d'office. Un seul réduit de
+# chauffage se pose dans Rayflect (`chauffage_reduit_c`) : le réduit long de la RE2020 (7 °C le week-end d'un bureau)
+# ne se joue pas ; le froid, lui, a le même réduit court et long, que `froid_reduit_c = "re2020"` joue tel quel.
+CONSIGNES_DE_LA_RE2020 = {
+    "logement": ((19.0, 16.0, 16.0, 26.0, 30.0, 30.0), 24),
+    "bureau": ((19.0, 16.0, 7.0, 26.0, 30.0, 30.0), 24),
+    "enseignement": ((19.0, 16.0, 7.0, 26.0, 30.0, 30.0), 24),
+    "sante": ((21.0, 18.0, 7.0, 26.0, 30.0, 30.0), 25),
+    "activite": ((15.0, 7.0, 7.0, 26.0, 30.0, 30.0), 25),
+}
+REPERE_RE2020 = "re2020"                # le nom que l'étude donne à froid_reduit_c pour la valeur de la RE2020
+# Une consigne de froid mise hors d'atteinte : rien n'est refroidi (sans climatisation, et `froid_reduit_c` à cette
+# valeur : aucun froid hors occupation) [H : au-delà de toute température d'un local habité].
+FROID_HORS_D_ATTEINTE_C = 50.0
+
+
+def froid_reduit_de_la_re2020(usage: str) -> Tuple[float, str]:
+    """Le froid hors occupation de la RE2020 pour cet usage, et sa source."""
+    valeurs, page = CONSIGNES_DE_LA_RE2020[usage]
+    return valeurs[4], (f"[S] RE2020, méthode Th-BCE 2020, tableau des scénarios, p. {page} : {valeurs[4]:g} °C en "
+                        f"inoccupation de moins de 48 h comme de plus (réduit court et long)")
+
 
 # LES PAROIS PAR DÉFAUT, quand on ne sait du bâtiment que sa période de construction.
 # [S] Méthode 3CL-DPE 2021, annexe 1 de l'arrêté du 31 mars 2021 (version d'octobre 2021, « 3CL » ci-dessous) :
@@ -432,7 +508,7 @@ def debit_de_fuite_m3_s_par_m2(q4pa_m3_h_m2: float) -> float:
 
 REGLAGES_D_USAGE = ("apports_w_m2", "part_hors_occupation", "air_neuf_m3_h_m2", "heures", "jours_ouvres_seuls",
                     "ferme_l_ete", "chauffage_c", "froid_c", "chauffage_reduit_c", "air_neuf_reduit_m3_h_m2",
-                    "air_neuf_avance_h", "air_neuf_maintien_h")
+                    "air_neuf_avance_h", "air_neuf_maintien_h", "froid_reduit_c")
 AIR_NEUF_HORS_OCCUPATION = ("air_neuf_reduit_m3_h_m2", "air_neuf_avance_h", "air_neuf_maintien_h")
 DONNE = "donné dans l'étude"
 
@@ -489,7 +565,34 @@ def usage_regle(nom: str, reglages: Optional[Dict[str, object]] = None) -> Usage
     tenu = chaud if chaud is not None else CONSIGNES_PAR_USAGE[u.cle_consignes][0]
     if reduit is not None and reduit > tenu:
         raise ValueError(f"chauffage_reduit_c ({reduit:g} °C) dépasse la consigne de chauffage ({tenu:g} °C)")
+    if "froid_reduit_c" in reglages:
+        froid_reduit_retenu(nom, reglages)          # refuse une valeur impossible
     return replace(u, **change)
+
+
+def froid_reduit_retenu(usage: str, reglages: Optional[Dict[str, object]] = None) -> Tuple[Optional[float], str]:
+    """La consigne de froid hors occupation (`froid_reduit_c`) et son origine ; None sans la clé : la consigne de froid
+    est alors tenue à toute heure, le comportement d'avant cette clé. Lève ValueError.
+
+    Un nombre, de la consigne de froid à FROID_HORS_D_ATTEINTE_C (aucun froid hors occupation), ou REPERE_RE2020 :
+    celle de la RE2020 pour l'usage (CONSIGNES_DE_LA_RE2020)."""
+    reglages = reglages or {}
+    if "froid_reduit_c" not in reglages:
+        return None, ""
+    valeur = reglages["froid_reduit_c"]
+    if valeur == REPERE_RE2020:
+        if usage not in CONSIGNES_DE_LA_RE2020:
+            raise ValueError(f"froid_reduit_c = \"{REPERE_RE2020}\" : la RE2020 n'est pas lue pour l'usage {usage}")
+        valeur, origine = froid_reduit_de_la_re2020(usage)
+    elif isinstance(valeur, bool) or not isinstance(valeur, (int, float)):
+        raise ValueError(f"froid_reduit_c : {valeur!r} n'est ni une consigne en °C ni « {REPERE_RE2020} »")
+    else:
+        origine = DONNE
+    froid = reglages.get("froid_c", CONSIGNES_PAR_USAGE[USAGES[usage].cle_consignes][1])
+    if not froid <= valeur <= FROID_HORS_D_ATTEINTE_C:
+        raise ValueError(f"froid_reduit_c ({valeur:g} °C) : de la consigne de froid ({froid:g} °C) à "
+                         f"{FROID_HORS_D_ATTEINTE_C:g} °C (aucun froid hors occupation)")
+    return float(valeur), origine
 
 
 def consignes_retenues(usage: Usage, reglages: Optional[Dict[str, object]] = None) -> tuple:
@@ -530,6 +633,33 @@ class Hypotheses:
     def les_consignes(self) -> tuple:
         return consignes_retenues(self.l_usage(), dict(self.reglages_d_usage))
 
+    def le_froid_hors_occupation(self) -> Tuple[Optional[float], str]:
+        """(consigne de froid hors occupation, origine) ; (None, "") : la consigne de froid est tenue à toute heure."""
+        return froid_reduit_retenu(self.usage, dict(self.reglages_d_usage))
+
+    def _dire_le_froid(self, froid: float) -> Tuple[str, List[str]]:
+        """Ce que la ligne des consignes dit de la climatisation, et la ligne « à savoir » qui la suit, s'il en faut."""
+        if not self.climatisation:
+            return "", []
+        reduit, origine = self.le_froid_hors_occupation()
+        u = self.l_usage()
+        toujours = (u.heures == (0, 24) and not u.jours_ouvres_seuls and not u.ferme_l_ete)
+        if reduit is None and toujours:
+            return f", climatisation à {froid} °C, à toute heure [H]", [
+                f"à savoir : la climatisation tient {froid:g} °C à toute heure ; l'usage {u.nom} est occupé à toute "
+                f"heure dans Rayflect : la clé [usage_regle] froid_reduit_c n'y changerait rien"]
+        if reduit is None:
+            repere, page = CONSIGNES_DE_LA_RE2020.get(self.usage, ((None,) * 6, None))
+            regle = (f" ({repere[4]:g} °C hors occupation, Th-BCE 2020 p. {page})" if page is not None else "")
+            return f", climatisation à {froid} °C, à toute heure [H]", [
+                f"à savoir : la climatisation tient {froid:g} °C à toute heure, nuit et week-end compris ; le calcul "
+                f"réglementaire ne climatise qu'en occupation{regle} ; voir la clé [usage_regle] froid_reduit_c "
+                f"(\"{REPERE_RE2020}\" pour la valeur de la RE2020)"]
+        hors = ("aucun froid hors occupation" if reduit >= FROID_HORS_D_ATTEINTE_C
+                else f"{reduit:g} °C hors occupation")
+        return (f", climatisation à {froid} °C en occupation seule, {hors} ({origine}), aux heures des occupants"
+                + (" ; l'usage est occupé à toute heure : sans effet" if toujours else ""), [])
+
     def l_air_neuf(self) -> tuple:
         """(débit réduit hors occupation, heures d'avance, heures de maintien), en m³/h par m² et en heures."""
         reglages = dict(self.reglages_d_usage)
@@ -547,6 +677,7 @@ class Hypotheses:
     def justification(self) -> List[str]:
         u, p = self.l_usage(), parois_retenues(self.periode, self.parois, self.zone)
         chaud, froid, reduit, source = self.les_consignes()
+        du_froid, a_savoir = self._dire_le_froid(froid)
         place = self.parois.isolation_des_murs or "exterieure"
         if self.parois.inertie == "legere":
             masse = "parois légères : ossature, plaque de plâtre côté intérieur, plancher lourd [H]"
@@ -568,9 +699,8 @@ class Hypotheses:
             f"air neuf {u.air_neuf_m3_h_m2:.2f} m³/h par m² en occupation : {u.source_air_neuf}"
             + self._air_neuf_hors_occupation(),
             f"chauffage à {chaud} °C" + (f", réduit à {reduit:g} °C hors occupation" if reduit is not None else "")
-            + (f", climatisation à {froid} °C, à toute heure [H]" if self.climatisation else "")
-            + f" : {source}" + ("" if self.climatisation else " ; pas de climatisation"),
-        ]
+            + du_froid + f" : {source}" + ("" if self.climatisation else " ; pas de climatisation"),
+        ] + a_savoir
         lignes.append(self.l_emetteur().en_clair())
         noms = {"u_mur": "mur", "u_toit": "toit", "u_plancher": "plancher", "u_vitrage": "vitrage"}
         lignes += [f"{nom} : U = {p[cle][0]:g} W/m².K, {p[cle][1]}" for cle, nom in noms.items()]
@@ -712,6 +842,7 @@ def appliquer(modele, hypotheses: Hypotheses) -> None:
     p = {cle: valeur for cle, (valeur, _origine) in
          parois_retenues(hypotheses.periode, hypotheses.parois, hypotheses.zone).items()}
     chaud, froid, reduit, _source = hypotheses.les_consignes()
+    froid_reduit = hypotheses.le_froid_hors_occupation()[0] if hypotheses.climatisation else None
     choix = hypotheses.parois
     place = "exterieure" if choix.isolation_des_murs in (None, "aucune") else choix.isolation_des_murs
     mur = _teinter(_paroi("mur", p["u_mur"], place, choix.inertie), choix.absorption_des_murs)
@@ -752,9 +883,12 @@ def appliquer(modele, hypotheses: Hypotheses) -> None:
         # Avec un réduit, la consigne baisse hors occupation ; au jour de base, elle est tenue toute la journée.
         (ScheduleRuleset.from_constant_value("chauffage", chaud, limites.temperature) if reduit is None else
          _occupation(u, chaud, reduit, "chauffage", au_jour_de_base=chaud, limite=limites.temperature)),
-        # Sans climatisation, la consigne de froid est mise hors d'atteinte : la température monte librement.
-        ScheduleRuleset.from_constant_value("froid", froid if hypotheses.climatisation else 50.0,
-                                            limites.temperature))
+        # Sans climatisation, la consigne de froid est mise hors d'atteinte : la température monte librement. Avec
+        # `froid_reduit_c`, elle monte hors occupation, aux heures des occupants (heure légale, jours fériés) ; au jour
+        # de base du chauffage, elle reste celle de l'occupation, comme sans la clé.
+        (ScheduleRuleset.from_constant_value("froid", froid if hypotheses.climatisation else FROID_HORS_D_ATTEINTE_C,
+                                             limites.temperature) if froid_reduit is None else
+         _occupation(u, froid, froid_reduit, "froid", au_jour_de_base=froid, limite=limites.temperature)))
     regle_fenetres = VentilationControl(
         OUVERTURE_T_INTERIEURE_MIN_C, 100.0, OUVERTURE_T_EXTERIEURE_MIN_C, 100.0, OUVERTURE_ECART_MIN_K,
         toujours if hypotheses.aeration_nocturne else presence)

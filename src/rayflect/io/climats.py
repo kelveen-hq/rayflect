@@ -114,8 +114,7 @@ def _demander(url: str, parametres: Dict[str, str], fichier: Path, delai_s: floa
                                      f"fichier météo par [lieu] meteo") from erreur
     if donnees.get("error"):
         raise ClimatIndisponible(f"Open-Meteo refuse la demande : {donnees.get('reason')}")
-    fichier.parent.mkdir(parents=True, exist_ok=True)
-    fichier.write_text(json.dumps(donnees), encoding="utf-8")
+    meteo.deposer(fichier, json.dumps(donnees).encode("utf-8"))     # d'un coup : le cache est partagé
     return donnees
 
 

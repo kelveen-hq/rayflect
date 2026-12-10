@@ -106,9 +106,8 @@ def poser(modele, apport: ApportHoraire, contexte: dict) -> str:
     dossier = Path(contexte["dossier"])
     dossier.mkdir(parents=True, exist_ok=True)
     # Le fichier donné se lit à l'heure de la météo, l'heure normale, comme les sorties d'EnergyPlus qui l'ont souvent
-    # produit : il est écrit pour qu'EnergyPlus ne le décale pas à l'heure d'été (rayflect.horloge).
-    if contexte.get("horloge") is not None:
-        valeurs = contexte["horloge"].pour_energyplus(valeurs)
+    # produit : il est écrit tel quel, et son dernier champ (« Adjust Schedule for Daylight Savings ») vaut No, pour
+    # qu'EnergyPlus ne le décale pas à l'heure d'été (rayflect.horloge). Mesuré : 0 heure décalée.
     planning = dossier / f"apport_horaire_{numero}.csv"
     with open(planning, "w", newline="", encoding="utf-8") as flux:
         ecrit = csv.writer(flux)
@@ -117,7 +116,9 @@ def poser(modele, apport: ApportHoraire, contexte: dict) -> str:
     base = f"apport_horaire_{numero}"
     texte = [f"\nScheduleTypeLimits,\n  {base}_watts, , , Continuous;\n"]
     for colonne, suffixe in ((1, "apporte"), (2, "retire")):
-        texte.append(f"\nSchedule:File,\n  {base}_{suffixe}, {base}_watts, {planning.resolve()}, {colonne}, 1, "
+        # Le nom du fichier seul : EnergyPlus le cherche dans le dossier du calcul, où il est écrit. Un chemin complet
+        # qui porte un accent (un scénario « des machines en journée ») n'est pas trouvé avec « -x ».
+        texte.append(f"\nSchedule:File,\n  {base}_{suffixe}, {base}_watts, {planning.name}, {colonne}, 1, "
                      f"{HEURES}, Comma, No, 60, No;\n")
     for piece in pieces:
         part = piece.floor_area / surface

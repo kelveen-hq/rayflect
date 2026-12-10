@@ -536,25 +536,24 @@ def _modules_par_facade(modele, epw) -> dict:
     return rendu
 
 
-def texte_des_murs_vegetaux(modele, epw, dossier, horloge=None) -> str:
+def texte_des_murs_vegetaux(modele, epw, dossier) -> str:
     """Pour EnergyPlus : chaque mur couvert de modules voit leur dos, à leur température, heure par heure.
 
     La température des modules (rayflect.evaporation) est écrite dans `dossier`, un fichier .csv par façade : EnergyPlus ne
     lit un calendrier que dans un fichier .csv. Rien si aucun mur n'est couvert. Elle suit la météo, à l'heure normale :
-    `horloge` (rayflect.horloge) la protège du décalage qu'EnergyPlus applique à tous les plannings à l'heure d'été."""
+    elle est écrite telle quelle, avec « No » au champ « Adjust Schedule for Daylight Savings », pour qu'EnergyPlus ne
+    la décale pas à l'heure d'été (rayflect.horloge)."""
     par_facade = _modules_par_facade(modele, epw)
     if not par_facade:
         return ""
     texte, calendriers = "", {}
     for n, (cle, (temperatures, _eau)) in enumerate(par_facade.items()):
-        if horloge is not None:
-            temperatures = horloge.pour_energyplus(temperatures)
         fichier = Path(dossier) / f"modules_{n}.csv"
         fichier.write_text("\n".join(f"{t:.2f}" for t in temperatures) + "\n", encoding="ascii")
         calendriers[cle] = f"{AIR_DEHORS}_{n}"
         # Le nom seul : EnergyPlus cherche dans son dossier de travail, celui du scénario. Un chemin complet qui porte un
         # accent (« mur_végétal ») ne s'ouvre pas.
-        texte += f"\nSchedule:File,\n  {calendriers[cle]}, , {fichier.name}, 1, 0, 8760, Comma, No, 60;\n"
+        texte += f"\nSchedule:File,\n  {calendriers[cle]}, , {fichier.name}, 1, 0, 8760, Comma, No, 60, No;\n"
     k = 0
     for face in modele.faces:
         donnees = face.user_data or {}
