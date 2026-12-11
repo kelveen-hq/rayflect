@@ -250,3 +250,62 @@ le cache et n'est pas redemandé.
 | Une année réelle, le climat de 2040 à 2049 | [Open-Meteo](https://open-meteo.com) (ERA5, CMIP6) | Si l'étude demande un `climat` autre que l'année type ; gratuit pour un usage non commercial seulement |
 
 Sans réseau, une étude se joue avec des coordonnées, un fichier météo donné et `voisins = false`.
+
+## 9. Brancher un assistant par MCP
+
+Un assistant qui parle le protocole MCP (Model Context Protocol) peut lire un relevé, écrire une étude, la jouer et lire
+son compte rendu, sur un seul dossier de travail du poste. Le serveur demande un paquet de plus :
+
+```bash
+.venv\Scripts\python -m pip install -e ".[mcp]"      # Windows
+.venv/bin/python -m pip install -e ".[mcp]"          # Linux, macOS
+```
+
+Il se lance par `rayflect mcp <dossier de travail>` et parle par l'entrée et la sortie du programme (stdio) : aucun
+port n'est ouvert. C'est le client MCP qui le lance ; la plupart se règlent par un fichier JSON de cette forme (le nom
+et l'emplacement du fichier dépendent du client) :
+
+```json
+{
+  "mcpServers": {
+    "rayflect": {
+      "command": "C:/chemin/vers/rayflect/.venv/Scripts/rayflect.exe",
+      "args": ["mcp", "C:/chemin/vers/mon_dossier_d_etudes"]
+    }
+  }
+}
+```
+
+Le serveur offre 4 outils :
+
+| Outil | Ce qu'il fait |
+|---|---|
+| `releve` | Lit une maquette IFC, des plans DXF, une emprise GeoJSON ou un bâtiment commun du dossier ; rend le relevé, ce qui manque et, pour une emprise, la note de confiance. Avec `sortie`, une emprise s'écrit en bâtiment commun |
+| `ecrire_etude` | Écrit un fichier d'étude (TOML) dans le dossier, lu avant d'être écrit : une clé inconnue est refusée avec la liste des clés connues |
+| `jouer_etude` | Lance le calcul en arrière-plan et rend un identifiant |
+| `etat_ou_resultats` | L'avancement (étape, part faite, temps restant) ; à la fin, le compte rendu de `rayflect etude` : ce qui est à demander, les hypothèses, puis les chiffres |
+
+Les chiffres sont ceux de `rayflect etude` sur le même fichier : le 11/12/2026, `exemples/volets_roulants` joué par le
+serveur (lancé en stdio par le client du paquet `mcp`) et par `rayflect etude` a donné un `resultats.json` identique à
+la durée du calcul près ; 80 secondes de bout en bout par le serveur, lancement compris, et 78 secondes par la
+commande [S : mesuré sur le poste d'essai, Windows 11, EnergyPlus 25.2].
+
+**Les garde-fous.**
+
+- Le serveur ne lit et n'écrit que dans le dossier donné au lancement. Tout chemin reçu est résolu, liens compris, et
+  refusé s'il en sort (par `..`, par un chemin absolu ou par un lien) ; de même les fichiers qu'une étude désigne
+  (maquette, plans, météo, fichier d'un élément).
+- Rien n'est remplacé : un fichier existant est refusé, et l'assistant choisit un autre nom ; une étude rejouée écrit
+  ses résultats dans un nouveau dossier (`sorties/etude_2`, `sorties/etude_3`...).
+- Un seul calcul à la fois : un second `jouer_etude` est refusé en disant lequel tourne.
+- Une erreur revient à l'assistant en texte clair, qui dit quoi corriger, jamais en trace Python.
+- Aucun outil n'appelle le réseau de lui-même : pas de relevé par adresse par le serveur (le faire par
+  `rayflect releve --adresse`, puis donner le bâtiment commun écrit). Le calcul, lui, va chercher ce que dit le point 8
+  quand l'étude le demande, à commencer par l'année type de PVGIS quand elle ne donne pas de fichier météo. Sans
+  réseau, le calcul s'arrête sur une erreur qui dit de donner un fichier météo du dossier par `[lieu] meteo`, des
+  coordonnées plutôt qu'une adresse, et `voisins = false`.
+
+**Les limites.** Le calcul vit dans le processus du serveur : il n'y a pas de reprise, et une étude en cours est perdue
+si le serveur s'arrête (client fermé, poste éteint) ; il faut la rejouer. Les calculs lancés ne sont connus que du
+serveur qui les a lancés : après un redémarrage, les résultats restent dans `sorties/`, mais `etat_ou_resultats` ne les
+connaît plus. `rayflect proposer` n'a pas encore d'outil.

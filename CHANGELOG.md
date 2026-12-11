@@ -4,6 +4,16 @@ Les versions de Rayflect, de la plus récente à la plus ancienne. Le texte comp
 version GitHub, liée en titre. Pour retrouver les chiffres d'une étude faite avec une version précédente, citer et
 installer cette version.
 
+## [0.5.0](../../releases/tag/v0.5.0), 11/12/2026
+
+Aucun chiffre d'étude ne change dans cette version.
+
+- Nouveau (ticket 12) : `rayflect mcp <dossier>`, un serveur MCP par stdio sur un seul dossier de travail (relevé,
+  écrire une étude, la jouer, son état ou ses résultats), paquet facultatif `rayflect[mcp]` ; INSTALLATION.md, point 9.
+- Vérifié (ticket 7, suite) : le banc au compteur rejoué entier sur la Loire-Atlantique, mêmes règles
+  (`verification/consommations_mesurees/banc_44.json`, partie 10 du LISEZMOI). Logements de 1975 et après : 0,46
+  contre 0,08 en Gironde ; l'écart des récents est en partie propre à la Gironde, en partie commun aux 2 départements.
+
 ## [0.4.0](../../releases/tag/v0.4.0), 10/12/2026
 
 **Un chiffre change : les ponts thermiques sont comptés par défaut.** Les ponts thermiques de liaison de la 3CL-DPE

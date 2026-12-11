@@ -243,3 +243,34 @@ and is not requested again.
 | A real year, the climate of 2040 to 2049 | [Open-Meteo](https://open-meteo.com) (ERA5, CMIP6) | If the study asks for a `climat` other than the typical year; free for non-commercial use only |
 
 Without a network, a study runs with coordinates, a weather file given and `voisins = false`.
+
+## 9. Connecting an assistant through MCP
+
+An assistant that speaks the MCP protocol (Model Context Protocol) can read a survey, write a study, run it and read
+its report, in a single working folder of the machine. The server needs one more package: `pip install -e ".[mcp]"`.
+It starts with `rayflect mcp <working folder>` and talks over the program's standard input and output (stdio): no port
+is opened. The MCP client starts it; most are set up with a JSON file of this form (its name and place depend on the
+client):
+
+```json
+{
+  "mcpServers": {
+    "rayflect": {
+      "command": "C:/path/to/rayflect/.venv/Scripts/rayflect.exe",
+      "args": ["mcp", "C:/path/to/my_studies_folder"]
+    }
+  }
+}
+```
+
+4 tools: `releve` (reads an IFC model, DXF plans, a GeoJSON footprint or a common building file of the folder, and says
+what is missing), `ecrire_etude` (writes a TOML study file, checked first: an unknown key is refused with the list of
+known keys), `jouer_etude` (starts the calculation in the background and returns an identifier), `etat_ou_resultats`
+(the progress; at the end, the report of `rayflect etude`: what is to be asked, the assumptions, then the figures).
+The figures are those of `rayflect etude` on the same file.
+
+Safeguards: only the folder given at start is read and written; any path that leaves it (through `..`, an absolute
+path or a link) is refused, including the files a study points to; no existing file is replaced; one calculation at a
+time; errors come back as plain text in French, never as a Python traceback; no tool calls the network by itself (the
+calculation still fetches what section 8 lists when the study asks for it, starting with the PVGIS typical year when no
+weather file is given). Limits: there is no resuming, and a calculation in progress is lost if the server stops.

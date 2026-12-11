@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "rayflect"
-version = "0.4.0"
+version = "0.5.0"
 description = "Comparer des choix de conception sobres sur un bâtiment, heure par heure"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -19,6 +19,7 @@ dependencies = ["numpy>=2.5", "pandas>=3.1", "pvlib>=0.16", "requests>=2.34"]
 essais = ["pytest>=9.2", "ruff>=0.17"]
 energyplus = ["honeybee-energy>=1.128.6"]        # AGPL-3.0 ; demande EnergyPlus installé sur le poste
 maquette = ["ifcopenshell>=0.9", "shapely>=2.2", "ezdxf>=1.4"]  # LGPL-3.0, BSD et MIT
+mcp = ["mcp>=2.3"]                               # MIT ; le serveur de `rayflect mcp` (rayflect.serveur_mcp)
 
 [project.scripts]
 rayflect = "rayflect.cli:main"

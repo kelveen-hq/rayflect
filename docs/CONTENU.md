@@ -71,6 +71,7 @@ rayflect releve batiment.ifc       # dit ce qui a été lu dans la maquette, et 
 rayflect releve rdc.dxf --dessin controle.svg    # de même depuis un plan, avec un dessin à contrôler à l'œil
 rayflect releve --adresse "1 place X, Ville" --sortie batiment.json   # reconstruit le bâtiment d'une adresse
 rayflect releve emprise.geojson --sortie batiment.json   # de même depuis un polygone et ses attributs, hors ligne
+rayflect mcp mon_dossier           # sert un assistant par MCP sur ce seul dossier (INSTALLATION.md, point 9)
 ```
 
 Sans maquette, une adresse française suffit pour partir : `rayflect releve --adresse` demande au géocodeur de l'IGN,
@@ -135,6 +136,7 @@ Une étude tient dans un fichier TOML, qu'on peut rejouer et partager. Son forma
 | `bso_occupants` | Des BSO manœuvrés par une population d'occupants tirée de la littérature |
 | `lumiere` | Lumière du jour au centre et à 1 m de la baie : autonomie à 300 lux, excès au-dessus de 2 000 et 3 000 lux, éblouissement (indice DGI au-dessus de 22) |
 | `etude`, `cli` | Le fichier d'étude et la commande `rayflect` |
+| `serveur_mcp` | Le serveur MCP de `rayflect mcp` : 4 outils (relevé, écrire une étude, la jouer, son état ou ses résultats) sur un seul dossier de travail, par stdio |
 | `cache` | Où se rangent la météo et les cartes téléchargées, hors du dépôt ; un fichier s'y écrit d'un coup, et seulement s'il change |
 | `lieu` | Le lieu de l'étude depuis une adresse (géocodeur de l'IGN), avant des coordonnées, avant la position de la maquette |
 | `io/meteo` | L'année type de PVGIS pour ce lieu, contrôlée et réparée avant tout calcul |

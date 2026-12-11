@@ -752,3 +752,114 @@ usage.
 
 La dernière commande écrit `tableau.txt` et `resultats.json` dans `verification/sorties/consommations_mesurees_compteur/` ;
 avec les fichiers du SDES, elle joue aussi R1 tel que déclaré et la piste 3.
+
+## 10. Un 2e département, la Loire-Atlantique : le plan, écrit avant le premier calcul (10/12/2026)
+
+Question : l'écart des logements de 1975 et après (0,08 en base, 0,16 avec les ponts par défaut) est-il le même en
+Loire-Atlantique ? Alors il vient du calcul ou de la méthode du banc. Ou est-il propre à la Gironde ? Alors il vient de
+ses compteurs ou de son tirage. Accord du propriétaire pour cette mesure (environ 3 heures de calcul). Rien ne change
+dans Rayflect ni dans les règles du banc.
+
+**Le tirage.** Les parties 2 et 3 à la lettre, sur l'export BDNB 2026-02-a du département 44 (même script, l'export en
+paramètre), écrit dans `banc_44.json` à côté de `banc.json`, avec les mêmes garanties (aucune donnée personnelle).
+Il a été extrait avant ce plan (partie 9, « Le 2e département, extraction seule ») ; seul le rapport relevé / DPE en a
+été lu, aucun calcul. Ce qui diffère de la Gironde, lu dans l'extrait :
+
+- 15 logements (7 d'avant 1975, 8 de 1975 et après : les mêmes nombres qu'en Gironde) ; 15 bureaux, mais 1 seul
+  d'avant 1975 (8 en Gironde) : la case « bureaux d'avant 1975 » n'est pas comparable, les bureaux se rapportent
+  ensemble et sur les 14 récents.
+- Les relevés des logements sont de 2018 à 2024 (tous de 2020 en Gironde) ; chacun est calculé sur la météo réelle de
+  son année, comme en Gironde.
+- La zone d'eau froide de la 3CL est H2b (H2c en Gironde) ; 4 logements ont l'eau chaude individuelle (2 en Gironde) :
+  aucun retrait pour eux, comme en partie 4.
+- 2 bâtiments ont une année du cadastre que leur DPE contredit (NFSL, BC8Q) ; l'année du cadastre est gardée, comme en
+  Gironde.
+
+**Ce qui est joué.** 3 jeux, les mêmes qu'en Gironde, pour pouvoir les poser côte à côte :
+
+1. **base** : `verification/consommations_mesurees.py` tel quel sur les 30 bâtiments (sans ponts thermiques, la base de
+   la Gironde, partie 6), 2 calculs à la fois ;
+2. **g, réglages d'aujourd'hui** (ponts thermiques de la 3CL comptés) sur les 8 logements de 1975 et après, comme en
+   partie 9 pour la Gironde (g n'y a été joué que sur eux et sur le sous-banc) ;
+3. **l'eau chaude 3CL centrale** par-dessus (partie 9, piste 1, avec Tefs H2b lue dans le même tableau, §18.2, p. 123),
+   sans nouveau calcul.
+
+Météo : l'année réelle du relevé, téléchargée comme en Gironde (ERA5 par Open-Meteo, en-tête de l'année type par
+PVGIS). Si le téléchargement est refusé, rien n'est contourné : le calcul s'arrête et le repli (l'année type) se
+déclarerait d'abord ici.
+
+**Ce qu'on en attend.** Le rapport relevé / DPE des logements récents vaut 0,51 en Loire-Atlantique et 1,04 en Gironde
+(anciens : 0,70 et 0,66). Si Rayflect calcule pour eux à peu près le même besoin par m² dans les 2 départements, le
+rapport calculé / mesuré des récents y sera environ 2 fois celui de la Gironde (de l'ordre de 0,15 en base), encore
+loin de 1.
+
+**Le critère, écrit ici.** Sur la médiane du rapport (base, retrait de la partie 4) :
+
+- r44 et r33 les médianes des logements de 1975 et après ; q44 et q33 le quotient « médiane des récents / médiane des
+  anciens » de chaque département (0,08 / 0,64 = 0,13 en Gironde).
+- **Même écart** (il vient du calcul ou de la méthode) : r44 entre r33 / 1,5 et r33 × 1,5, ET q44 entre q33 / 1,5 et
+  q33 × 1,5.
+- **Propre à la Gironde** (il vient des compteurs ou du tirage) : r44 ≥ 1,5 × r33 ET q44 ≥ 1,5 × q33, et r44 reste
+  pourtant sous 2/3 : une partie de l'écart est girondine, le reste commun ; s'il dépasse 2/3, l'écart est girondin
+  pour l'essentiel.
+- Sinon : indécis, dit tel quel.
+
+Le même critère se lit, à titre de contrôle, sur g (récents seuls : r44 contre 0,16) et avec l'eau chaude 3CL
+centrale. Les bureaux se rapportent, non jugés. Le critère de la partie 5 (C1, C2) est rapporté pour la Loire-Atlantique,
+sans changer de seuils.
+
+### Les résultats de la Loire-Atlantique (10/12/2026, après le plan ci-dessus)
+
+Joué comme déclaré, sans écart au plan : base sur les 30 bâtiments (environ 3 heures, 2 calculs à la fois, aucun
+échec), g sur les 8 logements récents (1 à 29 minutes chacun), eau chaude 3CL par-dessus. La météo réelle des années
+2018 à 2025 s'est téléchargée sans refus : aucun repli sur l'année type. Rapport calculé / mesuré, médiane (nombre de
+bâtiments, nombre dans le critère) :
+
+| case                                  | Gironde      | Loire-Atlantique |
+|---------------------------------------|--------------|------------------|
+| logements d'avant 1975 (base)         | 0,64 (7, 3)  | 0,86 (7, 6)      |
+| logements de 1975 et après (base)     | 0,08 (8, 0)  | 0,46 (8, 2)      |
+| bureaux d'avant 1975 (base)           | 1,48 (8, 3)  | 2,22 (1, 0)      |
+| bureaux de 1975 et après (base)       | 0,33 (7, 0)  | 0,91 (14, 2)     |
+| bureaux (base)                        | 0,61 (15, 3) | 1,27 (15, 2)     |
+| ensemble (base)                       | 0,44 (30, 6) | 0,72 (30, 10)    |
+| récents, g                            | 0,16         | 0,61             |
+| récents, g et eau chaude 3CL centrale | 0,25         | 0,99             |
+| récents, base et eau chaude centrale  | 0,12         | 0,75             |
+| anciens, base et eau chaude centrale  | 0,83         | 0,95             |
+| relevé / DPE, logements récents       | 1,04         | 0,51             |
+| relevé / DPE, logements anciens       | 0,66         | 0,70             |
+
+En Loire-Atlantique, la partie 5 donne : ensemble 0,72, C1 non tenu, 33 % dans le critère, C2 non tenu ; logements
+0,69, 53 % dans le critère (C2 tenu, C1 non tenu) ; bureaux 1,27, 13 % dans le critère. 2 bureaux ont un relevé nul
+(rapport infini), comme en Gironde.
+
+**Le critère de la partie 10.** r33 = 0,083, r44 = 0,46 ; q33 = 0,13, q44 = 0,53. r44 vaut 5,5 fois r33 et q44 4 fois
+q33 : l'écart n'est pas le même dans les 2 départements. r44 reste sous 2/3 : verdict déclaré **« en partie propre à
+la Gironde, le reste commun »**. Le contrôle sur g dit la même chose (0,61 contre 0,16).
+
+**Ce que le verdict veut dire, lu dans les chiffres [D].** Médiane par m² habitable des logements récents : en
+Gironde, 9 kWh calculés pour 104 relevés ; en Loire-Atlantique, 29 calculés pour 64 relevés (anciens : 94 pour 113,
+et 103 pour 100). La part girondine vient donc des 2 côtés à la fois : un relevé plus haut pour des immeubles récents
+(relevé / DPE 1,04 contre 0,51) et un besoin calculé 3 fois plus bas pour les immeubles tirés. 8 immeubles par case
+ne disent pas lequel des 2 tient au tirage. La part commune demeure : dans les 2 départements, les récents sont
+calculés à environ la moitié de ce que donnent les anciens rapportés au compteur (q 0,13 et 0,53, jamais près de 1).
+L'eau chaude 3CL centrale en comble l'essentiel en Loire-Atlantique (0,46 à 0,75 en base, 0,61 à 0,99 avec g) mais
+relève aussi les anciens (0,86 à 0,95) ; en Gironde elle n'en comblait qu'un quart.
+
+**Ce qui n'a pas été joué.** « tout + g » (le sous-banc n'existe qu'en Gironde) ; les pistes 2 et 3 (fichiers du SDES
+non téléchargés). Les bureaux d'avant 1975 ne se comparent pas (1 seul en Loire-Atlantique).
+
+**Doutes.** 8 immeubles par case : 1 ou 2 immeubles déplacent la médiane (en Loire-Atlantique, de 0,45 à 0,47 au
+centre). Les relevés de Loire-Atlantique s'étalent de 2018 à 2024 (tous de 2020 en Gironde), ce qui mêle la piste 3 à
+la comparaison. NFSL est gardé avec l'année 1900 du cadastre que son DPE contredit.
+
+Rejouer :
+
+    python verification/consommations_mesurees.py <sortie courte> --banc verification/consommations_mesurees/banc_44.json
+    python verification/consommations_mesurees_compteur.py --banc verification/consommations_mesurees/banc_44.json --depart <sortie courte>
+    python verification/consommations_mesurees_compteur.py --banc verification/consommations_mesurees/banc_44.json
+    python verification/consommations_mesurees_compteur.py --comparer
+
+La dernière commande lit les résultats de la base copiés dans `verification/sorties/consommations_mesurees_44/` et
+écrit `verification/sorties/consommations_mesurees_departements.json`.

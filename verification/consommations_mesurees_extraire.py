@@ -338,8 +338,19 @@ def extraire(chemin_export: Path) -> dict:
             retenus += 1
     banc.sort(key=lambda b: (b["classe"] != "logement", b["id"]))
     return {"banc": "consommations mesurées", "methode": "verification/consommations_mesurees/LISEZMOI.md",
-            "source": export.nom, **LICENCE, "provenances": PROVENANCES, "ecartes": dict(sorted(refus.items())),
+            "source": export.nom, **LICENCE, **_departement_de(export.nom), "provenances": PROVENANCES,
+            "ecartes": dict(sorted(refus.items())),
             "ecartes_pour_perimetre": ecartes_perimetre, "batiments": banc}
+
+
+def _departement_de(nom_de_l_export: str) -> dict:
+    """Le département dit par le nom de l'export (`..._dep44_csv.zip`) ; la Gironde (33) est celle du premier banc."""
+    import re
+
+    trouve = re.search(r"_dep(\w+?)_csv", nom_de_l_export)
+    if not trouve or trouve.group(1) == "33":
+        return {}
+    return {"donnees": LICENCE["donnees"].replace("département 33", f"département {trouve.group(1)}")}
 
 
 # Ce que dit chaque clé d'un bâtiment, et d'où elle vient : écrit une fois pour toutes.

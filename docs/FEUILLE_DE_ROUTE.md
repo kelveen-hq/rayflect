@@ -679,6 +679,12 @@ logements récents, et un bureau de 1850 à ×5.
   livraison, classé « sûr / douteux » par une règle à défaut (adresses, parcelle), ne départage rien. L'année 2020
   contre 2018 à 2025 n'a pas été jouée : le téléchargement des fichiers du SDES a été refusé sur le poste ; le script
   est prêt. Reste à faire : la piste 3, et R1 sur l'adresse du point de livraison.
+- **Mesuré le 10/12/2026, ticket 7 suite : le banc entier en Loire-Atlantique** (`banc_44.json`, mêmes règles, plan
+  écrit avant en partie 10 du LISEZMOI). Logements de 1975 et après : 0,46 contre 0,08 en Gironde (anciens 0,86
+  contre 0,64 ; bureaux 1,27 contre 0,61 ; ensemble 0,72 contre 0,44). L'écart des récents est en partie propre à la
+  Gironde (relevé plus haut et besoin calculé 3 fois plus bas par m² pour les immeubles tirés), en partie commun :
+  dans les 2 départements, les récents restent à environ la moitié des anciens. Avec les ponts et l'eau chaude 3CL
+  centrale, les récents de Loire-Atlantique passent à 0,99.
 - Le périmètre du compteur : vérifier qu'un point de livraison de chaufferie ne sert que le bâtiment du groupe BDNB
   (règle à défaut jouée le 10/12/2026, ticket 7 ; reste la règle déclarée, avec le fichier du SDES de 2020).
 - L'année de construction : 3 immeubles sur 15 ont une année du cadastre que leur DPE contredit ; dire laquelle

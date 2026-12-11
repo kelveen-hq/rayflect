@@ -14,6 +14,8 @@
     rayflect lieu "12 rue X, Ville"       dit où l'adresse a été trouvée, et ce qu'on sait du lieu : commune,
                                         altitude, zone climatique, température de base (un nom de ville suffit)
     rayflect cache                        dit où sont rangés les fichiers téléchargés
+    rayflect mcp mon_dossier              sert un assistant par MCP (stdio) : relevé, étude, calcul, compte rendu,
+                                        dans ce seul dossier (demande pip install "rayflect[mcp]")
 """
 
 from __future__ import annotations
@@ -94,7 +96,7 @@ def _etude(arguments) -> int:
     for rate in extensions.charger():
         print(f"à savoir : {rate}", file=sys.stderr)
     fichier = Path(arguments.fichier).resolve()
-    sortie = Path(arguments.sortie).resolve() if arguments.sortie else fichier.parent / "sorties" / fichier.stem
+    sortie = Path(arguments.sortie).resolve() if arguments.sortie else etude.dossier_de_sortie(fichier)
     affichage = Affichage()
     try:
         lue = etude.lire(fichier)
@@ -122,7 +124,7 @@ def _proposer(arguments) -> int:
     from rayflect import etude, propositions
 
     fichier = Path(arguments.fichier).resolve()
-    sortie = Path(arguments.sortie).resolve() if arguments.sortie else fichier.parent / "sorties" / f"{fichier.stem}_propositions"
+    sortie = Path(arguments.sortie).resolve() if arguments.sortie else etude.dossier_de_sortie(fichier, "_propositions")
     affichage = Affichage()
     try:
         rendu = etude.proposer(etude.lire(fichier), sortie, affichage.dire, affichage.suivre)
@@ -198,6 +200,17 @@ def _lieu(arguments) -> int:
     return 0
 
 
+def _mcp(arguments) -> int:
+    from rayflect import serveur_mcp
+
+    try:
+        serveur_mcp.servir(arguments.dossier)
+    except serveur_mcp.Refus as erreur:
+        print(f"SERVEUR NON LANCÉ : {erreur}", file=sys.stderr)
+        return 1
+    return 0
+
+
 def _cache(_arguments) -> int:
     from rayflect import cache
 
@@ -244,6 +257,10 @@ def main(argv=None) -> int:
     c = commandes.add_parser("lieu", help="cherche une adresse")
     c.add_argument("adresse")
     c.set_defaults(action=_lieu)
+    c = commandes.add_parser("mcp", help="sert un assistant par MCP (stdio) sur un dossier de travail ; demande "
+                                         "pip install \"rayflect[mcp]\"")
+    c.add_argument("dossier", help="le seul dossier où l'assistant lit et écrit")
+    c.set_defaults(action=_mcp)
     c = commandes.add_parser("cache", help="dit où est le cache")
     c.set_defaults(action=_cache)
     arguments = analyseur.parse_args(argv)

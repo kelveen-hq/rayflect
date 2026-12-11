@@ -14,8 +14,9 @@ Rayflect. Le seul service appelé est la météo (Open-Meteo, et l'en-tête de l
 commune arrondi au 0,05° ; la commune et le département sont pris dans le banc, sans géocodeur.
 
 Usage :
-    python verification/consommations_mesurees.py [dossier de sortie] [--seulement id1,id2]
+    python verification/consommations_mesurees.py [dossier de sortie] [--seulement id1,id2] [--banc banc_44.json]
     -> <sortie>/resultats.json et <sortie>/tableau.txt (défaut : verification/sorties/consommations_mesurees)
+    --banc : un autre banc tiré par les mêmes règles (la Loire-Atlantique, LISEZMOI partie 10).
 
 Au plus 2 calculs EnergyPlus à la fois (CALCULS_A_LA_FOIS).
 """
@@ -278,9 +279,10 @@ def tableau(lignes: List[Dict[str, Any]], verdict: Dict[str, Dict[str, Any]]) ->
 
 
 def main(argv: List[str]) -> int:
-    arguments = [a for a in argv[1:] if not a.startswith("--")]
+    options = {"--seulement", "--banc"}
+    arguments = [a for i, a in enumerate(argv[1:], 1) if not a.startswith("--") and argv[i - 1] not in options]
     sortie = Path(arguments[0]).resolve() if arguments else (ICI / "sorties" / "consommations_mesurees").resolve()
-    banc = lire_banc()
+    banc = lire_banc(Path(argv[argv.index("--banc") + 1])) if "--banc" in argv else lire_banc()
     batiments = banc["batiments"]
     if "--seulement" in argv:
         voulus = set(argv[argv.index("--seulement") + 1].split(","))

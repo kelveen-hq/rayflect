@@ -723,11 +723,14 @@ UNE_FOIS_PAR_SCENARIO = (aeration.Ouvrants, ventilation.Mecanique)       # posé
 UN_SEUL_PAR_SCENARIO = UNE_FOIS_PAR_SCENARIO + (trombe.MurTrombe, sondes.Sondes, capteurs.CapteurSolaireAAir)
 
 
-def lire(chemin) -> Etude:
-    """L'étude écrite dans un fichier TOML. Les chemins y sont relatifs au fichier."""
+def lire(chemin, texte: Optional[str] = None) -> Etude:
+    """L'étude écrite dans un fichier TOML. Les chemins y sont relatifs au fichier.
+
+    `texte` : le contenu du fichier, quand il n'est pas encore écrit (le serveur MCP contrôle une étude avant de
+    l'écrire) ; `chemin` dit alors où il le sera."""
     chemin = Path(chemin).resolve()
     try:
-        donnees = tomllib.loads(chemin.read_text(encoding="utf-8"))
+        donnees = tomllib.loads(chemin.read_text(encoding="utf-8") if texte is None else texte)
     except OSError as erreur:
         raise EtudeInvalide(f"fichier d'étude illisible : {erreur}") from erreur
     except tomllib.TOMLDecodeError as erreur:
@@ -1852,6 +1855,12 @@ def _emetteur(cadre: _Cadre, lus: Dict[str, _Lu], ordre: Sequence[str]) -> dict:
     if retenu.rayonne:
         rendu["radiateur_kwh"] = {nom: lus[nom].chauffage_radiateur_kwh for nom in ordre}
     return rendu
+
+
+def dossier_de_sortie(fichier, suffixe: str = "") -> Path:
+    """Où vont les résultats d'une étude quand rien n'est dit : sorties/<nom de l'étude> à côté de son fichier."""
+    fichier = Path(fichier)
+    return fichier.parent / "sorties" / f"{fichier.stem}{suffixe}"
 
 
 def calculer(etude: Etude, sortie, dire: Callable[[str], None] = print,

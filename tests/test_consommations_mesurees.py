@@ -245,3 +245,26 @@ def test_le_rattachement_a_defaut_dit_douteux_une_adresse_partagee_ou_un_voisin_
                                                                 "gaz_2020": False}]}}
     assert K.rattachement(b, voisin, None, sdes=False)["sur"] is False
     assert K.rattachement(b, seul, None, sdes=True)["sur"] is False        # règle déclarée : sans le point de livraison
+
+
+# ── Partie 10 : la Loire-Atlantique, tirée par les mêmes règles ──────────────────────────────────────────────────────
+BANC_44 = C.lire_banc(C.FICHIER_BANC.with_name("banc_44.json"))
+
+
+def test_le_banc_de_loire_atlantique_suit_les_memes_regles_et_dit_son_departement():
+    assert "département 44" in BANC_44["donnees"] and "département 33" in BANC["donnees"]
+    assert {b["classe"] for b in BANC_44["batiments"]} == {"logement", "bureau"}
+    assert sum(b["classe"] == "logement" for b in BANC_44["batiments"]) == 15
+    for cle in _cles(BANC_44["batiments"]):
+        assert not any(m in cle.lower() for m in CLES_INTERDITES), cle
+    for b in BANC_44["batiments"]:
+        assert b["commune"].startswith("44")
+        for valeur in b["point"]:
+            assert abs(valeur * 20 - round(valeur * 20)) < 1e-9, (b["id"], b["point"])
+
+
+def test_l_eau_froide_de_loire_atlantique_est_celle_de_h2b():
+    assert K.ZONE_DU_DEPARTEMENT["44"] == "H2b"
+    assert K.besoin_ecs_wh(1878, 27, 56.0, "H2b") > K.besoin_ecs_wh(1878, 27, 56.0, "H2c")   # eau froide plus froide
+    b = next(x for x in BANC_44["batiments"] if x["classe"] == "logement" and x["eau_chaude_au_gaz"])
+    assert K.retrait_3cl(b)["kwh_pcs"] > 0

@@ -57,6 +57,9 @@ ANNEE_DE_COUPURE = 1975
 SOURCE_3CL = ("3CL-DPE 2021, annexe 1 de l'arrêté du 31 mars 2021, version consolidée d'octobre 2021 "
               "(rt-re-batiment.developpement-durable.gouv.fr), lue le 10/12/2026")
 TEFS_H2C = (9.8, 9.5, 10.2, 11.3, 14.9, 17.5, 19.8, 19.8, 19.7, 17.7, 14.0, 9.8)    # [S] §18.2, p. 123, ≤ 400 m
+TEFS_H2B = (9.0, 6.8, 8.7, 9.6, 12.9, 15.3, 17.8, 18.0, 18.1, 15.5, 12.4, 9.2)       # [S] §18.2, p. 123, ≤ 400 m
+TEFS_PAR_ZONE = {"H2c": TEFS_H2C, "H2b": TEFS_H2B}
+ZONE_DU_DEPARTEMENT = {"33": "H2c", "44": "H2b"}                                    # [S] zones climatiques de la RT
 JOURS_OCCUPES = (31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 24)                   # [S] §11.1, p. 72
 LITRES_PAR_JOUR = {"conventionnel": 56.0, "depensier": 79.0}                        # [S] §11.1, p. 71
 RD_COLLECTIF = {"basse": 0.83, "centrale": 0.55, "haute": 0.28}   # [S] §11.5.2, p. 74 : avec traçage, isolé, non isolé
@@ -80,10 +83,10 @@ def nadeq_collectif(sh: float, logements: int) -> float:
     return logements * nmax if nmax < 1.75 else logements * (1.75 + 0.3 * (nmax - 1.75))
 
 
-def besoin_ecs_wh(sh: float, logements: int, litres: float) -> float:
-    """Becs, en Wh par an [S : §11.1, p. 72], zone H2c."""
+def besoin_ecs_wh(sh: float, logements: int, litres: float, zone: str = "H2c") -> float:
+    """Becs, en Wh par an [S : §11.1, p. 72], dans la zone climatique (H2c : Gironde ; H2b : Loire-Atlantique)."""
     n = nadeq_collectif(sh, logements)
-    return sum(1.163 * n * litres * (40.0 - t) * j for t, j in zip(TEFS_H2C, JOURS_OCCUPES))
+    return sum(1.163 * n * litres * (40.0 - t) * j for t, j in zip(TEFS_PAR_ZONE[zone], JOURS_OCCUPES))
 
 
 def chaudiere(generateur: str, annee: int, pn_kw: float) -> Tuple[float, float]:
@@ -120,7 +123,7 @@ def retrait_3cl(b: Dict[str, Any], cas: str = "centrale") -> Dict[str, float]:
 
     litres, ligne = RETRAITS_3CL[cas]
     sh, n = b["dpe"]["surface_habitable_m2"], b["logements"]
-    becs = besoin_ecs_wh(sh, n, LITRES_PAR_JOUR[litres])
+    becs = besoin_ecs_wh(sh, n, LITRES_PAR_JOUR[litres], ZONE_DU_DEPARTEMENT[b["commune"][:2]])
     pn_kw = PN_W_PAR_M2 * sh / 1000.0
     rpn, qp0_w = chaudiere(b["dpe"]["generateur"], b["annee_construction"], pn_kw)
     qgw = 67662.0 * (VS_LITRES_PAR_LOGEMENT * n) ** 0.55                 # [S] §11.6.1, p. 74
@@ -145,15 +148,19 @@ def recent(b: Dict[str, Any]) -> bool:
 
 
 # ── Les calculs de Rayflect : la base, et ce que main a changé ────────────────────────────────────────────────────
+CHEMIN_BANC = banc.FICHIER_BANC         # `--banc` : un autre banc (la Loire-Atlantique, partie 10)
+
+
 def logements() -> List[Dict[str, Any]]:
-    return [b for b in banc.lire_banc()["batiments"] if b["classe"] == "logement"]
+    return [b for b in banc.lire_banc(CHEMIN_BANC)["batiments"] if b["classe"] == "logement"]
 
 
 def depart(dossier: Path) -> int:
     """g sur les 8 logements récents et « tout + g » sur les 3 du sous-banc, rejoués sur main (au plus 2 à la fois)."""
-    batiments = banc.lire_banc()["batiments"]
+    batiments = banc.lire_banc(CHEMIN_BANC)["batiments"]
     recents = [b for b in batiments if b["classe"] == "logement" and recent(b)]
-    sous = {b["id"] for b in variantes.sous_banc(batiments)}
+    # « tout + g » sur le sous-banc de la Gironde seulement ; un autre banc ne joue que g (partie 10).
+    sous = {b["id"] for b in variantes.sous_banc(batiments)} if CHEMIN_BANC == banc.FICHIER_BANC else set()
     travaux = [(b, "tout_g", str(dossier)) for b in recents if b["id"] in sous] + [(b, "g", str(dossier)) for b in recents]
     travaux.sort(key=lambda t: banc.plancher_calcule(t[0]))
     dossier.mkdir(parents=True, exist_ok=True)
@@ -526,6 +533,76 @@ def analyser() -> Dict[str, Any]:
     return rendu
 
 
+def _medianes_par_case(lignes: List[Dict[str, Any]]) -> Dict[str, Any]:
+    cases = {"logements avant 1975": lambda x: x["classe"] == "logement" and x["annee_construction"] < ANNEE_DE_COUPURE,
+             "logements 1975 et après": lambda x: x["classe"] == "logement" and x["annee_construction"] >= ANNEE_DE_COUPURE,
+             "bureaux avant 1975": lambda x: x["classe"] == "bureau" and x["annee_construction"] < ANNEE_DE_COUPURE,
+             "bureaux 1975 et après": lambda x: x["classe"] == "bureau" and x["annee_construction"] >= ANNEE_DE_COUPURE,
+             "bureaux": lambda x: x["classe"] == "bureau", "ensemble": lambda x: True}
+    rendu = {}
+    for nom, garde in cases.items():
+        r = [x["rapport"] for x in lignes if garde(x)]
+        rendu[nom] = {"n": len(r), "mediane": statistics.median(r) if r else None,
+                      "dans_le_critere": sum(banc.DANS_LE_CRITERE[0] <= v <= banc.DANS_LE_CRITERE[1] for v in r)}
+    return rendu
+
+
+def comparer_departements() -> int:
+    """La Gironde et la Loire-Atlantique côte à côte (partie 10) : base par case, g et eau chaude 3CL des récents,
+    relevé / DPE, et le critère de la partie 10."""
+    departements = {"33": (banc.FICHIER_BANC, ICI / "sorties" / "consommations_mesurees" / "resultats.json",
+                           ICI / "sorties" / "consommations_mesurees_compteur" / "resultats.json"),
+                    "44": (banc.FICHIER_BANC.with_name("banc_44.json"),
+                           ICI / "sorties" / "consommations_mesurees_44" / "resultats.json",
+                           ICI / "sorties" / "consommations_mesurees_compteur_44" / "resultats.json")}
+    rendu: Dict[str, Any] = {}
+    for dep, (chemin_banc, chemin_base, chemin_pistes) in departements.items():
+        base = json.loads(chemin_base.read_text(encoding="utf-8"))
+        pistes = json.loads(chemin_pistes.read_text(encoding="utf-8"))
+        logs = [b for b in banc.lire_banc(chemin_banc)["batiments"] if b["classe"] == "logement"]
+        rendu[dep] = {"base": _medianes_par_case(base["lignes"]), "verdict": base["verdict"],
+                      "erreurs": base.get("erreurs")}
+        for jeu in ("g",):
+            for retrait in ("partie_4", "centrale"):
+                v = [e["rapports"][jeu][retrait] for e in pistes["batiments"].values() if e["recent"] and jeu in e["rapports"]]
+                rendu[dep][f"{jeu}_{retrait}"] = {"n": len(v), "mediane": statistics.median(v) if v else None}
+        for retrait in ("centrale",):
+            for est_recent in (True, False):
+                v = [e["rapports"]["base"][retrait] for e in pistes["batiments"].values()
+                     if e["recent"] == est_recent and "base" in e["rapports"]]
+                rendu[dep][f"base_{retrait}_{'recents' if est_recent else 'anciens'}"] = statistics.median(v) if v else None
+        for est_recent in (True, False):
+            v = [b["dpe"]["releve_sur_dpe"] for b in logs if recent(b) == est_recent]
+            rendu[dep][f"releve_sur_dpe_{'recents' if est_recent else 'anciens'}"] = statistics.median(v)
+    r33 = rendu["33"]["base"]["logements 1975 et après"]["mediane"]
+    r44 = rendu["44"]["base"]["logements 1975 et après"]["mediane"]
+    q33 = r33 / rendu["33"]["base"]["logements avant 1975"]["mediane"]
+    q44 = r44 / rendu["44"]["base"]["logements avant 1975"]["mediane"]
+    if r33 / 1.5 <= r44 <= r33 * 1.5 and q33 / 1.5 <= q44 <= q33 * 1.5:
+        verdict = "même écart : il vient du calcul ou de la méthode"
+    elif r44 >= 1.5 * r33 and q44 >= 1.5 * q33:
+        verdict = ("propre à la Gironde pour l'essentiel" if r44 > banc.DANS_LE_CRITERE[0]
+                   else "en partie propre à la Gironde, le reste commun")
+    else:
+        verdict = "indécis"
+    rendu["critere"] = {"r33": r33, "r44": r44, "q33": q33, "q44": q44, "verdict": verdict}
+    sortie = ICI / "sorties" / "consommations_mesurees_departements.json"
+    sortie.write_text(json.dumps(rendu, ensure_ascii=False, indent=1), encoding="utf-8")
+    lignes = [f"{'case':28}{'Gironde':>16}{'Loire-Atlantique':>20}"]
+    for case in rendu["33"]["base"]:
+        a, b = rendu["33"]["base"][case], rendu["44"]["base"][case]
+        f = lambda v: "-" if v["mediane"] is None else f"{v['mediane']:.2f} ({v['n']}, {v['dans_le_critere']})"  # noqa: E731
+        lignes.append(f"{case:28}{f(a):>16}{f(b):>20}")
+    for cle in ("g_partie_4", "g_centrale"):
+        a, b = rendu["33"][cle], rendu["44"][cle]
+        lignes.append(f"{'récents, ' + cle:28}{a['mediane'] or 0:>16.2f}{b['mediane'] or 0:>20.2f}")
+    for cle in ("base_centrale_recents", "base_centrale_anciens", "releve_sur_dpe_recents", "releve_sur_dpe_anciens"):
+        lignes.append(f"{cle:28}{rendu['33'][cle] or 0:>16.2f}{rendu['44'][cle] or 0:>20.2f}")
+    lignes.append(f"critère : r33 {r33:.3f}, r44 {r44:.3f}, q33 {q33:.3f}, q44 {q44:.3f} -> {verdict}")
+    print("\n".join(lignes))
+    return 0
+
+
 def court(gid: str) -> str:
     return gid[8:12]
 
@@ -585,6 +662,16 @@ def tableau(r: Dict[str, Any]) -> str:
 
 
 def main(argv: List[str]) -> int:
+    global CHEMIN_BANC, SORTIE, BASE
+    if "--banc" in argv:
+        CHEMIN_BANC = Path(argv[argv.index("--banc") + 1]).resolve()
+        suffixe = CHEMIN_BANC.stem.replace("banc", "")             # banc_44 -> _44
+        SORTIE = ICI / "sorties" / f"consommations_mesurees_compteur{suffixe}"
+        BASE = ICI / "sorties" / f"consommations_mesurees{suffixe}" / "resultats.json"
+    if "--base" in argv:
+        BASE = Path(argv[argv.index("--base") + 1]).resolve()
+    if "--comparer" in argv:
+        return comparer_departements()
     if "--depart" in argv:
         suite = argv[argv.index("--depart") + 1:]
         return depart(Path(suite[0]).resolve() if suite and not suite[0].startswith("--") else SORTIE / "depart")

@@ -63,6 +63,7 @@ rayflect releve building.ifc      # says what was read in the model, and what is
 rayflect releve ground_floor.dxf --dessin check.svg    # the same from a plan, with a drawing to check by eye
 rayflect releve --adresse "1 place X, Ville" --sortie batiment.json   # rebuilds the building at a French address
 rayflect releve footprint.geojson --sortie batiment.json   # the same from a polygon and its attributes, offline
+rayflect mcp my_folder            # serves an assistant through MCP on this folder only (INSTALLATION.en.md, section 9)
 ```
 
 A study fits in a TOML file that can be replayed and shared. Its format is described at the top of
