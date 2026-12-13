@@ -248,6 +248,7 @@ le cache et n'est pas redemandé.
 | Bâtiments voisins | BD TOPO de l'IGN, France | Si l'étude demande `voisins = true` |
 | Prix de l'énergie | Eurostat | Si l'étude porte une table `[energie]` sans prix |
 | Une année réelle, le climat de 2040 à 2049 | [Open-Meteo](https://open-meteo.com) (ERA5, CMIP6) | Si l'étude demande un `climat` autre que l'année type ; gratuit pour un usage non commercial seulement |
+| Une année réelle mesurée | [Météo-France](https://www.data.gouv.fr/datasets/donnees-climatologiques-de-base-horaires/) par data.gouv.fr (un fichier de 12 à 60 Mo par département), [NASA POWER](https://power.larc.nasa.gov) | Si l'étude demande `source_de_l_annee_reelle = "station"` ; sans compte |
 
 Sans réseau, une étude se joue avec des coordonnées, un fichier météo donné et `voisins = false`.
 

@@ -169,13 +169,25 @@ sous la 5.3 (17 436 puis 17 611 kWh). Ce n'est pas une erreur mais une incertitu
 calcul, propre à toute année type, que le compte rendu ne dit pas encore. Moyen envisagé : jouer l'année type sous
 2 ou 3 calendriers et rendre l'écart, ou au moins le signaler dans le compte rendu à côté des degrés-heures.
 
-### Deux sources à éprouver (noté le 10/12/2026, non essayé)
+### Deux sources à éprouver (noté le 10/12/2026)
 
-- **Les années réelles sans restriction d'usage** : lire la réanalyse ERA5 de Copernicus à la source (licence
-  ouverte, depuis 1940), par exemple par le miroir Zarr de l'Earth Data Hub de Destination Earth, au lieu
-  d'Open-Meteo, gratuit pour un usage non commercial seulement. Inconnu : les variables servies suffisent-elles à
-  un fichier météo, l'accès demande-t-il un compte, que vaut son rayonnement contre celui de PVGIS. La maille
-  d'environ 30 km ne voit pas l'îlot de chaleur urbain. Ticket [15](../../../issues/15).
+- **Les années réelles sans restriction d'usage** (ticket [15](../../../issues/15), essayé le 12/12/2026). ERA5 à la
+  source ne se lit pas sans compte : le Climate Data Store (`cdsapi`) demande un compte, un jeton et l'accord aux
+  conditions du jeu [S : cds.climate.copernicus.eu/how-to-api] ; l'Earth Data Hub de Destination Earth a toutes les
+  variables d'un fichier météo, infrarouge compris, mais demande une clé personnelle, avec des quotas, et xarray, zarr,
+  dask et aiohttp [S : earthdatahub.destine.eu/getting-started]. Le miroir ARCO-ERA5 de Google se lit sans compte,
+  mais il est découpé heure par heure sur le globe entier : 1,7 à 2,3 Mo par heure et par grandeur [M], de l'ordre de
+  140 Go pour 1 point, 1 an et 7 grandeurs [H]. **Fait** : `[lieu] source_de_l_annee_reelle = "station"`
+  (`io/annee_mesuree`) prend une année réelle à la station Météo-France la plus proche (Licence Ouverte 2.0),
+  complétée par NASA POWER (CC BY 4.0, usage commercial non écrit en toutes lettres) pour le partage direct / diffus
+  et le rayonnement du ciel ; Open-Meteo reste le défaut. Mesuré en 2022 contre Open-Meteo (`verification/annee_mesuree.py`) :
+  le global annuel tient à 1 % près dans les 3 villes, la température moyenne à 0,8 °C près ; les degrés-heures
+  au-dessus de 26 °C non : 3 537 contre 3 448 à Bordeaux, 2 250 contre 1 102 à Strasbourg, 5 073 contre 3 094 à
+  Marseille [M]. Seul, POWER surestime la chaleur de Bordeaux 2022 de 27 % contre la station (4 485 °C.h) [M] : il
+  ne sert que pour le partage du soleil. **Ce qui reste** : une station voit son terrain (Marignane est à 20 km de
+  Marseille, Marseille-Observatoire, sans rayonnement, mesure 3 746 °C.h) ; seul le département du lieu est cherché ;
+  ni l'altitude ni l'îlot de chaleur ne sont corrigés ; l'été le plus chaud et le climat de 2040 restent sur
+  Open-Meteo.
 - **Un climat futur simulé heure par heure** : les années du jumeau numérique du climat de Destination Earth (5 à
   10 km), au lieu d'une année réelle décalée dont les vagues de chaleur gardent la forme. Inconnu : pas de temps,
   scénario, horizon, licence, biais sur le passé. À comparer d'abord à la méthode actuelle sur un même bâtiment.
@@ -249,7 +261,8 @@ par pays.
 ## Branche 3 : la lecture des maquettes réelles
 
 - Les murs-rideaux, qui ne sont pas des fenêtres dans l'IFC : relever leur vitrage.
-- Les fenêtres de toit et les toits en pente, aujourd'hui ignorés ou aplatis.
+- Les fenêtres de toit et les toits en pente d'une maquette, aujourd'hui ignorés ou aplatis. Un bâtiment décrit par
+  ses chiffres les a depuis le ticket 20 (`[batiment.toit]`, toit à 2 pans sans débord, et `paroi = "toit"`).
 - Les cours intérieures.
 - Un essai sur des maquettes d'architectes français. Cherché le 15/11/2026 : aucun portail public français ne
   publie de maquette IFC de bâtiment en téléchargement direct. Essayées à la place : des bureaux à
@@ -504,6 +517,9 @@ font pas.
 
 - Le tirage d'un niveau à l'autre (cage d'escalier, atrium, cheminée) et les portes intérieures : ils demandent
   le réseau de flux d'air d'EnergyPlus (`AirflowNetwork`), que Honeybee n'écrit pas dans le fichier. Non essayé.
+  Depuis le ticket 26, l'échange par flottabilité à travers une trémie entre 2 niveaux voisins se décrit
+  (`[[air_entre_niveaux]]`, Cooper 1989, en mélanges croisés) : sans écart de pression, sans vent, sans l'effet de la
+  profondeur de l'ouverture. Le plancher entre 2 niveaux chauffés conduit la chaleur depuis le ticket 30.
 - Le débit réel d'une fenêtre : `verification/ouvrants.py` contrôle les formules, pas la réalité. Aucun cas
   normalisé n'existe ; les 15 bâtiments suivis de l'annexe 62 de l'AIE ne sont pas ouverts.
 - Jusqu'au 19/11/2026, l'étude sans élément `ouvrants` ouvrait ses fenêtres avec les réglages de Honeybee :
@@ -564,8 +580,8 @@ Fait le 20/11/2026 : `io/lecture_batiment_commun` lit la version 1 du format. Ce
   donne la ligne à écrire dans le fichier d'étude, rien n'est repris d'office.
 - Le contrôle complet du schéma : seuls la provenance de chaque valeur et les azimuts sont contrôlés ici.
 
-Hypothèses à sourcer : le plancher entre un niveau non chauffé et ses voisins est en béton de 20 cm sans
-isolant ; le voisin mitoyen est chauffé comme le bâtiment ; un niveau non chauffé n'a aucun apport interne.
+Hypothèses à sourcer : le plancher entre un niveau non chauffé et ses voisins a 20 cm d'épaisseur sans isolant (le béton
+armé est sourcé depuis le 13/12/2026, Th-bât ; l'épaisseur reste [H]) ; le voisin mitoyen est chauffé comme le bâtiment ; un niveau non chauffé n'a aucun apport interne.
 
 Mesuré le 20/11/2026, bureaux sur atelier à Bordeaux, 2 niveaux de 288 m² : dire l'atelier non chauffé baisse
 le chauffage du bâtiment de 10 % avec le sol à 18 °C (16 434 à 14 759 kWh), de 16 % avec un sol qui suit l'air

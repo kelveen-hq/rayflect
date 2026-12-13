@@ -17,6 +17,8 @@ après » est fausse : un volet fermé la nuit isole la baie l'hiver, fermé le 
     # delta_r = 0.19                        # la résistance additionnelle, si elle est connue (m².K/W)
     # classe_de_permeabilite = 4, r_propre = 0.10   # ou par la classe de NF EN 13125 (4 ou 5 seulement, voir plus bas)
     # orientations = ["S", "O"]             # toutes les façades par défaut
+    # niveaux = [0]                         # les rangs des niveaux ; ou baies = ["séjour"], des baies données
+    # en_permanence = true                  # fermée à toute heure (un volet baissé toute l'expérience)
 
     [[scenario.element]]
     type = "store_toile"
@@ -198,6 +200,14 @@ def _part(nom: str, valeur) -> None:
         raise ValueError(f"{nom} : une part, de 0 à 1")
 
 
+def _portee(fiche) -> None:
+    from rayflect.protections_solaires import controler_la_portee
+
+    niveaux, baies = controler_la_portee(fiche.niveaux, fiche.baies)
+    object.__setattr__(fiche, "niveaux", niveaux)
+    object.__setattr__(fiche, "baies", baies)
+
+
 def _orientations(valeur) -> Optional[Tuple[str, ...]]:
     from rayflect.protections_solaires import SECTEURS
 
@@ -228,6 +238,9 @@ class Fermeture:
     r_propre: Optional[float] = None
     transmission_solaire: Optional[float] = None
     orientations: Optional[Tuple[str, ...]] = None
+    niveaux: Optional[Tuple[int, ...]] = None     # les rangs des niveaux visés ; tous par défaut
+    baies: Optional[Tuple[str, ...]] = None       # les noms des baies données visées ([[batiment.baie]])
+    en_permanence: bool = False                   # fermée à toute heure de l'année (la_nuit et le_jour sans effet)
 
     def __post_init__(self) -> None:
         from rayflect import comportements
@@ -278,6 +291,12 @@ class Fermeture:
             if self.transmission_solaire >= 1.0:
                 raise ValueError("transmission_solaire : moins de 1")
         object.__setattr__(self, "orientations", _orientations(self.orientations))
+        _portee(self)
+        if not isinstance(self.en_permanence, bool):
+            raise ValueError("en_permanence : vrai ou faux")
+        if self.en_permanence and (self.le_jour != "jamais" or self.assiduite != 1.0 or self.part_des_occupants is not None):
+            raise ValueError("en_permanence : fermée à toute heure, pour toutes les baies visées ; le_jour, assiduite et "
+                             "part_des_occupants n'ont rien à y dire")
 
     @property
     def type(self) -> TypeDeFermeture:
@@ -324,8 +343,11 @@ class StoreToile:
     avancee_m: float = AVANCEE_BANNE_M
     inclinaison_deg: float = INCLINAISON_BANNE_DEG
     orientations: Optional[Tuple[str, ...]] = ("E", "SE", "S", "SO", "O")
+    niveaux: Optional[Tuple[int, ...]] = None     # les rangs des niveaux visés ; tous par défaut
+    baies: Optional[Tuple[str, ...]] = None       # les noms des baies données visées ([[batiment.baie]])
 
     def __post_init__(self) -> None:
+        _portee(self)
         if self.pose not in POSES:
             raise ValueError(f"pose : « {self.pose} » ; connues : {', '.join(POSES)}")
         if self.deploiement not in DEPLOIEMENTS:
@@ -412,6 +434,8 @@ def etats(fermeture: Fermeture, horloge=None, t_exterieure_c: Optional[Sequence[
     from rayflect import horloge as horloges
 
     horloge = horloge or horloges.Horloge()
+    if fermeture.en_permanence:
+        return [1] * horloges.HEURES_DE_L_ANNEE
     if fermeture.le_jour == "chaleur" and (t_exterieure_c is None or len(t_exterieure_c) != horloges.HEURES_DE_L_ANNEE):
         raise ValueError("fermeture fermée à la chaleur : il faut les 8 760 températures extérieures de la météo")
     nuits: List[Optional[int]] = []
@@ -443,10 +467,18 @@ def etats(fermeture: Fermeture, horloge=None, t_exterieure_c: Optional[Sequence[
             for n, j in zip(nuits, jours)]
 
 
-def _baies_visees(modele, orientations) -> list:
-    from rayflect.protections_solaires import secteur
+def _baies_visees(modele, fiche) -> list:
+    from rayflect.protections_solaires import visees
 
-    return [b for b in modele.apertures if orientations is None or secteur(b.azimuth) in orientations]
+    return visees(modele, fiche.orientations, fiche.niveaux, fiche.baies)
+
+
+def _ou(fiche) -> str:
+    """Ce que la fiche vise, en clair, pour le message d'une sélection vide."""
+    morceaux = [f"façades {', '.join(fiche.orientations)}" if fiche.orientations and fiche.baies is None else ""]
+    morceaux += [f"niveaux {', '.join(map(str, fiche.niveaux))}" if fiche.niveaux else "",
+                 f"baies {', '.join(fiche.baies)}" if fiche.baies else ""]
+    return ", ".join(m for m in morceaux if m) or "toutes les façades"
 
 
 def _planning(nom: str, valeurs: Sequence[float], horloge, limites):
@@ -489,15 +521,15 @@ def poser_fermeture(modele, fermeture: Fermeture, contexte: dict) -> str:
     from rayflect import aeration, comportements
     import honeybee_energy.lib.scheduletypelimits as limites
 
-    baies = _baies_visees(modele, fermeture.orientations)
+    baies = _baies_visees(modele, fermeture)
     if not baies:
-        raise ValueError(f"aucune baie sur les façades {', '.join(fermeture.orientations or ())}")
+        raise ValueError(f"aucune baie sur {_ou(fermeture)}")
     delta_r, origine_r = fermeture.resistance()
     tau, origine_tau = fermeture.transmission()
     alpha = COULEURS[fermeture.couleur] * (1.0 - tau)
     a_dire = contexte.setdefault("a_dire", [])
     manoeuvrees = [b for rang, b in enumerate(baies) if aeration.retenue(rang, fermeture.la_part)]
-    if not fermeture.la_nuit and fermeture.le_jour == "jamais":
+    if not fermeture.la_nuit and fermeture.le_jour == "jamais" and not fermeture.en_permanence:
         a_dire.append(f"fermeture « {fermeture.type.libelle} » : jamais fermée ; rien ne change")
         return ""
     epw = contexte.get("epw")
@@ -517,9 +549,11 @@ def poser_fermeture(modele, fermeture: Fermeture, contexte: dict) -> str:
         _noter(contexte, baie, valeurs, tau)
         exemples.append((uw, u_ws, g, g_ws))
     quand = []
-    if fermeture.la_nuit:
+    if fermeture.en_permanence:
+        quand.append("à toute heure (en_permanence)")
+    elif fermeture.la_nuit:
         quand.append(f"la nuit de {fermeture.heures_de_nuit[0]} h à {fermeture.heures_de_nuit[1]} h")
-    if fermeture.le_jour == "chaleur":
+    if fermeture.le_jour == "chaleur" and not fermeture.en_permanence:
         quand.append(f"le jour de {fermeture.heures_de_jour[0]} h à {fermeture.heures_de_jour[1]} h au-dessus de "
                      f"{fermeture.seuil_exterieur_c:g} °C dehors")
     elif fermeture.le_jour == "toujours":
@@ -533,7 +567,8 @@ def poser_fermeture(modele, fermeture: Fermeture, contexte: dict) -> str:
         f"(transmission du tablier {tau:g}, {origine_tau}) ; fermée {' et '.join(quand)}, à l'heure des occupants "
         f"[H], {sum(valeurs)} heures dans l'année"
         + (f", {fermeture.assiduite:g} des jours" if fermeture.assiduite < 1 else "")
-        + f" ; {len(manoeuvrees)} baies manœuvrées sur {len(baies)}")
+        + f" ; {len(manoeuvrees)} baies manœuvrées sur {len(baies)}"
+        + (f" ({_ou(fermeture)})" if fermeture.niveaux or fermeture.baies else ""))
     if isinstance(fermeture.part_des_occupants, str):
         entree = comportements.lire(fermeture.part_des_occupants, ("part_fermee_protections",))
         a_dire.append(comportements.dire(entree))
@@ -573,9 +608,9 @@ def poser_store(modele, store: StoreToile, contexte: dict) -> str:
 
     from rayflect import bso_occupants
 
-    baies = _baies_visees(modele, store.orientations)
+    baies = _baies_visees(modele, store)
     if not baies:
-        raise ValueError(f"aucune baie sur les façades {', '.join(store.orientations or ())}")
+        raise ValueError(f"aucune baie sur {_ou(store)}")
     tau, rho, origine = store.optique()
     horloge = contexte.get("horloge")
     numero = contexte["n_stores"] = contexte.get("n_stores", 0) + 1

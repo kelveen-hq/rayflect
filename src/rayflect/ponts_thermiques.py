@@ -34,6 +34,48 @@ dalle : elle n'est pas comptée ici. Avec `ponts_thermiques` donné explicitemen
 OÙ VA LE PONT : chaque pièce reçoit la somme de ses ψ × L, posée dans le U de ses murs extérieurs (ΔU = Σ ψ L / aire
 opaque des murs), comme le pont du balcon (rayflect.protections_solaires.Balcon) : la chaleur part bien vers le dehors,
 à la bonne pièce ; ni le froid local de la liaison, ni sa masse ne sont représentés.
+
+LES PONTS DONNÉS LIAISON PAR LIAISON (une étude de ponts, des ψ calculés par HEAT2, TRISCO, THERM) : la table
+`[ponts_thermiques]` reçoit une liste, qui REMPLACE les forfaits de la 3CL (le plus net : 2 sources de ψ mêlées
+compteraient 2 fois une liaison que l'une nomme autrement que l'autre). Une famille de la 3CL à garder se recopie dans
+la liste, avec sa règle de longueur et le ψ que le compte rendu sans liste affiche.
+
+    [ponts_thermiques]
+    dimensions = "exterieures"              # à dire : les ψ en dépendent (interieures ou exterieures)
+    [[ponts_thermiques.liaison]]
+    nom = "angles sortants"
+    psi_w_m_k = -0.095                      # négatif possible en dimensions extérieures
+    regle = "angles_sortants"               # ou longueur_m = 12.4 ; et au besoin niveau = 0, orientations = ["S"]
+    vers = "dehors"                         # dehors (le défaut), sol, local (le local sous le plancher)
+    [[ponts_thermiques.ponctuel]]
+    nom = "poteaux sur dalle"
+    chi_w_k = 0.656
+    nombre = 4
+    vers = "local"
+
+LES RÈGLES DE LONGUEUR (REGLES), lues sur le modèle, pièce chauffée par pièce chauffée, sur les murs extérieurs :
+celles de la 3CL (plancher_bas_sur_le_sol, plancher_bas_autre, plancher_bas, plancher_intermediaire, plancher_haut,
+menuiserie), le tour des baies (pourtour_des_baies, ou ses morceaux : tableaux, linteaux, appuis), celui des portes
+sans seuil, les angles verticaux entre 2 murs extérieurs (sortants, rentrants) et, sous un toit en pente, les rives
+(rives_du_toit : les côtés en pente des pignons). Sous un toit en pente, plancher_haut mesure l'égout et les rives
+(le tour du toit contre les murs, comme sous un toit plat) ; rives_du_toit en isole les rives, pour leur donner un
+autre psi : ne pas la donner avec plancher_haut, qui les compte déjà. Le faîtage n'est pas une règle (une liaison
+entre 2 pans, qui se donne par sa longueur). `niveau` (le rang, 0 en bas) et
+`orientations` (les secteurs du mur, N, NE...) les restreignent.
+
+OÙ VA LA PERTE : « dehors » dans le U des murs extérieurs, « sol » dans celui des planchers posés sur le sol, « local »
+dans celui des planchers posés sur le local sous le plancher (rayflect.exterieur), comme le fait le cas des maisons
+jumelles (verification/maisons_jumelles_phases.py). Une liaison à règle va aux pièces où la règle la mesure ; une
+longueur donnée et un pont ponctuel se répartissent au prorata des aires qui les reçoivent. Une somme négative
+(des ψ négatifs en dimensions extérieures) baisse le U : elle est refusée au-delà de la moitié du U de la paroi
+(MOITIE_DU_U [H]) : un ψ négatif corrige des aires comptées en trop, il ne retire pas l'isolant.
+
+LES DIMENSIONS DU MODÈLE DE RAYFLECT : des parois sans épaisseur, d'un plancher au suivant en hauteur (la dalle
+comprise), et en plan le contour donné (par ses chiffres : l'emprise dite, le plus souvent extérieure ; d'une maquette
+IFC : à peu près la mi-épaisseur des murs, rayflect.io.lecture_ifc). Ni intérieures ni extérieures : entre les 2. Des
+ψ extérieurs y comptent un peu trop peu (les aires du modèle sont plus petites que les aires extérieures), des ψ
+intérieurs un peu trop (elles sont plus grandes que les intérieures) ; l'écart est la demi-épaisseur des murs et des
+dalles, U × aire de ces bandes. Le compte rendu le rappelle avec la convention dite.
 """
 
 from __future__ import annotations
@@ -88,6 +130,90 @@ AVANT_1975 = ("avant_1948", "1949_1974")
 DEPUIS_2001 = ("2001_2005", "2006_2012", "2013_2020", "2021_et_apres")
 TOLERANCE_M = 0.01
 
+# La liste des ponts donnés liaison par liaison.
+DIMENSIONS = ("interieures", "exterieures")
+VERS = ("dehors", "sol", "local")
+REGLES = {
+    "plancher_bas_sur_le_sol": "pied des murs extérieurs sur un plancher posé sur le sol",
+    "plancher_bas_autre": "pied des murs extérieurs sur un plancher sur le dehors ou un local",
+    "plancher_bas": "pied des murs extérieurs sur un plancher bas, quel qu'il soit",
+    "plancher_intermediaire": "pied des murs extérieurs sur un autre niveau chauffé",
+    "plancher_haut": "haut des murs extérieurs sous un toit ou un local non chauffé (le périmètre du toit ; sous un toit "
+                     "en pente, l'égout et les rives des pignons)",
+    "rives_du_toit": "côtés en pente des pignons sous les rampants d'un toit en pente (une part de plancher_haut)",
+    "menuiserie": "tour des baies et des portes sans leur seuil (la liaison de la 3CL)",
+    "pourtour_des_baies": "tour des baies",
+    "tableaux_des_baies": "côtés verticaux des baies",
+    "linteaux_des_baies": "haut des baies",
+    "appuis_des_baies": "bas des baies",
+    "pourtour_des_portes": "tour des portes sans leur seuil",
+    "angles_sortants": "arêtes verticales saillantes entre 2 murs extérieurs (hauteur des angles)",
+    "angles_rentrants": "arêtes verticales rentrantes entre 2 murs extérieurs",
+}
+MOITIE_DU_U = 0.5           # [H] une somme négative ne retire pas plus de la moitié du U de la paroi qui la reçoit
+SECTEURS = ("N", "NE", "E", "SE", "S", "SO", "O", "NO")
+
+
+def _nombre(valeur, nom: str) -> float:
+    if isinstance(valeur, bool) or not isinstance(valeur, (int, float)) or not math.isfinite(valeur):
+        raise ValueError(f"{nom} : {valeur!r} n'est pas un nombre")
+    return float(valeur)
+
+
+@dataclass(frozen=True)
+class Liaison:
+    """Un pont linéique donné : ψ (W/m.K) × une longueur donnée (m) ou mesurée par une règle (REGLES), vers où."""
+    nom: str
+    psi_w_m_k: float
+    longueur_m: Optional[float] = None
+    regle: Optional[str] = None
+    vers: str = "dehors"
+    niveau: Optional[int] = None
+    orientations: Optional[Tuple[str, ...]] = None
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.nom, str) or not self.nom.strip():
+            raise ValueError("une liaison sans nom : nom = \"angles sortants\"")
+        ou = f"liaison « {self.nom} »"
+        _nombre(self.psi_w_m_k, f"{ou}, psi_w_m_k")
+        if (self.longueur_m is None) == (self.regle is None):
+            raise ValueError(f"{ou} : donner longueur_m (en m) ou regle (une de : {', '.join(REGLES)}), l'une ou l'autre")
+        if self.longueur_m is not None and _nombre(self.longueur_m, f"{ou}, longueur_m") < 0:
+            raise ValueError(f"{ou}, longueur_m : {self.longueur_m!r} ; une longueur positive, en m")
+        if self.regle is not None and self.regle not in REGLES:
+            raise ValueError(f"{ou}, regle : « {self.regle} » ; connues : {', '.join(REGLES)}")
+        if self.vers not in VERS:
+            raise ValueError(f"{ou}, vers : « {self.vers} » ; connus : {', '.join(VERS)}")
+        if self.regle is None and (self.niveau is not None or self.orientations is not None):
+            raise ValueError(f"{ou} : niveau et orientations restreignent une règle ; une longueur donnée est déjà la bonne")
+        if self.niveau is not None and (isinstance(self.niveau, bool) or not isinstance(self.niveau, int)
+                                        or self.niveau < 0):
+            raise ValueError(f"{ou}, niveau : {self.niveau!r} ; le rang d'un niveau, 0 pour le plus bas")
+        if self.orientations is not None:
+            if isinstance(self.orientations, str) or not self.orientations or any(
+                    o not in SECTEURS for o in self.orientations):
+                raise ValueError(f"{ou}, orientations : {self.orientations!r} ; une liste parmi {', '.join(SECTEURS)}")
+            object.__setattr__(self, "orientations", tuple(self.orientations))
+
+
+@dataclass(frozen=True)
+class Ponctuel:
+    """Un pont ponctuel donné : χ (W/K) × un nombre, vers où."""
+    nom: str
+    chi_w_k: float
+    nombre: int = 1
+    vers: str = "dehors"
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.nom, str) or not self.nom.strip():
+            raise ValueError("un pont ponctuel sans nom : nom = \"poteaux\"")
+        ou = f"pont ponctuel « {self.nom} »"
+        _nombre(self.chi_w_k, f"{ou}, chi_w_k")
+        if isinstance(self.nombre, bool) or not isinstance(self.nombre, int) or self.nombre < 1:
+            raise ValueError(f"{ou}, nombre : {self.nombre!r} ; un nombre entier, 1 au moins")
+        if self.vers not in VERS:
+            raise ValueError(f"{ou}, vers : « {self.vers} » ; connus : {', '.join(VERS)}")
+
 
 @dataclass(frozen=True)
 class PontsThermiques:
@@ -104,6 +230,13 @@ class PontsThermiques:
     dormant_cm: Optional[int] = None
     retour_d_isolant: Optional[bool] = None
     logements: Optional[int] = None
+    dimensions: Optional[str] = None                # la convention des ψ de la liste
+    liaisons: Tuple[Liaison, ...] = ()              # la liste, qui remplace les forfaits de la 3CL
+    ponctuels: Tuple[Ponctuel, ...] = ()
+
+    @property
+    def liste(self) -> bool:
+        return bool(self.liaisons or self.ponctuels)
 
     def __post_init__(self) -> None:
         for nom, connus in (("murs", MURS), ("plancher_bas", PLANCHERS), ("plancher_haut", PLANCHERS),
@@ -118,6 +251,20 @@ class PontsThermiques:
         if self.logements is not None and (isinstance(self.logements, bool) or not isinstance(self.logements, int)
                                            or self.logements < 1):
             raise ValueError(f"logements : {self.logements!r} ; un nombre entier de logements")
+        if self.liste:
+            forfaits = [c for c in FORFAITS if getattr(self, c) is not None]
+            if forfaits:
+                raise ValueError(f"{', '.join(forfaits)} : ne servent qu'aux forfaits de la 3CL, que la liste des "
+                                 f"liaisons remplace ; les retirer, ou retirer la liste")
+            if self.dimensions not in DIMENSIONS:
+                raise ValueError(f"dimensions : {self.dimensions!r} ; à dire avec la liste, les ψ en dépendent : "
+                                 f"{' ou '.join(DIMENSIONS)}")
+            noms = [x.nom for x in self.liaisons + self.ponctuels]
+            doubles = sorted({n for n in noms if noms.count(n) > 1})
+            if doubles:
+                raise ValueError(f"nom donné 2 fois : {', '.join(doubles)} ; un nom par liaison")
+        elif self.dimensions is not None:
+            raise ValueError("dimensions : ne sert qu'avec une liste de liaisons ([[ponts_thermiques.liaison]])")
 
 
 def lire(donnee) -> Optional[PontsThermiques]:
@@ -128,12 +275,29 @@ def lire(donnee) -> Optional[PontsThermiques]:
     if donnee is None or donnee is True:
         return PontsThermiques()
     if isinstance(donnee, dict):
-        try:
-            return PontsThermiques(**donnee)
-        except TypeError as erreur:
-            connues = ", ".join(PontsThermiques.__dataclass_fields__)
-            raise ValueError(f"clé inconnue ({str(erreur).split(' ')[-1]}) ; connues : {connues}") from erreur
+        donnee = dict(donnee)
+        liste = {}
+        for cle, classe, champ in (("liaison", Liaison, "liaisons"), ("ponctuel", Ponctuel, "ponctuels")):
+            fiches = donnee.pop(cle, [])
+            if not isinstance(fiches, list) or not all(isinstance(f, dict) for f in fiches):
+                raise ValueError(f"{cle} : une liste de tables, [[ponts_thermiques.{cle}]]")
+            rendus = []
+            for fiche in fiches:
+                inconnues = sorted(set(fiche) - set(classe.__dataclass_fields__))
+                if inconnues:
+                    raise ValueError(f"[[ponts_thermiques.{cle}]] « {fiche.get('nom', '?')} » : clés inconnues : "
+                                     f"{', '.join(inconnues)} ; connues : {', '.join(classe.__dataclass_fields__)}")
+                rendus.append(classe(**fiche))
+            liste[champ] = tuple(rendus)
+        connues = [c for c in PontsThermiques.__dataclass_fields__ if c not in liste] + ["liaison", "ponctuel"]
+        inconnues = sorted(set(donnee) - set(connues))
+        if inconnues:
+            raise ValueError(f"clé inconnue ({', '.join(inconnues)}) ; connues : {', '.join(connues)}")
+        return PontsThermiques(**donnee, **liste)
     raise ValueError(f"{donnee!r} : true, false, ou une table [ponts_thermiques]")
+
+
+FORFAITS = ("murs", "plancher_bas", "plancher_haut", "menuiseries", "dormant_cm", "retour_d_isolant", "logements")
 
 
 def isolations(ponts: PontsThermiques, periode: str, parois) -> Dict[str, Tuple[str, str]]:
@@ -218,7 +382,7 @@ def _de_dessous(piece, z: float, non_chauffees: Sequence[str]) -> Optional[str]:
         limite = face.boundary_condition.name
         if limite == "Ground":
             return "sol"
-        if limite == "Outdoors":
+        if limite in ("Outdoors", "OtherSideTemperature"):     # le dehors, un local à température donnée (exterieur)
             return "autre"
         if limite == "Surface" and _voisine(face) in non_chauffees:
             return "autre"
@@ -230,6 +394,24 @@ def _de_dessus(piece, z: float, non_chauffees: Sequence[str]) -> bool:
     """Le haut d'un mur à la hauteur z est-il sous un plancher haut (le dehors, un local non chauffé) ?"""
     for face in piece.faces:
         if face.type.name != "RoofCeiling" or abs(face.geometry.min.z - z) > TOLERANCE_M:
+            continue
+        limite = face.boundary_condition.name
+        if limite == "Outdoors" or (limite == "Surface" and _voisine(face) in non_chauffees):
+            return True
+    return False
+
+
+def _rives(face_geometrie) -> float:
+    """La longueur des côtés en pente d'un mur (ni horizontaux ni verticaux) : un pignon sous les rampants."""
+    return sum(s.length for s in face_geometrie.boundary_segments
+               if abs(s.p1.z - s.p2.z) > TOLERANCE_M
+               and (s.p1.x - s.p2.x) ** 2 + (s.p1.y - s.p2.y) ** 2 > TOLERANCE_M ** 2)
+
+
+def _sous_des_rampants(piece, non_chauffees: Sequence[str]) -> bool:
+    """La pièce a-t-elle des pans de toit en pente qui donnent sur le dehors ou un local non chauffé ?"""
+    for face in piece.faces:
+        if face.type.name != "RoofCeiling" or face.geometry.max.z - face.geometry.min.z <= TOLERANCE_M:
             continue
         limite = face.boundary_condition.name
         if limite == "Outdoors" or (limite == "Surface" and _voisine(face) in non_chauffees):
@@ -302,6 +484,8 @@ def lineaires(modele, non_chauffees: Sequence[str] = (), balcons: Sequence = ())
                         compte["sous_balcon"] += s.length
                     else:
                         compte["plancher_haut"] += s.length
+            if _sous_des_rampants(piece, non_chauffees):
+                compte["plancher_haut"] += _rives(face.geometry)    # sous un toit en pente : les rives aussi
             compte["menuiserie"] += sum(_perimetre(b.geometry) for b in face.apertures)
             # Une porte : son tour sans le seuil, que la 3CL ne compte pas (p. 37).
             compte["menuiserie"] += sum(_perimetre(p.geometry) - _horizontale_a(p.geometry, p.geometry.min.z)
@@ -309,6 +493,107 @@ def lineaires(modele, non_chauffees: Sequence[str] = (), balcons: Sequence = ())
             compte["aire_opaque_m2"] += face.area - sum(b.area for b in face.apertures) - sum(p.area for p in face.doors)
         par_piece[piece.identifier] = compte
     return par_piece
+
+
+def _verticales(face_geometrie):
+    """Les côtés verticaux d'un polygone."""
+    return [s for s in face_geometrie.boundary_segments
+            if abs(s.p1.x - s.p2.x) < TOLERANCE_M and abs(s.p1.y - s.p2.y) < TOLERANCE_M
+            and abs(s.p1.z - s.p2.z) > TOLERANCE_M]
+
+
+def _cle_verticale(segment) -> tuple:
+    bas, haut = sorted((segment.p1.z, segment.p2.z))
+    return (round(segment.p1.x, 2), round(segment.p1.y, 2), round(bas, 2), round(haut, 2))
+
+
+def _murs_exterieurs(modele, non_chauffees, rangs, niveau, orientations):
+    """[(pièce, mur)] des murs extérieurs des pièces chauffées, restreints au niveau et aux orientations donnés."""
+    from rayflect.protections_solaires import secteur
+
+    murs = []
+    for piece in modele.rooms:
+        if piece.identifier in non_chauffees:
+            continue
+        if niveau is not None and (rangs or {}).get(piece.identifier) != niveau:
+            continue
+        for face in piece.faces:
+            if face.type.name != "Wall" or face.boundary_condition.name != "Outdoors":
+                continue
+            if orientations is not None and secteur(face.azimuth) not in orientations:
+                continue
+            murs.append((piece, face))
+    return murs
+
+
+def _angles(modele, non_chauffees, rangs, niveau, orientations, sortants: bool) -> Dict[str, float]:
+    """Les arêtes verticales entre 2 murs extérieurs non parallèles, saillantes ou rentrantes, par pièce (une arête
+    entre 2 pièces se partage par moitié). Avec `orientations`, une arête compte si l'un de ses 2 murs y est."""
+    tous = _murs_exterieurs(modele, non_chauffees, rangs, niveau, None)
+    gardes = {id(f) for _p, f in _murs_exterieurs(modele, non_chauffees, rangs, niveau, orientations)}
+    par_arete: Dict[tuple, list] = {}
+    for piece, face in tous:
+        for s in _verticales(face.geometry):
+            par_arete.setdefault(_cle_verticale(s), []).append((piece, face, s))
+    rendu: Dict[str, float] = {}
+    for (x, y, _bas, _haut), murs in par_arete.items():
+        if len(murs) != 2:
+            continue
+        (p1, f1, s1), (p2, f2, _s2) = murs
+        n1, n2 = f1.normal, f2.normal
+        if abs(n1.x * n2.y - n1.y * n2.x) < 1e-3:              # 2 murs dans le même plan : pas un angle
+            continue
+        if id(f1) not in gardes and id(f2) not in gardes:
+            continue
+        c2 = f2.geometry.center
+        saillant = (c2.x - x) * n1.x + (c2.y - y) * n1.y < 0
+        if saillant != sortants:
+            continue
+        for piece in (p1, p2):
+            rendu[piece.identifier] = rendu.get(piece.identifier, 0.0) + s1.length / 2.0
+    return rendu
+
+
+def longueurs_par_regle(modele, regle: str, non_chauffees: Sequence[str] = (), rangs: Optional[Dict[str, int]] = None,
+                        niveau: Optional[int] = None, orientations: Optional[Sequence[str]] = None) -> Dict[str, float]:
+    """La longueur (m) d'une règle de REGLES, par pièce chauffée qui en a. `rangs` : le rang du niveau de chaque pièce,
+    pour `niveau`. Les règles de la 3CL mesurent comme `lineaires`, sans balcon."""
+    if regle not in REGLES:
+        raise ValueError(f"règle inconnue : « {regle} » ; connues : {', '.join(REGLES)}")
+    if niveau is not None and not rangs:
+        raise ValueError("une règle restreinte à un niveau demande le rang des niveaux")
+    if regle in ("angles_sortants", "angles_rentrants"):
+        return _angles(modele, non_chauffees, rangs, niveau, orientations, regle == "angles_sortants")
+    rendu: Dict[str, float] = {}
+    for piece, face in _murs_exterieurs(modele, non_chauffees, rangs, niveau, orientations):
+        g, longueur = face.geometry, 0.0
+        if regle.startswith("plancher_bas") or regle == "plancher_intermediaire":
+            dessous = _de_dessous(piece, g.min.z, non_chauffees)
+            voulus = {"plancher_bas_sur_le_sol": ("sol",), "plancher_bas_autre": ("autre",),
+                      "plancher_bas": ("sol", "autre"), "plancher_intermediaire": ("niveau",)}[regle]
+            if dessous in voulus:
+                longueur = sum(s.length for s in _segments_a(g, g.min.z))
+        elif regle == "plancher_haut":
+            if _de_dessus(piece, g.max.z, non_chauffees):
+                longueur = sum(s.length for s in _segments_a(g, g.max.z))
+            if _sous_des_rampants(piece, non_chauffees):
+                longueur += _rives(g)
+        elif regle == "rives_du_toit":
+            longueur = _rives(g) if _sous_des_rampants(piece, non_chauffees) else 0.0
+        else:
+            baies = [b.geometry for b in face.apertures]
+            portes = sum(_perimetre(d.geometry) - _horizontale_a(d.geometry, d.geometry.min.z) for d in face.doors)
+            longueur = {
+                "menuiserie": lambda: sum(_perimetre(b) for b in baies) + portes,
+                "pourtour_des_baies": lambda: sum(_perimetre(b) for b in baies),
+                "tableaux_des_baies": lambda: sum(sum(s.length for s in _verticales(b)) for b in baies),
+                "linteaux_des_baies": lambda: sum(_horizontale_a(b, b.max.z) for b in baies),
+                "appuis_des_baies": lambda: sum(_horizontale_a(b, b.min.z) for b in baies),
+                "pourtour_des_portes": lambda: portes,
+            }[regle]()
+        if longueur > 0:
+            rendu[piece.identifier] = rendu.get(piece.identifier, 0.0) + longueur
+    return rendu
 
 
 def hauteur_sous_plafond(modele, non_chauffees: Sequence[str] = ()) -> Tuple[float, float]:
@@ -333,13 +618,14 @@ def refend_forfaitaire(modele, logements: int, non_chauffees: Sequence[str] = ()
 
 
 def deperditions_des_parois(modele, non_chauffees: Sequence[str] = ()) -> float:
-    """Σ U × A des parois qui donnent sur le dehors ou le sol, baies comprises (W/K), U de la construction posée."""
+    """Σ U × A des parois qui donnent sur le dehors, le sol ou un local à température donnée, baies comprises (W/K),
+    U de la construction posée, sans coefficient de réduction."""
     total = 0.0
     for piece in modele.rooms:
         if piece.identifier in non_chauffees:
             continue
         for face in piece.faces:
-            if face.boundary_condition.name not in ("Outdoors", "Ground"):
+            if face.boundary_condition.name not in ("Outdoors", "Ground", "OtherSideTemperature"):
                 continue
             ouvertures = list(face.apertures) + list(face.doors)
             total += face.properties.energy.construction.u_factor * (face.area - sum(o.area for o in ouvertures))
@@ -356,12 +642,17 @@ LIAISONS = (("plancher_bas_sur_le_sol", "plancher bas sur le sol / mur"), ("plan
 
 
 def poser(modele, ponts: PontsThermiques, periode: str, parois, usage: str,
-          non_chauffees: Sequence[str] = (), balcons: Sequence = ()) -> Tuple[List[str], Dict[str, float]]:
+          non_chauffees: Sequence[str] = (), balcons: Sequence = (),
+          rangs: Optional[Dict[str, int]] = None) -> Tuple[List[str], Dict[str, float]]:
     """Pose les ponts thermiques dans le U des murs extérieurs de chaque pièce. Rend (ce qu'il faut en dire : la ligne
     du compte rendu d'abord, le détail liaison par liaison ensuite ; le décompte en W/K : une clé par liaison,
     « ponts », « parois » sans les ponts). `balcons` : ceux qui portent leur propre pont, qui l'emporte sur la liaison
-    plancher / mur sous leur dalle. Lève ValueError."""
+    plancher / mur sous leur dalle. Une liste de liaisons dans `ponts` remplace les forfaits : `poser_la_liste`, et
+    `rangs` (le rang du niveau de chaque pièce) sert à ses règles restreintes à un niveau. Lève ValueError."""
     from rayflect.protections_solaires import degrader
+
+    if ponts.liste:
+        return poser_la_liste(modele, ponts, non_chauffees, rangs)
 
     types = isolations(ponts, periode, parois)
     psi = coefficients(ponts, types, lourd=parois.inertie == "lourde")
@@ -434,3 +725,129 @@ def poser(modele, ponts: PontsThermiques, periode: str, parois, usage: str,
 def _part(ponts_w_k: float, parois_w_k: float) -> str:
     total = ponts_w_k + parois_w_k
     return f"{100.0 * ponts_w_k / total:.0f} %" if total > 0 and math.isfinite(total) else "une part inconnue"
+
+
+# ════════════════════════════════════════════════════════════════════════════
+#  LA LISTE DONNÉE LIAISON PAR LIAISON
+# ════════════════════════════════════════════════════════════════════════════
+def _parois_qui_recoivent(modele, vers: str, non_chauffees: Sequence[str]) -> Dict[str, list]:
+    """Par pièce chauffée, les parois où se pose une perte vers `vers` : les murs extérieurs (dehors), les planchers
+    posés sur le sol (sol) ou sur le local sous le plancher (local)."""
+    rendu: Dict[str, list] = {}
+    for piece in modele.rooms:
+        if piece.identifier in non_chauffees:
+            continue
+        faces = [f for f in piece.faces if (
+            (vers == "dehors" and f.type.name == "Wall" and f.boundary_condition.name == "Outdoors")
+            or (vers == "sol" and f.type.name == "Floor" and f.boundary_condition.name == "Ground")
+            or (vers == "local" and f.type.name == "Floor" and f.boundary_condition.name == "OtherSideTemperature"))]
+        if faces:
+            rendu[piece.identifier] = faces
+    return rendu
+
+
+def _aire_opaque(face) -> float:
+    return face.area - sum(b.area for b in face.apertures) - sum(d.area for d in face.doors)
+
+
+def _fr(valeur: float, format_: str = ".2f") -> str:
+    return format(valeur, format_).replace(".", ",")
+
+
+def dire_les_dimensions(dimensions: str) -> str:
+    """Ce que veut dire la convention des ψ sur le modèle de Rayflect, qui est entre les 2."""
+    effet = ("les aires du modèle sont un peu plus petites que les aires extérieures : la perte est un peu sous-estimée"
+             if dimensions == "exterieures" else
+             "les aires du modèle sont un peu plus grandes que les aires intérieures : la perte est un peu surestimée")
+    return (f"ψ en dimensions {'extérieures' if dimensions == 'exterieures' else 'intérieures'} (dites dans l'étude) ; "
+            f"le modèle de Rayflect est entre les 2 (parois sans épaisseur, d'un plancher au suivant ; en plan le contour "
+            f"donné) : {effet}, de U × l'aire des demi-épaisseurs de murs et de dalles [D]")
+
+
+VERS_EN_CLAIR = {"dehors": "vers le dehors", "sol": "vers le sol", "local": "vers le local sous le plancher"}
+
+
+def poser_la_liste(modele, ponts: PontsThermiques, non_chauffees: Sequence[str] = (),
+                   rangs: Optional[Dict[str, int]] = None) -> Tuple[List[str], Dict[str, float]]:
+    """Pose les ponts donnés liaison par liaison, chacun dans le U des parois de sa destination (dehors : murs
+    extérieurs ; sol : planchers sur le sol ; local : planchers sur le local), pièce par pièce. Rend (ce qu'il faut en
+    dire, le décompte en W/K : « dehors », « sol », « local », « ponts », « parois »). Lève ValueError : une règle
+    qui ne mesure rien, une destination sans paroi, une somme négative qui retirerait plus de la moitié d'un U."""
+    from rayflect.protections_solaires import degrader
+
+    parois_w_k = deperditions_des_parois(modele, non_chauffees)        # avant la pose : les parois seules
+    recoivent = {vers: _parois_qui_recoivent(modele, vers, non_chauffees) for vers in VERS}
+    aires = {vers: {piece: sum(_aire_opaque(f) for f in faces) for piece, faces in par.items()}
+             for vers, par in recoivent.items()}
+    par_piece: Dict[str, Dict[str, float]] = {vers: {} for vers in VERS}
+    details: List[str] = []
+
+    def repartir(vers: str, w_k: float, quoi: str) -> None:
+        total = sum(aires[vers].values())
+        if total <= TOLERANCE_M:
+            raise ValueError(f"ponts thermiques, {quoi} : aucune paroi {VERS_EN_CLAIR[vers]} où poser la perte"
+                             + (" (le local se donne par [local_sous_le_plancher])" if vers == "local" else ""))
+        for piece, aire in aires[vers].items():
+            par_piece[vers][piece] = par_piece[vers].get(piece, 0.0) + w_k * aire / total
+
+    for liaison in ponts.liaisons:
+        quoi = f"liaison « {liaison.nom} »"
+        if liaison.regle is None:
+            longueur, origine = liaison.longueur_m, "donnée"
+            repartir(liaison.vers, liaison.psi_w_m_k * longueur, quoi)
+        else:
+            mesures = longueurs_par_regle(modele, liaison.regle, non_chauffees, rangs, liaison.niveau,
+                                          liaison.orientations)
+            longueur = sum(mesures.values())
+            if longueur <= TOLERANCE_M:
+                raise ValueError(f"ponts thermiques, {quoi} : la règle « {liaison.regle} » ne mesure rien sur ce "
+                                 f"bâtiment ({REGLES[liaison.regle]}) ; donner longueur_m, ou retirer la liaison")
+            origine = (f"règle {liaison.regle} [D] géométrie"
+                       + (f", niveau {liaison.niveau}" if liaison.niveau is not None else "")
+                       + (f", {' '.join(liaison.orientations)}" if liaison.orientations else ""))
+            reste = 0.0
+            for piece, metres in mesures.items():
+                if aires[liaison.vers].get(piece, 0.0) > TOLERANCE_M:
+                    par_piece[liaison.vers][piece] = par_piece[liaison.vers].get(piece, 0.0) + liaison.psi_w_m_k * metres
+                else:
+                    reste += liaison.psi_w_m_k * metres
+            if reste:
+                repartir(liaison.vers, reste, quoi)
+        details.append(f"  {liaison.nom} : ψ = {_fr(liaison.psi_w_m_k, 'g')} W/m.K × {_fr(longueur)} m ({origine}) = "
+                       f"{_fr(liaison.psi_w_m_k * longueur)} W/K, {VERS_EN_CLAIR[liaison.vers]}")
+    for ponctuel in ponts.ponctuels:
+        repartir(ponctuel.vers, ponctuel.chi_w_k * ponctuel.nombre, f"pont ponctuel « {ponctuel.nom} »")
+        details.append(f"  {ponctuel.nom} : χ = {_fr(ponctuel.chi_w_k, 'g')} W/K × {ponctuel.nombre} = "
+                       f"{_fr(ponctuel.chi_w_k * ponctuel.nombre)} W/K, {VERS_EN_CLAIR[ponctuel.vers]}")
+
+    refaites: Dict[Tuple[str, float], object] = {}
+    for vers in VERS:
+        for piece, w_k in par_piece[vers].items():
+            if abs(w_k) < 1e-9:
+                continue
+            delta_u = round(w_k / aires[vers][piece], 4)
+            if delta_u == 0:
+                continue
+            for face in recoivent[vers][piece]:
+                avant = face.properties.energy.construction
+                if avant.u_factor + delta_u < (1.0 - MOITIE_DU_U) * avant.u_factor:
+                    raise ValueError(
+                        f"ponts thermiques {VERS_EN_CLAIR[vers]} : leur somme, {_fr(w_k)} W/K sur {piece}, baisserait "
+                        f"le U de {face.identifier} de {_fr(avant.u_factor, '.3f')} à "
+                        f"{_fr(avant.u_factor + delta_u, '.3f')} W/m².K ; un ψ négatif corrige des aires comptées en "
+                        f"trop, il ne retire pas plus de la moitié du U [H] : revoir les longueurs, les signes, ou la "
+                        f"convention de dimensions")
+                cle_refaite = (avant.identifier, delta_u)
+                if cle_refaite not in refaites:
+                    suffixe = f"ponts_{'m' if delta_u < 0 else ''}{int(round(abs(delta_u) * 10000))}"
+                    refaites[cle_refaite] = degrader(avant, delta_u, suffixe, "des ponts thermiques")
+                face.properties.energy.construction = refaites[cle_refaite]
+    decompte = {vers: sum(par_piece[vers].values()) for vers in VERS}
+    ponts_w_k = sum(decompte.values())
+    decompte.update(ponts=ponts_w_k, parois=parois_w_k)
+    ligne = (f"ponts thermiques donnés liaison par liaison ({len(ponts.liaisons)} linéiques, {len(ponts.ponctuels)} "
+             f"ponctuels) : {_fr(ponts_w_k, '.1f')} W/K, {_part(ponts_w_k, parois_w_k)} des pertes par l'enveloppe "
+             f"(parois {parois_w_k:.0f} W/K [D]) ; "
+             + ", ".join(f"{VERS_EN_CLAIR[v]} {_fr(decompte[v], '.1f')} W/K" for v in VERS)
+             + " ; les forfaits de la 3CL ne sont pas comptés ; " + dire_les_dimensions(ponts.dimensions))
+    return [ligne] + details, decompte

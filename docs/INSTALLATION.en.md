@@ -241,6 +241,7 @@ and is not requested again.
 | Neighbouring buildings | BD TOPO of the IGN, France | If the study asks for `voisins = true` |
 | Energy prices | Eurostat | If the study has an `[energie]` table without prices |
 | A real year, the climate of 2040 to 2049 | [Open-Meteo](https://open-meteo.com) (ERA5, CMIP6) | If the study asks for a `climat` other than the typical year; free for non-commercial use only |
+| A measured real year | [Météo-France](https://www.data.gouv.fr/datasets/donnees-climatologiques-de-base-horaires/) through data.gouv.fr (a 12 to 60 MB file per département), [NASA POWER](https://power.larc.nasa.gov) | If the study asks for `source_de_l_annee_reelle = "station"`; no account |
 
 Without a network, a study runs with coordinates, a weather file given and `voisins = false`.
 

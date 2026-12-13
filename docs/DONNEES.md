@@ -14,9 +14,58 @@ un cache hors du dépôt (`rayflect cache` dit où).
 | Bâtiments voisins et leur hauteur | BD TOPO de l'IGN, France | `environnement` |
 | Le bâtiment d'une adresse : contour, hauteur, étages, usage, date, murs mitoyens, part vitrée d'un DPE | Géocodeur de l'IGN (BAN), [RNB](https://rnb.beta.gouv.fr), BD TOPO de l'IGN, [BDNB](https://bdnb.io) du CSTB par son API ouverte, France | `io/depuis_adresse` |
 | Prix de l'électricité et du gaz | [Eurostat](https://ec.europa.eu/eurostat) | `energie` |
+| Coûts de référence de quelques mesures, seulement à la demande de l'étude : des citations, pas une base | 2 études de l'ADEME, lues le 12/12/2026 (ci-dessous) | `couts_de_reference` |
 | Carbone des matériaux | [Base Empreinte](https://base-empreinte.ademe.fr) de l'ADEME, et ICE V3 cité par l'IStructE ; les isolants, par m² et par résistance, dans les données environnementales par défaut du ministère (INIES) ; à remplacer par une FDES de la base [INIES](https://www.base-inies.fr) | `carbone` |
 | Une année réelle heure par heure, depuis 1950 | Réanalyses ERA5-Land et ERA5 de [Copernicus](https://climate.copernicus.eu), par l'API d'archives d'[Open-Meteo](https://open-meteo.com) | `io/climats` |
 | Le climat de 2040 à 2049 | 7 modèles CMIP6 HighResMIP, par l'API climatique d'[Open-Meteo](https://open-meteo.com) | `io/climats` |
+| Une année réelle mesurée, heure par heure (`source_de_l_annee_reelle = "station"`) | Données climatologiques de base horaires de [Météo-France](https://www.data.gouv.fr/datasets/donnees-climatologiques-de-base-horaires/) à la station la plus proche, complétées par l'API horaire de [NASA POWER](https://power.larc.nasa.gov) (partage direct / diffus, rayonnement du ciel, nébulosité) | `io/annee_mesuree` |
+
+**Les coûts de référence sont des citations, pas une base redistribuée.** Rayflect ne suppose aucun coût ; une étude
+peut en demander, mesure par mesure, dans `[scenario.cout] prix_de_reference = { mesure = quantité }`, la quantité
+étant celle de l'étude (m² d'isolant posé, fenêtres, installations, kWc). Les 2 études d'où ils viennent ne sont pas
+sous licence ouverte : seules quelques valeurs en sont reprises, au titre de la courte citation (code de la propriété
+intellectuelle, art. L122-5), chacune avec son titre, son éditeur, son année, son tableau et sa page ; aucun tableau
+n'est recopié en entier, aucun texte des études non plus. Les valeurs elles-mêmes ne sont pas reproduites ici :
+elles se lisent dans les études, au tableau et à la page donnés, et le compte rendu d'une étude cite celles qu'elle
+a demandées.
+
+| Mesure (clé) | Unité du prix | Où le lire | Année des prix, taxes |
+|---|---|---|---|
+| Isolation des murs par l'extérieur (`isolation_murs_par_l_exterieur_m2`) | par m² d'isolant posé ; quartile bas, médiane, quartile haut | ADEME 2018, tableau 4, p. 18 | 2018, HT |
+| Isolation des murs par l'intérieur (`isolation_murs_par_l_interieur_m2`) | par m² d'isolant posé ; quartile bas, médiane, quartile haut | id. | 2018, HT |
+| Combles perdus (`isolation_combles_perdus_m2`) | par m² d'isolant posé ; quartile bas, médiane, quartile haut | id. | 2018, HT |
+| Rampants (`isolation_rampants_m2`) | par m² d'isolant posé ; quartile bas, médiane, quartile haut | id. | 2018, HT |
+| Plancher bas (`isolation_plancher_bas_m2`) | par m² d'isolant posé ; quartile bas, médiane, quartile haut | id. | 2018, HT |
+| Fenêtre (`fenetres`) | par fenêtre posée ; quartile bas, médiane, quartile haut | ADEME 2018, tableau 17, p. 30 | 2018, HT |
+| Ventilation simple flux (`ventilation_simple_flux`) | par installation ; quartile bas, médiane, quartile haut | ADEME 2018, tableau 21, p. 34 | 2018, HT |
+| Ventilation hygro B (`ventilation_hygro_b`) | par installation ; quartile bas, médiane, quartile haut | id. | 2018, HT |
+| Ventilation double flux (`ventilation_double_flux`) | par installation ; quartile bas, médiane, quartile haut | id. | 2018, HT |
+| Pompe à chaleur air-eau (`pompe_a_chaleur_air_eau`) | par installation ; quartile bas, médiane, quartile haut | ADEME 2018, tableau 11, p. 24 | 2018, HT |
+| Photovoltaïque sur toiture de 36 à 100 kWc, en injection (`photovoltaique_toiture_36_a_100_kwc`) | par kWc ; une seule valeur | ADEME 2024, graphique 29, p. 43 | 2022, HT |
+| Photovoltaïque résidentiel de 3 kWc surimposé (`photovoltaique_surimpose_3_kwc`) | par kWc ; une seule valeur | ADEME 2024, tableau 5, p. 40 | 2022, TTC |
+| Photovoltaïque résidentiel de 9 kWc surimposé (`photovoltaique_surimpose_9_kwc`) | par kWc ; une seule valeur | id. | 2022, TTC |
+| PAC eau glycolée-eau sur sonde verticale, 7 à 8 kW thermiques (`pompe_a_chaleur_geothermique_sondes`) | par installation ; une seule valeur | ADEME 2024, graphiques 91, p. 115 | 2022, HT |
+
+- ADEME 2018 : ADEME, I Care & Consult, EP, EMENDA, « Rénovation énergétique des logements : étude des prix »,
+  rapport de synthèse, 47 p. ; le rapport se cite en 2018, la copie lue a été mise en ligne en 2019
+  ([copie lue](https://www.precarite-energie.org/wp-content/uploads/2019/11/renovation-energetique-logements-etude-prix-2019.pdf)).
+  Des gestes de rénovation de ménages recueillis en 2018 : l'habitat individuel, moins de 5 % de collectif (p. 15).
+  « Tous les prix s'entendent en hors taxe » (p. 12), ce que les tableaux ne répètent pas ; les prix de l'isolation
+  sont redressés par l'indice IPEA au 2e trimestre 2018 (p. 15).
+- ADEME 2024 : ADEME, « Évolution des coûts des énergies renouvelables et de récupération en France entre 2012 et
+  2022 », rapport final, édition 2024, 188 p.
+  ([copie lue](https://images.connaissancedesenergies.org/articles/pdf-actualites/evolution-cout-energies-renouvelables-et-recuperation-entre-2012-2022-rapport-final-web.pdf)),
+  euros courants de 2022. Les valeurs de 2022 du photovoltaïque sont celles de 2020 extrapolées par l'ADEME (p. 40
+  et 44).
+
+Le retour sort en fourchette : bas avec le quartile bas, haut avec le quartile haut ; une valeur seule ne s'élargit
+pas. **Les prix ne sont pas actualisés** : aucune des 2 études ne donne de coefficient pour les porter à une autre
+année, et Rayflect n'en suppose aucun ; ils sont comparés tels quels aux prix de l'énergie de l'étude (Eurostat, ou
+ceux donnés). Une référence relevée sur des logements, demandée pour un autre usage, est acceptée et dite empruntée
+[H], comme les ponts thermiques hors logement. Aucune source publique n'a été trouvée (recherche du 12/12/2026) pour
+les protections solaires (brise-soleil, BSO, stores, volets, casquettes, lames), le toit frais, la végétation et les
+arbres, le triple vitrage, ni pour le tertiaire mesure par mesure : pour elles, Rayflect refuse `prix_de_reference` et
+demande le coût (`investissement_eur`). Exemple : [exemples/couts_de_reference](../exemples/couts_de_reference/LISEZMOI.md).
 
 Le géocodeur et la BD TOPO de l'IGN, le RNB et la BDNB du CSTB sont publiés sous la Licence Ouverte 2.0 (Etalab) :
 un bâtiment écrit depuis eux les cite, avec la date de la demande ; le compte rendu de `rayflect releve --adresse`
@@ -121,3 +170,36 @@ départagent. Les données d'Open-Meteo sont sous licence CC BY 4.0, **gratuites
 usage commercial demande un abonnement à Open-Meteo. L'API gratuite limite aussi le volume par heure : un climat futur
 demande les données quotidiennes de 7 modèles sur 25 ans, ce qui en consomme une grande part. Chaque réponse est
 gardée en cache ; si l'API refuse, attendre une heure.
+
+Une année réelle peut aussi venir de mesures, sans compte ni clé : `[lieu] source_de_l_annee_reelle = "station"`
+prend l'année de `climat = 2022` à la station Météo-France la plus proche du lieu, dans son département, à moins de
+25 km [H], qui mesure la température, l'humidité, le vent et le rayonnement global cette année-là. Ces mesures sont
+sous la Licence Ouverte 2.0 (Etalab). Le partage du global entre direct et diffus, recalé sur le global mesuré, le
+rayonnement du ciel et la nébulosité viennent de NASA POWER, sous licence CC BY 4.0 ; POWER demande d'être cité (le
+projet POWER du centre de recherche Langley de la NASA, financé par la NASA Earth Science Division, avec la version des
+données et la date) [S : power.larc.nasa.gov/docs/referencing, lu le 12/12/2026]. **Non vérifié** : POWER n'écrit pas
+en toutes lettres que l'usage commercial est permis, ni le contraire. Le compte rendu dit la station, sa distance, son
+altitude et celle du lieu, les stations plus proches écartées et pourquoi, et les heures manquantes comblées
+(interpolées sur 3 h au plus, sinon prises à POWER) ; au-delà de 2 % d'heures manquantes [H], la station est écartée.
+Le fichier de Météo-France (12 à 60 Mo par département et par période) est trouvé par l'API de data.gouv.fr et gardé en
+cache. Cette clé ne vaut que pour une année donnée par son numéro : `"ete_le_plus_chaud"`, `"futur"` et `"futur_chaud"`
+restent sur Open-Meteo, gratuit pour un usage non commercial seulement, et le compte rendu le dit. Une station voit son
+terrain, souvent un aéroport : en 2022, les degrés-heures au-dessus de 26 °C de l'air extérieur valent 3 537 °C.h à
+Mérignac contre 3 448 par Open-Meteo pour Bordeaux, 2 250 à Entzheim contre 1 102 pour Strasbourg, 5 073 à Marignane
+contre 3 094 pour Marseille, où la station de Marseille-Observatoire, sans rayonnement, en mesure 3 746 [M :
+`verification/annee_mesuree.py`, 12/12/2026].
+
+En option, `[lieu] temperature_a_la_station_la_plus_proche = true` (avec `source_de_l_annee_reelle = "station"`
+seulement, refusée sinon) prend la température de l'air à la station Météo-France la plus proche qui la mesure, même
+sans rayonnement, dans le même département et à moins de 25 km ; le reste (humidité, vent, pression, rayonnement) vient
+toujours de la station complète. La rosée de la station complète est gardée et l'humidité relative recalculée (100 % au
+plus) ; le rayonnement du ciel de NASA POWER n'est pas recalé. Une station de température qui manque plus de 10 % des
+heures de l'année [H] est écartée et la suivante prise ; ses trous sont comblés par la station complète décalée de
+l'écart moyen de la même heure. Le compte rendu dit la station, sa distance, son altitude, l'écart d'altitude avec le
+lieu et sa part de bâti dans le km² centré sur elle (BD TOPO, gardée en cache), et rappelle qu'une station de centre
+peut être dans un parc et que l'îlot de chaleur du bâtiment n'est pas corrigé. Sans la clé, rien ne change. Mesuré sur
+6 villes de 2020 à 2024, la station de centre est plus chaude que celle de périphérie de 0,7 à 1,2 °C les nuits d'été ;
+le jour, l'écart dépend de son site (parc, jardin, brise de mer) : de +26 % à -25 % de degrés-heures au-dessus de
+26 °C. À Bordeaux en 2022, la température de Bordeaux-Paulin au lieu de Mérignac donne 23 % d'inconfort d'été et 17 %
+de froid en plus, 7 % de chauffage en moins dans `exemples/volets_roulants` [M :
+`verification/ilot_de_chaleur/LISEZMOI.md`, 12/12/2026].

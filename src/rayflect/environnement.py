@@ -70,6 +70,36 @@ def telecharger(latitude: float, longitude: float, rayon_m: float = 150.0, delai
         return json.loads(reponse.read().decode("utf-8"))
 
 
+def part_batie(latitude: float, longitude: float, demi_cote_m: float = 500.0, delai_s: float = 60.0) -> float:
+    """La part du carré de côté 2 × demi_cote_m centré sur le point couverte par les bâtiments de la BD TOPO (emprises
+    réunies, hauteur connue ou non), de 0 à 1. Lue page par page : un km² de centre-ville dépasse 2 000 bâtiments.
+    Ni la voirie ni les sols imperméables ne comptent : ce n'est pas une classe de zone climatique locale."""
+    from shapely.geometry import box
+    from shapely.ops import unary_union
+
+    sud, ouest, nord, est = _emprise_en_degres(latitude, longitude, demi_cote_m)
+    formes, debut, page = [], 0, 1000
+    while True:
+        requete = urllib.parse.urlencode({
+            "SERVICE": "WFS", "VERSION": "2.0.0", "REQUEST": "GetFeature", "TYPENAMES": COUCHE,
+            "OUTPUTFORMAT": "application/json", "SRSNAME": "EPSG:4326", "COUNT": str(page), "STARTINDEX": str(debut),
+            "BBOX": f"{sud:.6f},{ouest:.6f},{nord:.6f},{est:.6f},urn:ogc:def:crs:EPSG::4326"})
+        with urllib.request.urlopen(f"{SERVICE}?{requete}", timeout=delai_s) as reponse:
+            lus = json.loads(reponse.read().decode("utf-8")).get("features", [])
+        for element in lus:
+            g = element.get("geometry") or {}
+            polygones = [g.get("coordinates")] if g.get("type") == "Polygon" else g.get("coordinates") or []
+            for polygone in polygones:
+                if polygone and len(polygone[0]) >= 4:
+                    forme = Polygon([vers_metres(p[1], p[0], latitude, longitude) for p in polygone[0]])
+                    formes.append(forme if forme.is_valid else forme.buffer(0))
+        if len(lus) < page:
+            break
+        debut += page
+    carre = box(-demi_cote_m, -demi_cote_m, demi_cote_m, demi_cote_m)
+    return unary_union(formes).intersection(carre).area / carre.area if formes else 0.0
+
+
 def lire(geojson: dict, latitude_site: float, longitude_site: float) -> Tuple[List[Voisin], List[str]]:
     """(voisins, manques). Un bâtiment sans hauteur ni nombre d'étages est écarté, et compté dans les manques."""
     voisins, sans_hauteur = [], 0

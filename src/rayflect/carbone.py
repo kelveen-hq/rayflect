@@ -121,6 +121,7 @@ NON_CHIFFRES = {"arbre": "une plantation", "grimpante": "une plantation", "toit"
                 "mur_vegetal": "les modules, leur substrat et leur arrosage : donner carbone_kg, d'après la FDES du fabricant",
                 "ouvrants": "aucun matériau ajouté", "ventilation": "une machine", "mur_trombe": "le mur Trombe",
                 "sondes": "les sondes", "apport_horaire": "un apport calculé ailleurs",
+                "consigne_horaire": "un réglage du thermostat : rien d'ajouté",
                 "capteur_solaire_a_air": "la tôle, la lame d'air et le ventilateur : donner carbone_kg, d'après une FDES",
                 "fermeture": "une fermeture que le bâtiment a déjà : rien d'ajouté",
                 "store_toile": "la toile et son mécanisme : donner carbone_kg, d'après une FDES"}

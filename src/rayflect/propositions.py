@@ -214,7 +214,20 @@ def proposer(etude_, sortie, reglages: Reglages, calculer: Callable, element: Ca
     """Cherche les mesures qui tiennent les objectifs. Écrit propositions.json et propositions.txt dans `sortie`."""
     sortie = Path(sortie)
     reference = fabrique("tel quel", [], {})
-    seules = [(c,) for c in reglages.mesures]
+    from rayflect import hypotheses as hyp
+
+    # Une mesure qui changerait une paroi commune quand l'étude donne ses parois par [[parois.paroi]] est écartée :
+    # elle ne toucherait pas les parois données (hypotheses.conflits_du_scenario).
+    ecartees = {c: hyp.conflits_du_scenario(etude_.parois, dict(PAR_CLE[c].parois)) for c in reglages.mesures}
+    # Et une mesure qui toucherait les baies données une par une sans le pouvoir (Etude.conflits_des_baies).
+    if hasattr(etude_, "conflits_des_baies"):
+        for c in reglages.mesures:
+            ecartees[c] = ecartees[c] + etude_.conflits_des_baies(dict(PAR_CLE[c].parois),
+                                                                  [element(e) for e in PAR_CLE[c].elements])
+    ecartees = {c: raison for c, raison in ecartees.items() if raison}
+    for c, raison in ecartees.items():
+        dire(f"propositions : « {PAR_CLE[c].nom} » écartée : {' ; '.join(raison)}")
+    seules = [(c,) for c in reglages.mesures if c not in ecartees]
     dire(f"propositions : {len(seules)} mesures seules d'abord")
     bilan = calculer(dataclasses.replace(etude_, scenarios=[reference] + [scenario(c, element, fabrique) for c in seules]),
                      sortie / "mesures_seules")
@@ -230,6 +243,8 @@ def proposer(etude_, sortie, reglages: Reglages, calculer: Callable, element: Ca
         rangees = ranger(evaluees, reglages.objectifs)
     rendu = {"objectifs": reglages.objectifs, "propositions": rangees,
              "tiennent_tout": [e["nom"] for e in rangees if e["tenus"] == e["objectifs"]]}
+    if ecartees:
+        rendu["ecartees"] = {PAR_CLE[c].nom: raison for c, raison in ecartees.items()}
     sortie.mkdir(parents=True, exist_ok=True)
     (sortie / "propositions.json").write_text(json.dumps(rendu, indent=2, ensure_ascii=False), encoding="utf-8")
     (sortie / "propositions.txt").write_text(presenter(rendu), encoding="utf-8")
@@ -262,4 +277,5 @@ def presenter(rendu: dict) -> str:
                   "chauffage qu'une mesure d'été ajoute, le carbone de ses matériaux")
     lignes.append("  - la palette et ses réglages sont des mesures courantes [H] (rayflect.propositions.PALETTE) : à "
                   "ajuster au projet, puis à rejouer en scénarios détaillés")
+    lignes += [f"  - écartée : « {nom} », {' ; '.join(raisons)}" for nom, raisons in rendu.get("ecartees", {}).items()]
     return "\n".join(lignes)

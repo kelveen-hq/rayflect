@@ -1,0 +1,55 @@
+# Des coûts de référence publiés, demandés mesure par mesure : le retour sur investissement sort en fourchette.
+#
+# LE BÂTIMENT : une maison de 2 niveaux à Bordeaux, 10 × 8 m, construite entre 1975 et 1988, chauffée au gaz, l'année
+# type de PVGIS. 3 scénarios : tel quel, les murs isolés par l'extérieur, et les murs et les combles isolés.
+#
+#     rayflect etude exemples/couts_de_reference/etude.toml
+#
+# LES COÛTS (rayflect.couts_de_reference) : Rayflect n'en suppose aucun. Ceux-ci sont DEMANDÉS par l'étude, dans
+# [scenario.cout] prix_de_reference : des prix publiés par l'ADEME (prix de 2018, HT, des logements, surtout des
+# maisons), cités avec leur tableau et leur page, NON ACTUALISÉS. La QUANTITÉ est celle de l'étude, dans l'unité de la
+# mesure (m² d'isolant posé, fenêtres, installations, kWc) : Rayflect ne la lit pas dans le modèle. Le compte rendu
+# dit la source, l'année des prix, les taxes et le périmètre de chacun.
+
+usage = "logement"
+periode = "1975_1988"
+ombres_tous_les_n_jours = 30        # 1 pour un calcul plus fin des ombres
+
+[lieu]
+latitude = 44.841
+longitude = -0.570
+
+[batiment]
+longueur_m = 10.0
+largeur_m = 8.0
+niveaux = 2
+hauteur_d_etage_m = 2.7
+vitrage_m2 = { S = 10.0, N = 4.0, E = 3.0, O = 3.0 }
+
+[energie]
+chauffage = "gaz"                   # le prix du kWh : celui d'Eurostat, sauf prix_chauffage_eur_kwh
+
+[[scenario]]
+nom = "tel quel"
+
+# 14 cm d'isolant par l'extérieur. La quantité : 2 niveaux de 2,7 m sur 36 m de pourtour, moins 20 m² de baies, soit
+# 174 m² d'isolant posé [D, depuis le modèle ; à remplacer par le métré du projet].
+[[scenario]]
+nom = "murs isolés"
+[scenario.parois]
+isolation_des_murs = "exterieure"
+isolant_des_murs_cm = 14
+[scenario.cout]
+prix_de_reference = { isolation_murs_par_l_exterieur_m2 = 174 }
+duree_de_vie_ans = 30               # [H] valeur de l'exemple, pas de Rayflect
+
+# Les mêmes murs, et 30 cm d'isolant dans les combles perdus : 80 m² de plancher sous le toit.
+[[scenario]]
+nom = "murs et combles"
+[scenario.parois]
+isolation_des_murs = "exterieure"
+isolant_des_murs_cm = 14
+isolant_du_toit_cm = 30
+[scenario.cout]
+prix_de_reference = { isolation_murs_par_l_exterieur_m2 = 174, isolation_combles_perdus_m2 = 80 }
+duree_de_vie_ans = 30               # [H] valeur de l'exemple

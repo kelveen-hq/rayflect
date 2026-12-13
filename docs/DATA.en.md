@@ -12,9 +12,23 @@ outside the repository (`rayflect cache` says where).
 | Neighbouring buildings and their height | IGN's BD TOPO, France | `environnement` |
 | The building at an address: footprint, height, storeys, use, date, party walls | IGN geocoder (BAN), [RNB](https://rnb.beta.gouv.fr), IGN's BD TOPO, CSTB's [BDNB](https://bdnb.io) open API, France | `io/depuis_adresse` |
 | Electricity and gas prices | [Eurostat](https://ec.europa.eu/eurostat) | `energie` |
+| Reference costs of a few measures, only when the study asks for them: quotations, not a database | 2 ADEME studies, read on 12/12/2026 (below) | `couts_de_reference` |
 | Carbon of materials | ADEME's [Base Empreinte](https://base-empreinte.ademe.fr), and ICE V3 cited by the IStructE; insulation, per m² and per unit of thermal resistance, from the ministry's default environmental data (INIES); to be replaced by an EPD from the [INIES](https://www.base-inies.fr) database | `carbone` |
 | A real year, hour by hour, since 1950 | ERA5-Land and ERA5 reanalyses from [Copernicus](https://climate.copernicus.eu), through the [Open-Meteo](https://open-meteo.com) archive API | `io/climats` |
 | The climate of 2040 to 2049 | 7 CMIP6 HighResMIP models, through the [Open-Meteo](https://open-meteo.com) climate API | `io/climats` |
+| A measured real year, hour by hour (`source_de_l_annee_reelle = "station"`) | [Météo-France](https://www.data.gouv.fr/datasets/donnees-climatologiques-de-base-horaires/) basic hourly climatological data at the nearest station, completed by the [NASA POWER](https://power.larc.nasa.gov) hourly API (direct / diffuse split, sky radiation, cloud cover) | `io/annee_mesuree` |
+
+**Reference costs are quotations, not a redistributed database.** Rayflect assumes no cost; a study may ask for
+some, measure by measure, in `[scenario.cout] prix_de_reference = { measure = quantity }`, the quantity being the
+study's own (m² of insulation laid, windows, installations, kWp). The 2 ADEME studies they come from are not under an
+open licence: only a few values are taken, as short quotations (French intellectual property code, art. L122-5), each
+with its title, publisher, year, table and page; no table is copied whole. They are listed in
+[DONNEES.md](DONNEES.md) (in French): insulation, windows, ventilation, air-to-water heat pump (2018 prices, excluding
+VAT, houses), rooftop and residential photovoltaics and a ground-source heat pump (2022 prices). The payback then
+comes out as a range (lower quartile, median, upper quartile). Prices are not updated to another year: neither study
+gives a coefficient, and Rayflect assumes none. A reference measured on dwellings, asked for another use, is accepted
+and said to be borrowed [H]. No public source was found for solar shading, cool roofs, vegetation, triple glazing or
+non-residential buildings measure by measure: for them, the cost must be given (`investissement_eur`).
 
 A given weather file (`meteo = "file.epw"`) replaces PVGIS: a nearby station, an engineering firm's file. The limits
 of a typical year are written in the roadmap, branch 0.
@@ -40,3 +54,35 @@ shading set themselves apart. Open-Meteo data are under the CC BY 4.0 licence, *
 commercial use requires an Open-Meteo subscription. The free API also limits volume per hour: a future climate requests
 the daily data of 7 models over 25 years, which uses a large share of it. Each response is cached; if the API refuses,
 wait an hour.
+
+A real year can also come from measurements, with no account or key: `[lieu] source_de_l_annee_reelle = "station"`
+takes the year of `climat = 2022` from the Météo-France station nearest the place, in its département, within 25 km
+[H], that measures temperature, humidity, wind and global radiation that year. These measurements are under the Licence
+Ouverte 2.0 (Etalab). The split of global radiation into direct and diffuse, rescaled to the measured global, the sky
+radiation and the cloud cover come from NASA POWER, under the CC BY 4.0 licence; POWER asks to be cited (the POWER
+project of NASA's Langley Research Center, funded by the NASA Earth Science Division, with the data version and the
+date) [S: power.larc.nasa.gov/docs/referencing, read on 12/12/2026]. **Not verified**: POWER does not state in so many
+words that commercial use is allowed, nor the opposite. The report states the station, its distance, its altitude and
+the place's, the nearer stations set aside and why, and the missing hours filled (interpolated over 3 h at most,
+otherwise taken from POWER); above 2 % missing hours [H], the station is set aside. The Météo-France file (12 to 60 MB
+per département and period) is found through the data.gouv.fr API and cached. This key only applies to a year given by
+its number: `"ete_le_plus_chaud"`, `"futur"` and `"futur_chaud"` stay on Open-Meteo, free for non-commercial use only,
+and the report says so. A station sees its own surroundings, often an airport: in 2022, the outdoor degree-hours above
+26 °C are 3,537 °C.h at Mérignac against 3,448 from Open-Meteo for Bordeaux, 2,250 at Entzheim against 1,102 for
+Strasbourg, 5,073 at Marignane against 3,094 for Marseille, where the Marseille-Observatoire station, without
+radiation, measures 3,746 [M: `verification/annee_mesuree.py`, 12/12/2026].
+
+As an option, `[lieu] temperature_a_la_station_la_plus_proche = true` (with `source_de_l_annee_reelle = "station"`
+only, refused otherwise) takes the air temperature from the nearest Météo-France station that measures it, even
+without radiation, in the same département and within 25 km; the rest (humidity, wind, pressure, radiation) still
+comes from the complete station. The complete station's dew point is kept and the relative humidity recalculated (at
+most 100 %); NASA POWER's sky radiation is not rescaled. A temperature station missing more than 10 % of the year's
+hours [H] is set aside and the next one taken; its gaps are filled from the complete station shifted by the mean
+difference at the same hour. The report states the station, its distance, its altitude, the altitude difference with
+the place and its built share in the km² around it (BD TOPO, cached), and recalls that a city-centre station may stand
+in a park and that the building's own heat island is not corrected. Without the key, nothing changes. Measured in 6
+cities from 2020 to 2024, the city-centre station is 0.7 to 1.2 °C warmer than the outlying one on summer nights; by
+day, the difference depends on its site (park, garden, sea breeze): from +26 % to -25 % of degree-hours above 26 °C.
+In Bordeaux in 2022, the temperature of Bordeaux-Paulin instead of Mérignac gives 23 % more summer discomfort, 17 %
+more cooling and 7 % less heating in `exemples/volets_roulants` [M: `verification/ilot_de_chaleur/LISEZMOI.md`,
+12/12/2026].

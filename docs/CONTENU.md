@@ -22,8 +22,11 @@ heure par heure. Il ne chiffre aucun dispositif.
 **Avec qui il parle.** Il lit un fichier d'étude TOML, une maquette IFC, des plans DXF, quelques chiffres, ou un
 bâtiment au format du bâtiment commun, version 1 (`io/lecture_batiment_commun.py`, provenance gardée champ par
 champ). Un programme extérieur peut lui donner l'effet d'un produit, heure par heure, en watts (élément
-`apport_horaire`, un CSV). Il rend `resultats.json`, décrit par `resultats.schema.json`, et un CSV des températures horaires par scénario. Il demande ses données à des
-services publics (PVGIS, IGN et BD TOPO, Eurostat, Open-Meteo) et les garde dans un cache hors du dépôt ; ses
+`apport_horaire`, un CSV). Les mesures horaires d'une station de site deviennent un fichier EPW entier, complété hors
+des dates mesurées par l'année réelle d'ERA5, le calage de l'heure contrôlé par le midi solaire
+(`io/meteo_mesuree.py`, `ecrire`) ; une étude le cite par `[lieu] meteo = "fichier.epw"`, comme tout fichier météo
+donné. Il rend `resultats.json`, décrit par `resultats.schema.json`, et un CSV des températures horaires par scénario. Il demande ses données à des
+services publics (PVGIS, IGN et BD TOPO, Eurostat, Open-Meteo, Météo-France, NASA POWER) et les garde dans un cache hors du dépôt ; ses
 facteurs de carbone, lus dans la Base Empreinte de l'ADEME et dans ICE, sont écrits dans le code avec leur source.
 
 **Le carbone de ce qu'on construit compte aussi.** Chaque scénario dit le carbone des matériaux qu'il ajoute
@@ -34,7 +37,12 @@ matériau bas carbone, de réemploi ou biosourcé (table `[carbone]`, ou `carbon
 **Le retour en euros, sur ses propres coûts.** Un scénario qui porte son coût (`[scenario.cout]` : investissement,
 entretien, durée de vie) rend, face au premier, la dépense d'énergie évitée par an et le délai de retour simple, à côté
 du retour carbone ; la valeur actuelle nette s'y ajoute quand l'étude donne son taux d'actualisation et la dérive du
-prix de l'énergie. Rayflect ne suppose aucun coût, aucun taux, aucune dérive : sans coût saisi, rien ne sort.
+prix de l'énergie. Rayflect ne suppose aucun coût, aucun taux, aucune dérive : sans coût saisi, rien ne sort. Des
+coûts de référence publiés par l'ADEME se demandent mesure par mesure (`prix_de_reference`, avec la quantité que
+l'étude donne) : le retour sort alors en fourchette, avec la source, l'année des prix (2018 ou 2022, non actualisés),
+les taxes et le périmètre de chacun ; hors logement, la référence est dite empruntée [H] ; une protection solaire,
+le toit frais, la végétation ou le triple vitrage n'en ont pas, faute de source publique, et leur coût se demande
+([exemples/couts_de_reference](../exemples/couts_de_reference/LISEZMOI.md)).
 
 **Partir du besoin.** Au lieu d'écrire les scénarios, on peut donner ses objectifs (pas plus de 350 degrés-heures,
 assez de lumière, pas plus de 5 % de chauffage en plus, un plafond de carbone) : `rayflect proposer` essaie les
@@ -108,16 +116,17 @@ Une étude tient dans un fichier TOML, qu'on peut rejouer et partager. Son forma
 | Un scénario peut... | Type d'élément |
 |---|---|
 | poser une protection solaire | `casquette`, `joues`, `lames_horizontales`, `lames_verticales`, `lames_saisonnieres`, `lames_pilotees`, `bso`, `balcon` (et, sur demande, le pont thermique de sa dalle : `psi_w_m_k` ou `isolation_du_mur`), `store_toile` (store banne ou vertical en toile) |
-| tenir compte des fermetures que le bâtiment a déjà, et de la façon dont les occupants les manœuvrent : volet roulant, volet battant, persienne, store vénitien extérieur, store intérieur ; fermées la nuit (résistance ajoutée de la 3CL), le jour à la chaleur, une part des jours ou des baies ([exemples/volets_roulants](../exemples/volets_roulants/LISEZMOI.md)) | `fermeture` |
+| tenir compte des fermetures que le bâtiment a déjà, et de la façon dont les occupants les manœuvrent : volet roulant, volet battant, persienne, store vénitien extérieur, store intérieur ; fermées la nuit (résistance ajoutée de la 3CL), le jour à la chaleur, une part des jours ou des baies, ou à toute heure (`en_permanence`) ; par orientation, par niveau ou par baie donnée ([exemples/volets_roulants](../exemples/volets_roulants/LISEZMOI.md)) | `fermeture` |
 | planter | `arbre`, `pergola`, `grimpante`, `mur_vegetal` (des modules plantés devant les murs pleins) |
 | changer la toiture | `toit` (toit frais : absorption solaire, émissivité, état neuf, vieilli ou entretenu ; le froid évité, le chauffage en plus et le net de l'année, [exemples/toit_frais](../exemples/toit_frais/LISEZMOI.md)), `photovoltaique` (à plat, en rangées inclinées ou est-ouest ; production heure par heure, part consommée sur place et surplus) |
-| changer le vitrage d'une façade ou les parois | `facade`, et la table `[scenario.parois]` |
+| changer le vitrage d'une façade ou les parois | `facade`, et la table `[scenario.parois]` ; les baies se donnent aussi une par une dans l'étude (`[[batiment.baie]]` : niveau, taille, allège, position, vitrage propre), et les protections se posent par niveau ou par baie ; un bâtiment décrit par ses chiffres prend une hauteur par niveau, un toit à 2 pans sur des combles chauffés (`[batiment.toit]`) et des châssis de toit |
 | ouvrir les fenêtres autrement, chaque jour ou 1 nuit sur 2 (`assiduite`), comme les occupants mesurés (`part_des_occupants`), avec leur type d'ouvrant (`type_d_ouvrant`) ; `loi`, à l'essai : la part trouvée ouverte selon la température du dehors (`haldi_robinson_2009`), traduite en aire ouverte, surestime l'air d'hiver (chauffage de +18 à +79 % sur l'étude du guide selon l'ouvrant), ou selon la température de la pièce et du dehors (`rijal_2008`, bureaux, jouée dans EnergyPlus à chaque pas de temps) | `ouvrants` |
 | changer la ventilation mécanique | `ventilation` |
 | préchauffer l'air neuf par un capteur solaire à air en façade, tôle perforée, ou pleine à l'essai (son efficacité d'échange est supposée, aucune mesure indépendante lue : la donner d'après un essai) (calculé heure par heure après le calcul du bâtiment : chauffage évité, part du besoin, chaleur non utilisée, ventilateur, comparé à la double flux dans [exemples/capteur_solaire_a_air](../exemples/capteur_solaire_a_air/LISEZMOI.md)) | `capteur_solaire_a_air` |
 | transformer une allège en mur Trombe | `mur_trombe` |
 | poser un champ de sondes géothermiques sur ses besoins | `sondes` |
-| recevoir la chaleur d'un calcul fait ailleurs | `apport_horaire` |
+| recevoir la chaleur d'un calcul fait ailleurs, ou la puissance de chauffage mesurée (`niveau`, `part_radiative`) | `apport_horaire` |
+| rejouer une température mesurée : la consigne de chauffage heure par heure, lue dans un fichier, par niveau si besoin | `consigne_horaire` |
 | allumer un appareil à heures fixes : un four le soir, des machines en journée | `appareil` |
 
 ## Les modules
@@ -127,11 +136,11 @@ Une étude tient dans un fichier TOML, qu'on peut rejouer et partager. Son forma
 | `io/lecture_ifc` | Relevé d'une maquette IFC : site, nord, niveaux, baies orientées, et ce qui manque |
 | `io/lecture_dxf` | Le même relevé depuis des plans DXF, un par niveau ; hauteurs et nord à donner |
 | `io/releve_vers_honeybee` | Du relevé à un bâtiment calculable : un volume par niveau, les baies reposées sur leurs murs |
-| `hypotheses` | Usage, aération, chauffage, climatisation et parois (isolant, vitrage, inertie), chaque valeur avec son origine |
+| `hypotheses` | Usage, aération, chauffage, climatisation et parois (isolant, vitrage, inertie), chaque valeur avec son origine ; ou des parois décrites couche par couche (`[[parois.paroi]]`, de l'intérieur vers le dehors), pour tout le bâtiment ou par orientation et par niveau, leur U recalculé dit à côté de celui de la source, et l'absorption solaire des faces intérieures |
 | `horloge` | L'heure des occupants : heure légale (heure d'été comprise) et jours fériés français, la météo et le soleil restant à l'heure normale |
 | `energie` | Des besoins à l'énergie achetée, au CO2 et aux euros ; prix moyens d'Eurostat, ou ceux qu'on donne |
 | `protections_solaires` | Casquette, joues, lames horizontales et verticales, lames à 2 positions, lames pilotées, BSO, balcon et le pont thermique de sa dalle |
-| `ponts_thermiques` | Comptés par défaut depuis le 10/12/2026 (`ponts_thermiques = false` rend l'ancien calcul), les ponts thermiques de liaison de la 3CL-DPE 2021 : ψ selon l'isolation, longueurs lues sur la géométrie, refends seulement si le nombre de logements est donné, ψ empruntés [H] hors logement ([exemples/ponts_thermiques](../exemples/ponts_thermiques/LISEZMOI.md)) |
+| `ponts_thermiques` | Comptés par défaut depuis le 10/12/2026 (`ponts_thermiques = false` rend l'ancien calcul), les ponts thermiques de liaison de la 3CL-DPE 2021 : ψ selon l'isolation, longueurs lues sur la géométrie, refends seulement si le nombre de logements est donné, ψ empruntés [H] hors logement ([exemples/ponts_thermiques](../exemples/ponts_thermiques/LISEZMOI.md)) ; ou, d'après une étude de ponts, une liste de liaisons (ψ × longueur donnée ou mesurée par une règle : planchers, angles, tour des baies...) et de ponts ponctuels (χ), vers le dehors, le sol ou le local sous le plancher, dans une convention de dimensions dite ; elle remplace les forfaits |
 | `fermetures` | Les fermetures existantes (volets, persiennes, stores) et les stores en toile : une baie à 2 états, ouverte ou fermée, heure par heure, selon les occupants ; la lumière du jour suit l'état de chaque heure |
 | `bso_occupants` | Des BSO manœuvrés par une population d'occupants tirée de la littérature |
 | `lumiere` | Lumière du jour au centre et à 1 m de la baie : autonomie à 300 lux, excès au-dessus de 2 000 et 3 000 lux, éblouissement (indice DGI au-dessus de 22) |
@@ -140,6 +149,7 @@ Une étude tient dans un fichier TOML, qu'on peut rejouer et partager. Son forma
 | `cache` | Où se rangent la météo et les cartes téléchargées, hors du dépôt ; un fichier s'y écrit d'un coup, et seulement s'il change |
 | `lieu` | Le lieu de l'étude depuis une adresse (géocodeur de l'IGN), avant des coordonnées, avant la position de la maquette |
 | `io/meteo` | L'année type de PVGIS pour ce lieu, contrôlée et réparée avant tout calcul |
+| `io/meteo_mesuree` | Un fichier météo écrit depuis les mesures horaires d'une station de site (horodatage en début ou en fin d'heure, direct tiré du global et du diffus, ciel mesuré ou recalculé), complété par l'année réelle d'ERA5 hors des mesures ; le contrôle du calage de l'heure par le midi solaire |
 | `environnement` | Les bâtiments voisins de la BD TOPO de l'IGN, transformés en masques |
 | `vegetation` | Arbres, pergola, plante grimpante : un feuillage décrit par son indice foliaire, et une taille qui suit l'âge depuis la plantation |
 | `io/releve_par_chiffres` | Le même relevé sans maquette ni plan : un pavé, ses niveaux, son vitrage par orientation |
@@ -148,8 +158,9 @@ Une étude tient dans un fichier TOML, qu'on peut rejouer et partager. Son forma
 | `io/confiance` | La complétude et la note de confiance d'un bâtiment relevé par adresse ou par emprise, pondérée par le poids de chaque valeur |
 | `io/lecture_batiment_commun` | Le même relevé depuis un bâtiment décrit par un autre logiciel (format JSON « bâtiment commun », version 1), avec la provenance de chaque valeur, le niveau non chauffé et le mur mitoyen |
 | `climat` | Zone climatique et température extérieure de base d'un lieu, par son département et son altitude |
-| `exterieur` | Le sol sous le plancher, mois par mois, le vent sur les parois (loi d'EnergyPlus ou NF EN ISO 6946) et l'albédo du sol (0,2 d'EnergyPlus tant que `[lieu] albedo_du_sol` n'est pas donné ; un sol végétal l'été renvoie plutôt 0,15 à 0,18) |
-| `apports` | Un apport de chaleur donné heure par heure dans un fichier : un procédé, ou l'effet d'un dispositif calculé ailleurs |
+| `exterieur` | Le sol sous le plancher, mois par mois, ou un local à température donnée (`[local_sous_le_plancher]` : cave, vide sanitaire, parking ; constante, 12 mois ou 8 760 heures lues dans un fichier), le vent sur les parois (loi d'EnergyPlus ou NF EN ISO 6946) et l'albédo du sol (0,2 d'EnergyPlus tant que `[lieu] albedo_du_sol` n'est pas donné ; un sol végétal l'été renvoie plutôt 0,15 à 0,18), ou heure par heure (`[lieu] albedo_du_sol_horaire`, un fichier ou la colonne d'albédo de la météo ; sur les parois seulement) |
+| `apports` | Un apport de chaleur donné heure par heure dans un fichier : un procédé, ou l'effet d'un dispositif calculé ailleurs ; le format commun des séries horaires (en-tête, 8 760 lignes, heure normale, la ligne k finit à k h) |
+| `consignes_horaires` | Une consigne de chauffage donnée heure par heure dans un fichier, pour rejouer une température mesurée |
 | `canicule` | Les jours de canicule d'une météo, par les indicateurs biométéorologiques du département (seuils de 2005, InVS) |
 | `comportements` | Le catalogue des comportements d'occupants mesurés, chacun avec sa source : la part des fenêtres ouvertes la nuit, selon la canicule ou non ; la température d'hiver mesurée en logement ; une loi selon la température du dehors, et une loi des bureaux selon la température de la pièce et du dehors (Rijal et al. 2008, en option au point « mesuré » de la fourchette des bureaux non climatisés), à l'essai |
 | `appareils` | Un appareil qui chauffe les locaux à heures fixes, décrit par sa puissance, ses heures, ses jours et ses mois |
@@ -163,13 +174,15 @@ Une étude tient dans un fichier TOML, qu'on peut rejouer et partager. Son forma
 | `confort` | Les degrés-heures d'inconfort à la façon de la RE2020 : confort adaptatif de 26 à 28 °C, 26 °C la nuit en logement et en santé |
 | `propositions` | Partir du besoin : des objectifs (degrés-heures, lumière, chauffage, carbone), une palette de mesures essayées seules puis combinées, rangées par objectifs tenus |
 | `carbone` | Le carbone des matériaux que chaque scénario ajoute, mesuré dans le modèle ; facteurs sourcés et modifiables ; le retour en CO2 évité |
-| `rentabilite` | Le retour sur investissement sur les coûts que l'étude donne (`[scenario.cout]`) : dépense évitée, délai simple, valeur actuelle nette si taux et dérive sont donnés, à côté du retour carbone et de l'écart de puissance requise ; rien n'est supposé |
+| `rentabilite` | Le retour sur investissement sur les coûts que l'étude donne (`[scenario.cout]`) : dépense évitée, délai simple, valeur actuelle nette si taux et dérive sont donnés, à côté du retour carbone et de l'écart de puissance requise ; rien n'est supposé ; en fourchette avec des coûts de référence demandés |
+| `couts_de_reference` | Quelques prix publiés par l'ADEME (isolation, fenêtres, ventilation, pompes à chaleur, photovoltaïque), cités avec leur page, leur fourchette, l'année des prix et leur périmètre ; appliqués seulement si l'étude les demande |
 | `temperatures_horaires` | Le CSV des températures d'air et ressentie, heure par heure, de chaque pièce d'un scénario |
 | `capteur_solaire_a_air` | Le capteur solaire à air en façade, non vitré : le bilan de la tôle heure par heure (soleil reçu masques compris, pertes au vent et au ciel, échange avec l'air), l'air neuf préchauffé, le chauffage évité borné par le besoin de chaque heure, son CSV horaire |
 | `autoconsommation` | Le photovoltaïque heure par heure : production après l'onduleur, consommation électrique que le calcul connaît, consommé sur place, surplus, par mois et par an, et son CSV horaire |
 | `resultats` | Le format de `resultats.json`, version 1 : son schéma (`resultats.schema.json`), son empreinte, son contrôle |
 | `variantes` | Les choix de conception : agrandir les baies d'une façade, la passer en bandeau ou en tout vitré, la fermer |
 | `ventilation` | Ventilation mécanique : simple flux, double flux, surventilation de nuit |
+| `air_entre_niveaux` | L'air qui passe d'un niveau à l'autre (`[[air_entre_niveaux]]`) : un débit donné, ou une trémie dont le débit suit l'écart de température (Cooper 1989), en mélanges croisés d'EnergyPlus |
 | `aeration` | Les fenêtres qu'on ouvre : façades, heures, seuils, assiduité, une façade ou traversant ; le débit du vent et du tirage |
 | `trombe` | Le mur Trombe à lame fermée, en allège, avec tablette ou ouverture d'été |
 | `sondes` | Un champ de sondes géothermiques : la température de l'eau qui revient du sol, suivie sur plusieurs années |
@@ -192,6 +205,7 @@ Ce qui n'est pas encore fait, et par quel moyen le faire, est dans [docs/FEUILLE
 | `dalle.py` | Les 16 cas de dalle sur terre-plein, avec le sol calculé d'EnergyPlus | 3 solutions numériques vérifiées | de -2,3 % à +3,5 % selon le cas |
 | `ouvrants.py` | Le débit d'air des fenêtres ouvertes, sur une façade puis en traversant | Les formules de `rayflect.aeration`, recalculées à la main à chaque pas de temps | 0,2 % au plus sur l'année |
 | `reponse_thermique.py` | Un essai de réponse thermique sur une sonde géothermique seule, 3 sols | La conductivité du sol donnée, à retrouver sur la pente | de +2,6 % à +3,9 % |
+| `maisons_jumelles.py`, `maisons_jumelles_phases.py` | La maison N2 de Holzkirchen (annexe 71 de l'AIE), 2018-2019 : 3 contrôles sans EnergyPlus, puis la chauffe constante et la phase « occupants 1 » en 2 zones ; les mesures ne sont pas dans le dépôt | Le chauffage et les températures mesurés, critères fixés d'avance dans `verification/maisons_jumelles/LISEZMOI.md` | chauffe constante 1,073 ; occupants 1 : 0,785, ne tient pas |
 | `trombe_los_alamos.py` | Un mur Trombe à lame fermée, cellule d'essai de Los Alamos, février 1982 | Les températures mesurées des 2 faces du mur ; les mesures ne sont pas dans le dépôt | 1 °C en moyenne, flux à travers le mur +14 % |
 
 Les lignes `ouvrants.py` et `reponse_thermique.py` contrôlent un montage contre sa formule : elles ne remplacent pas une mesure. Les 8 premiers cas se jouent avec la série courante ; les autres par `pytest -m lent`. `prototype/` contient les scripts d'essai de bout en bout.
@@ -205,7 +219,8 @@ Le fichier météo de la norme n'est pas redistribué ici : `verification/refere
 - Une interface : tout se lance par la commande `rayflect`.
 - Une recherche au-delà de la palette : `rayflect proposer` essaie 9 mesures passives courantes et leurs
   combinaisons, pas toutes les profondeurs de casquette ni tous les isolants.
-- Le tirage d'air entre niveaux, la lame ventilée d'un mur Trombe, le sol calculé sous le bâtiment dans une
+- Le tirage d'air entre niveaux par le réseau de flux d'air (une trémie ou un débit donné entre 2 niveaux voisins
+  se décrit, `[[air_entre_niveaux]]`, sans écart de pression ni vent), la lame ventilée d'un mur Trombe, le sol calculé sous le bâtiment dans une
   étude (il est prouvé à part, dans `verification/dalle.py`).
 - Des sources pour plusieurs hypothèses, marquées `[H]` dans le code.
 - Un calcul de lumière point par point, et l'éblouissement de la norme NF EN 17037 (probabilité DGP) : ils

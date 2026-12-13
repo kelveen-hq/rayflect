@@ -1,7 +1,9 @@
 """Les protections solaires, paramétrables, à poser sur un modèle Honeybee.
 
 Chaque protection est une petite fiche de paramètres avec des valeurs par défaut, et dit sur quelles
-orientations elle se pose. `poser(modele, protection)` l'applique à toutes les baies concernées.
+orientations elle se pose. `poser(modele, protection)` l'applique à toutes les baies concernées. Les protections
+posées devant une baie (casquette, joues, lames, BSO) visent aussi des niveaux (`niveaux`, les rangs) et des baies
+données une par une (`baies`, leurs noms, [[batiment.baie]]) : voir `visees`. Une sélection vide est refusée.
 
 Les valeurs par défaut sont des points de départ raisonnables, marqués [H] quand elles ne viennent d'aucune
 source : elles sont faites pour être changées.
@@ -53,6 +55,8 @@ class Casquette:
     profondeur_m: float = 0.8           # [H] environ la moitié de la hauteur d'une baie courante
     inclinaison_deg: float = 0.0        # positif : la casquette penche vers le bas
     orientations: Optional[Tuple[str, ...]] = SUD
+    niveaux: Optional[Tuple[int, ...]] = None     # les rangs des niveaux visés ; tous par défaut
+    baies: Optional[Tuple[str, ...]] = None       # les noms des baies données visées ([[batiment.baie]])
 
 
 @dataclass(frozen=True)
@@ -60,6 +64,8 @@ class Joues:
     """Deux retours verticaux, de chaque côté de la baie."""
     profondeur_m: float = 0.5           # [H]
     orientations: Optional[Tuple[str, ...]] = EST_OUEST
+    niveaux: Optional[Tuple[int, ...]] = None     # les rangs des niveaux visés ; tous par défaut
+    baies: Optional[Tuple[str, ...]] = None       # les noms des baies données visées ([[batiment.baie]])
 
 
 @dataclass(frozen=True)
@@ -70,6 +76,8 @@ class LamesHorizontales:
     inclinaison_deg: float = 0.0        # positif : la lame penche vers le bas
     ecart_a_la_vitre_m: float = 0.10
     orientations: Optional[Tuple[str, ...]] = SUD
+    niveaux: Optional[Tuple[int, ...]] = None     # les rangs des niveaux visés ; tous par défaut
+    baies: Optional[Tuple[str, ...]] = None       # les noms des baies données visées ([[batiment.baie]])
 
 
 @dataclass(frozen=True)
@@ -80,6 +88,8 @@ class LamesVerticales:
     angle_deg: float = 0.0              # 0 : perpendiculaires à la façade
     ecart_a_la_vitre_m: float = 0.10
     orientations: Optional[Tuple[str, ...]] = EST_OUEST
+    niveaux: Optional[Tuple[int, ...]] = None     # les rangs des niveaux visés ; tous par défaut
+    baies: Optional[Tuple[str, ...]] = None       # les noms des baies données visées ([[batiment.baie]])
 
 
 @dataclass(frozen=True)
@@ -93,6 +103,8 @@ class LamesSaisonnieres:
     debut_saison_chaude: Tuple[int, int] = (5, 1)       # [H] du 1er mai...
     fin_saison_chaude: Tuple[int, int] = (9, 30)        # [H] ...au 30 septembre
     orientations: Optional[Tuple[str, ...]] = COTE_SOLEIL
+    niveaux: Optional[Tuple[int, ...]] = None     # les rangs des niveaux visés ; tous par défaut
+    baies: Optional[Tuple[str, ...]] = None       # les noms des baies données visées ([[batiment.baie]])
 
 
 @dataclass(frozen=True)
@@ -108,6 +120,8 @@ class LamesPilotees:
     seuil_chaleur_c: float = 24.0       # [H] au-dessus, les lames se mettent en place
     reflexion_lames: float = 0.3        # [H] la même que les lames fixes
     orientations: Optional[Tuple[str, ...]] = COTE_SOLEIL
+    niveaux: Optional[Tuple[int, ...]] = None     # les rangs des niveaux visés ; tous par défaut
+    baies: Optional[Tuple[str, ...]] = None       # les noms des baies données visées ([[batiment.baie]])
 
 
 @dataclass(frozen=True)
@@ -131,6 +145,8 @@ class BSO:
     angle_lames_deg: float = 45.0       # [S] EN 14501, position d'essai lames à 45°
     reflexion_lames: float = 0.5        # [H] lames de teinte moyenne
     orientations: Optional[Tuple[str, ...]] = COTE_SOLEIL
+    niveaux: Optional[Tuple[int, ...]] = None     # les rangs des niveaux visés ; tous par défaut
+    baies: Optional[Tuple[str, ...]] = None       # les noms des baies données visées ([[batiment.baie]])
     population: Optional[Tuple[Tuple[str, float], ...]] = None     # None : celle du dépôt, selon l'usage
 
     def __post_init__(self) -> None:
@@ -152,10 +168,53 @@ PILOTAGES_BSO = {"chaleur": "OnIfHighZoneAirTemperature", "soleil": "OnIfHighSol
 OPAQUE = ShadeConstruction("lame_opaque", 0.3, 0.3)     # [H] lame qui renvoie 30 % du soleil
 
 
-def _concernees(modele, orientations):
+def niveau_de(baie) -> Optional[int]:
+    """Le rang du niveau de la pièce qui porte la baie (posé par rayflect.io.releve_vers_honeybee), ou None."""
+    face = baie.parent
+    piece = face.parent if face is not None else None
+    return (piece.user_data or {}).get("niveau") if piece is not None else None
+
+
+def visees(modele, orientations, niveaux=None, baies=None) -> list:
+    """Les baies qu'une protection vise. `baies` (des noms de baies données, [[batiment.baie]]) prime sur les
+    orientations : une baie nommée est visée quelle que soit son orientation. `niveaux` (des rangs) s'y ajoute. Un
+    châssis de toit (dans un pan, pas dans un mur) ne se vise que par son nom : une orientation désigne une façade."""
+    rendu = []
     for baie in modele.apertures:
-        if orientations is None or secteur(baie.azimuth) in orientations:
-            yield baie
+        donnees = baie.user_data or {}
+        if baies is not None:
+            if donnees.get("baie") not in baies:
+                continue
+        elif not est_en_facade(baie) or (orientations is not None and secteur(baie.azimuth) not in orientations):
+            continue
+        if niveaux is not None and niveau_de(baie) not in niveaux:
+            continue
+        rendu.append(baie)
+    return rendu
+
+
+def est_en_facade(baie) -> bool:
+    """Vrai pour une baie dans un mur ; faux pour un châssis de toit (dans un pan de toit)."""
+    return baie.parent is None or baie.parent.type.name == "Wall"
+
+
+def controler_la_portee(niveaux, baies) -> tuple:
+    """`niveaux` et `baies` lus : (des rangs, des noms) en tuples, ou None. Lève ValueError."""
+    if niveaux is not None:
+        if isinstance(niveaux, (str, bytes, int)) or not niveaux or any(
+                isinstance(n, bool) or not isinstance(n, int) or n < 0 for n in niveaux):
+            raise ValueError(f"niveaux : {niveaux!r} ; une liste de rangs, 0 pour le plus bas, par exemple [0]")
+        niveaux = tuple(niveaux)
+    if baies is not None:
+        if isinstance(baies, (str, bytes)) or not baies or any(not isinstance(b, str) or not b for b in baies):
+            raise ValueError(f"baies : {baies!r} ; une liste de noms de baies données ([[batiment.baie]] nom)")
+        baies = tuple(baies)
+    return niveaux, baies
+
+
+def _concernees(modele, protection):
+    return visees(modele, protection.orientations, getattr(protection, "niveaux", None),
+                  getattr(protection, "baies", None))
 
 
 def _saison(nom: str, debut, fin, pendant: float, hors: float) -> ScheduleRuleset:
@@ -197,7 +256,20 @@ def poser(modele, protection, contexte: Optional[dict] = None) -> int:
     if not isinstance(protection, (Casquette, Joues, LamesHorizontales, LamesVerticales, LamesSaisonnieres,
                                    LamesPilotees, BSO)):
         raise TypeError(f"protection inconnue : {type(protection).__name__}")
-    baies = list(_concernees(modele, protection.orientations))
+    baies = _concernees(modele, protection)
+    if not baies and (protection.niveaux is not None or protection.baies is not None):
+        raise ValueError(f"{type(protection).__name__} : aucune baie ne correspond à "
+                         + " et ".join(f"{c} = {list(getattr(protection, c))}" for c in ("niveaux", "baies")
+                                       if getattr(protection, c) is not None))
+    if isinstance(protection, BSO) and protection.pilotage == "occupants" and (
+            protection.niveaux is not None or protection.baies is not None):
+        raise ValueError("BSO manœuvrés par les occupants : par orientation seulement ; niveaux et baies ne sont pas "
+                         "encore repris par leur population (rayflect.bso_occupants)")
+    de_toit = [(b.user_data or {}).get("baie") or b.identifier for b in baies if not est_en_facade(b)]
+    if de_toit and isinstance(protection, (Casquette, Joues, LamesHorizontales, LamesVerticales, LamesSaisonnieres)):
+        raise ValueError(f"{type(protection).__name__} : « {de_toit[0]} » est un châssis de toit ; une casquette, des "
+                         f"joues ou des lames fixes se posent devant une baie de façade. Devant un châssis de toit : "
+                         f"bso, lames_pilotees, fermeture ou store_toile")
     if isinstance(protection, Casquette):
         for baie in baies:
             baie.overhang(protection.profondeur_m, protection.inclinaison_deg)
@@ -478,6 +550,10 @@ class PhotovoltaiqueEnToiture:
         voisins sur les panneaux, et celle des panneaux sur le toit sont calculées par EnergyPlus, comme les autres
         ombres. Un pan de toit qui n'est pas plat (plus de 10° de pente) reçoit la nappe, parallèle au pan.
 
+    Sur un toit en pente, tous les pans sont couverts, le nord compris ; `orientations = ["S"]` ne couvre que les pans
+    qui regardent vers ces secteurs (un toit plat n'en a pas : refusé). La nappe passe au-dessus des châssis de toit
+    du pan, qu'elle ombre comme le reste du pan.
+
     La puissance crête est celle que Honeybee écrit pour PVWatts : aire des panneaux × 0,9 de surface active ×
     rendement × 1 000 W/m².
 
@@ -494,8 +570,14 @@ class PhotovoltaiqueEnToiture:
     profondeur_de_rangee_m: Optional[float] = None  # [H] 1,0 m dans la pente : l'ordre de grandeur d'un module
     retrait_m: Optional[float] = None               # [H] 0,5 m laissé libre le long des bords du toit
     consommation_en_plus_kw: float = 0.0            # [D] à donner : rien par défaut
+    orientations: Optional[Tuple[str, ...]] = None  # les pans couverts d'un toit en pente ; tous sans cette clé
 
     def __post_init__(self) -> None:
+        if self.orientations is not None:
+            if isinstance(self.orientations, (str, bytes)) or not self.orientations or any(
+                    o not in SECTEURS for o in self.orientations):
+                raise ValueError(f"orientations : {self.orientations!r} ; des secteurs parmi {', '.join(SECTEURS)}")
+            object.__setattr__(self, "orientations", tuple(self.orientations))
         if not 0.0 < self.couverture <= 1.0:
             raise ValueError("la couverture est une part du toit, entre 0 et 1")
         if self.inclinaison_deg is None:
@@ -626,11 +708,20 @@ def _poser_sur_l_enveloppe(modele, protection, contexte: Optional[dict] = None) 
         panneaux = []
         for rang, face in enumerate(toits(modele)):
             plat = abs(face.normal.z) >= math.cos(math.radians(PENTE_D_UN_TOIT_PLAT_DEG))
+            if protection.orientations is not None:
+                if plat:
+                    raise ValueError("photovoltaique_en_toiture, orientations : le toit est plat, il n'a pas de pans "
+                                     "orientés ; retirer orientations")
+                if secteur(face.azimuth) not in protection.orientations:
+                    continue
             if protection.en_rangees and plat:
                 panneaux += [(f"photovoltaique_{rang}_{k}", p) for k, p in enumerate(rangees(face.geometry, protection))]
                 continue
             panneau = face.geometry.scale(echelle, face.geometry.center).move(Vector3D(0, 0, protection.hauteur_m))
             panneaux.append((f"photovoltaique_{rang}", panneau))
+        if protection.orientations is not None and not panneaux:
+            raise ValueError(f"photovoltaique_en_toiture, orientations : aucun pan de toit ne regarde vers "
+                             f"{', '.join(protection.orientations)}")
         for nom, panneau in panneaux:
             if panneau.normal.z < 0:
                 panneau = panneau.flip()

@@ -1,0 +1,51 @@
+# Des coûts de référence, à la demande
+
+Rayflect ne suppose aucun coût : sans `[scenario.cout]`, aucun retour en euros ne sort. Depuis le 12/12/2026, une
+étude peut DEMANDER des coûts de référence publiés, mesure par mesure, avec la quantité qu'elle donne
+(`rayflect.couts_de_reference`) :
+
+```toml
+[scenario.cout]
+prix_de_reference = { isolation_murs_par_l_exterieur_m2 = 174, isolation_combles_perdus_m2 = 80 }
+investissement_eur = 3000      # facultatif : ce que la référence ne couvre pas s'y ajoute
+```
+
+Le retour sort alors en fourchette (quartile bas, médiane, quartile haut des prix), et le compte rendu dit, pour
+chaque prix, la source, son tableau et sa page, l'année des prix, les taxes et le périmètre. Les prix ne sont pas
+actualisés. Les mesures connues, leurs valeurs et leurs sources sont dans [docs/DONNEES.md](../../docs/DONNEES.md) ;
+une mesure sans source publique (une protection solaire, le toit frais, la végétation, le triple vitrage) est refusée
+et son coût demandé.
+
+## Le bâtiment
+
+Une maison de 2 niveaux à Bordeaux, 10 × 8 m, construite entre 1975 et 1988, chauffée au gaz, l'année type de PVGIS.
+3 scénarios : tel quel, les murs isolés par 14 cm à l'extérieur, et les mêmes murs avec 30 cm dans les combles.
+
+## La rejouer
+
+```bash
+rayflect etude exemples/couts_de_reference/etude.toml
+```
+
+## Ce qu'elle rend (calcul du 12/12/2026, EnergyPlus 25.2, gaz à 0,1347 € par kWh, Eurostat 2026-S1, TTC)
+
+| | tel quel | murs isolés | murs et combles |
+|---|---:|---:|---:|
+| chauffage (gaz), kWh | 11 448 | 7 747 | 6 012 |
+| dépense, € par an | 1 712 | 1 158 | 899 |
+| investissement en plus, € (médian) | | 25 752 | 28 952 |
+| fourchette, bas à haut, € | | 19 314 à 31 494 | 21 394 à 36 054 |
+| retour simple, ans (médian) | | 46,5 | 35,6 |
+| fourchette, bas à haut, ans | | 34,9 à 56,8 | 26,3 à 44,3 |
+
+Les combles se remboursent vite et tirent le retour du 3e scénario : à eux seuls, 80 m² à 26, 40 ou 57 € pour
+259 € par an évités.
+
+## Ce qui est supposé
+
+- Les quantités : 174 m² d'isolant sur les murs (2 niveaux de 2,7 m sur 36 m de pourtour, moins 20 m² de baies) et
+  80 m² de combles, tirées du modèle à la main [D] ; à remplacer par le métré du projet. Rayflect ne lit pas la
+  quantité dans le modèle : l'aire d'isolant posé n'est pas l'aire des murs (tableaux, retours, débords).
+- La durée de vie de 30 ans est celle de l'exemple [H], pas une valeur de Rayflect.
+- Les prix sont de 2018, HT, relevés sur des maisons ; le gaz est au prix de 2026, toutes taxes comprises. Rien ne
+  les rapproche : aucune des études citées ne donne de coefficient d'actualisation, et Rayflect n'en suppose pas.

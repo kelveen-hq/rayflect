@@ -23,6 +23,19 @@ le même bâtiment.
 
 Ce type passe par le point d'extension du dépôt (rayflect.extensions), comme le ferait celui d'un autre
 paquet : il en est l'exemple.
+
+UNE SÉRIE HORAIRE DANS UN FICHIER, la même façon pour toutes les grandeurs que l'étude lit ainsi (cet apport, la
+consigne de rayflect.consignes_horaires, la température d'un local sous le plancher et l'albédo du sol de
+rayflect.exterieur) : `fichier` et `colonne`, lus par `lire_la_colonne`.
+  - Le fichier : UTF-8, une ligne d'en-tête qui nomme les colonnes, puis 8 760 lignes ; virgule ou point-virgule (le
+    plus fréquent dans l'en-tête), point ou virgule décimale avec le point-virgule. Les autres colonnes sont ignorées.
+  - L'HORODATAGE N'EST PAS LU : seul le rang compte. La ligne k (k = 1 pour la première après l'en-tête) est l'heure
+    qui va de k − 1 à k heures depuis le 1er janvier à 0 h, EN HEURE NORMALE du lieu, toute l'année (sans heure
+    d'été) : la ligne k du fichier météo (EPW), qui la date de sa fin (« heure k »). Une mesure horodatée en fin
+    d'heure (01:00 pour 0 h à 1 h) se pose telle quelle à partir de 01:00 ; horodatée en début d'heure (00:00 pour
+    0 h à 1 h), à partir de 00:00. Une mesure en heure légale se ramène d'abord à l'heure normale.
+  - Une année de 365 jours : un 29 février se retire. Les plannings sont écrits tels quels, avec « No » à
+    « Adjust Schedule for Daylight Savings » (rayflect.horloge) : EnergyPlus ne les décale pas l'été.
 """
 
 from __future__ import annotations
@@ -65,7 +78,7 @@ def lire_la_colonne(fichier, colonne: str) -> List[float]:
             flux.seek(0)
             lignes = [ligne for ligne in csv.reader(flux, delimiter=separateur) if ligne]
     except OSError as erreur:
-        raise ValueError(f"fichier d'apport illisible : {erreur}") from erreur
+        raise ValueError(f"fichier illisible : {erreur}") from erreur
     if not lignes:
         raise ValueError(f"{chemin.name} est vide")
     noms = [n.strip() for n in lignes[0]]

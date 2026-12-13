@@ -473,6 +473,229 @@ VITRAGES = {
 }
 PAROIS_PAR_PERIODE = {periode: parois_de_la_periode(periode) for periode in PERIODES_EN_LIGNES_3CL}   # en zone H2
 
+# ════════════════════════════════════════════════════════════════════════════
+#  UNE PAROI DONNÉE : PAR SES COUCHES OU PAR SON U, POUR TOUTES OU POUR CERTAINES FACES
+# ════════════════════════════════════════════════════════════════════════════
+# [[parois.paroi]] dans l'étude (ticket 21) :
+#
+#     [[parois.paroi]]
+#     quoi = "mur"                          # mur, toit ou plancher
+#     nom = "mur nord"
+#     orientations = ["N"]                  # facultatif, murs seulement ; niveau = 0 (le rang) facultatif aussi
+#     u_source = 0.21                       # facultatif : le U de la source, dit à côté du U recalculé
+#     absorption_exterieure = 0.23          # facultatif ; absorption_interieure aussi
+#     [[parois.paroi.couches]]              # une table par couche, de l'intérieur vers le dehors ; ou u = 0.29
+#     nom = "plâtre"                        # dans [[parois.paroi]] à la place des couches
+#     epaisseur_m = 0.015
+#     conductivite_w_m_k = 0.57
+#     masse_volumique_kg_m3 = 1150
+#     chaleur_massique_j_kg_k = 1000
+#     [[parois.paroi.couches]]
+#     nom = "lame d'air"                    # une couche sans masse : sa résistance seule
+#     resistance_m2k_w = 0.17
+# (sur une ligne, une couche s'écrit aussi en table en ligne : couches = [{ nom = ..., ... }, ...])
+#
+# Une face prend la paroi la plus précise qui la vise (orientation et niveau, puis l'un des 2, puis aucun) ; sans paroi
+# donnée, la paroi commune de [parois] (u_mur, isolant, période). Une paroi sans orientation ni niveau est la paroi
+# commune : elle exclut u_mur (u_toit, u_plancher) et l'isolant donné en cm pour la même paroi.
+# Le U recalculé est 1 / (Rsi + Σ e/λ + Σ R + Rse), les résistances superficielles conventionnelles d'une paroi en
+# contact avec l'extérieur [S : NF EN ISO 6946, tableau 7 : Rsi 0,13 flux horizontal (mur), 0,10 montant (toit), 0,17
+# descendant (plancher) ; Rse 0,04]. EnergyPlus calcule ses propres échanges de surface, heure par heure : ce U sert
+# à comparer avec la source, pas au calcul.
+# Le plancher entre 2 niveaux (quoi = "plancher_intermediaire") : ses couches DU HAUT VERS LE BAS (de la face du
+# niveau du dessus à celle du niveau du dessous) ; `niveau` est le rang du niveau du DESSUS. Ses 2 faces sont
+# intérieures : Rsi des 2 côtés, 0,10 m².K/W [S : NF EN ISO 6946, tableau 7, flux montant, le cas du chauffage
+# quand le bas est plus chaud] ; sans paroi donnée, une dalle de béton armé de 20 cm (PLANCHER_INTERMEDIAIRE : le
+# matériau sourcé, l'épaisseur [H]).
+QUOI = ("mur", "toit", "plancher", "plancher_intermediaire")
+RSI_PAR_QUOI = {"mur": 0.13, "toit": 0.10, "plancher": 0.17, "plancher_intermediaire": 0.10}
+RSE_PAR_QUOI = {"plancher_intermediaire": 0.10}
+RSE = 0.04
+CLES_DE_COUCHE = ("nom", "epaisseur_m", "conductivite_w_m_k", "masse_volumique_kg_m3", "chaleur_massique_j_kg_k",
+                  "resistance_m2k_w")
+SECTEURS_DES_MURS = ("N", "NE", "E", "SE", "S", "SO", "O", "NO")
+
+
+def _positif(valeur, nom: str) -> float:
+    import math
+
+    if isinstance(valeur, bool) or not isinstance(valeur, (int, float)) or not math.isfinite(valeur) or valeur <= 0:
+        raise ValueError(f"{nom} : {valeur!r} ; un nombre positif")
+    return float(valeur)
+
+
+@dataclass(frozen=True)
+class Couche:
+    """Une couche d'une paroi : épaisseur (m), conductivité (W/m.K), masse volumique (kg/m³), chaleur massique
+    (J/kg.K) ; ou une résistance seule (m².K/W), sans masse : une lame d'air, un pare-vapeur."""
+    nom: str
+    epaisseur_m: Optional[float] = None
+    conductivite_w_m_k: Optional[float] = None
+    masse_volumique_kg_m3: Optional[float] = None
+    chaleur_massique_j_kg_k: Optional[float] = None
+    resistance_m2k_w: Optional[float] = None
+
+    def __post_init__(self):
+        if not isinstance(self.nom, str) or not self.nom.strip():
+            raise ValueError("une couche sans nom")
+        ou = f"couche « {self.nom} »"
+        massiques = ("epaisseur_m", "conductivite_w_m_k", "masse_volumique_kg_m3", "chaleur_massique_j_kg_k")
+        donnees = [c for c in massiques if getattr(self, c) is not None]
+        if self.resistance_m2k_w is not None:
+            if donnees:
+                raise ValueError(f"{ou} : resistance_m2k_w seule (une couche sans masse), ou les 4 grandeurs "
+                                 f"{', '.join(massiques)}, pas les 2")
+            _positif(self.resistance_m2k_w, f"{ou}, resistance_m2k_w")
+            return
+        manquent = [c for c in massiques if c not in donnees]
+        if manquent:
+            raise ValueError(f"{ou} : il manque {', '.join(manquent)} (ou resistance_m2k_w seule, sans masse)")
+        for c in massiques:
+            _positif(getattr(self, c), f"{ou}, {c}")
+        if self.epaisseur_m > 3.0:
+            raise ValueError(f"{ou}, epaisseur_m : {self.epaisseur_m:g} m ; en mètres (EnergyPlus refuse plus de 3 m)")
+        if self.chaleur_massique_j_kg_k < 100.0:
+            raise ValueError(f"{ou}, chaleur_massique_j_kg_k : {self.chaleur_massique_j_kg_k:g} ; en J/kg.K, 100 au "
+                             f"moins (EnergyPlus)")
+
+    @property
+    def resistance(self) -> float:
+        if self.resistance_m2k_w is not None:
+            return self.resistance_m2k_w
+        return self.epaisseur_m / self.conductivite_w_m_k
+
+
+@dataclass(frozen=True)
+class ParoiDonnee:
+    """Un mur, un toit ou un plancher donné par ses couches (de l'intérieur vers le dehors) ou par son U, pour
+    toutes les faces de ce type ou pour celles d'une orientation, d'un niveau."""
+    quoi: str
+    nom: Optional[str] = None
+    u: Optional[float] = None
+    couches: Tuple[Couche, ...] = ()
+    orientations: Optional[Tuple[str, ...]] = None
+    niveau: Optional[int] = None
+    u_source: Optional[float] = None
+    absorption_exterieure: Optional[float] = None
+    absorption_interieure: Optional[float] = None
+    rsi_m2k_w: Optional[float] = None
+    rse_m2k_w: Optional[float] = None
+
+    def __post_init__(self):
+        if self.quoi not in QUOI:
+            raise ValueError(f"paroi, quoi : « {self.quoi} » ; connus : {', '.join(QUOI)}")
+        ou = f"{self.quoi} « {self.nom or 'sans nom'} »"
+        couches = []
+        for c in self.couches or ():
+            if isinstance(c, dict):
+                inconnues = sorted(set(c) - set(CLES_DE_COUCHE))
+                if inconnues:
+                    raise ValueError(f"{ou}, couche : clés inconnues : {', '.join(inconnues)} ; connues : "
+                                     f"{', '.join(CLES_DE_COUCHE)}")
+                c = Couche(**c)
+            elif isinstance(c, (tuple, list)) and len(c) == 5:
+                c = Couche(*c)              # (nom, épaisseur m, λ, ρ, c), comme verification/maisons_jumelles_phases.py
+            elif not isinstance(c, Couche):
+                raise ValueError(f"{ou}, couche : {c!r} ; une table {{ nom, epaisseur_m, conductivite_w_m_k, "
+                                 f"masse_volumique_kg_m3, chaleur_massique_j_kg_k }}")
+            couches.append(c)
+        object.__setattr__(self, "couches", tuple(couches))
+        if (self.u is None) == (not couches):
+            raise ValueError(f"{ou} : donner u (W/m².K) ou couches (de l'intérieur vers le dehors), l'un ou l'autre")
+        if self.u is not None:
+            _positif(self.u, f"{ou}, u")
+        for cle in ("u_source", "rsi_m2k_w", "rse_m2k_w"):
+            if getattr(self, cle) is not None:
+                _positif(getattr(self, cle), f"{ou}, {cle}")
+        if self.u is not None and (self.rsi_m2k_w is not None or self.rse_m2k_w is not None or self.u_source is not None):
+            raise ValueError(f"{ou} : u_source, rsi_m2k_w et rse_m2k_w vont avec des couches (le U recalculé)")
+        if self.orientations is not None:
+            if self.quoi != "mur":
+                raise ValueError(f"{ou} : une orientation ne vaut que pour un mur")
+            if isinstance(self.orientations, str) or not self.orientations or any(
+                    o not in SECTEURS_DES_MURS for o in self.orientations):
+                raise ValueError(f"{ou}, orientations : {self.orientations!r} ; une liste parmi "
+                                 f"{', '.join(SECTEURS_DES_MURS)}")
+            object.__setattr__(self, "orientations", tuple(self.orientations))
+        if self.niveau is not None and (isinstance(self.niveau, bool) or not isinstance(self.niveau, int)
+                                        or self.niveau < 0):
+            raise ValueError(f"{ou}, niveau : {self.niveau!r} ; le rang d'un niveau, 0 pour le plus bas")
+        for cle in ("absorption_exterieure", "absorption_interieure"):
+            v = getattr(self, cle)
+            if v is not None and (isinstance(v, bool) or not isinstance(v, (int, float)) or not 0.0 <= v <= 1.0):
+                raise ValueError(f"{ou}, {cle} : {v!r} ; une absorption solaire est comprise entre 0 et 1")
+        if (len(couches) == 1 and self.absorption_exterieure is not None and self.absorption_interieure is not None
+                and self.absorption_exterieure != self.absorption_interieure):
+            raise ValueError(f"{ou} : une seule couche porte les 2 faces ; EnergyPlus ne lui donne qu'une absorption")
+
+    @property
+    def commune(self) -> bool:
+        return self.orientations is None and self.niveau is None
+
+    @property
+    def rsi(self) -> float:
+        return self.rsi_m2k_w if self.rsi_m2k_w is not None else RSI_PAR_QUOI[self.quoi]
+
+    @property
+    def rse(self) -> float:
+        return self.rse_m2k_w if self.rse_m2k_w is not None else RSE_PAR_QUOI.get(self.quoi, RSE)
+
+    def u_recalcule(self) -> float:
+        """Le U des couches, avec les résistances superficielles retenues ; le U donné sinon."""
+        if self.u is not None:
+            return self.u
+        return 1.0 / (self.rsi + sum(c.resistance for c in self.couches) + self.rse)
+
+    def en_clair(self) -> str:
+        """La ligne du compte rendu : où elle va, ses couches, le U recalculé à côté de celui de la source."""
+        def fr(v, f="g"):
+            return format(v, f).replace(".", ",")
+
+        ou = (" (" + ", ".join(filter(None, [" ".join(self.orientations) if self.orientations else "",
+                                             f"niveau {self.niveau}" if self.niveau is not None else ""])) + ")"
+              if not self.commune else " (toutes les faces sans autre paroi)")
+        tete = f"{self.quoi} « {self.nom} »" if self.nom else self.quoi
+        if self.quoi == "plancher_intermediaire":
+            ou = ou.replace("niveau ", "sous le niveau ").replace("toutes les faces", "tous les planchers entre niveaux")
+        absorptions = "".join(f" ; absorption solaire {cote} {fr(v)}, donnée" for cote, v in (
+            ("extérieure", self.absorption_exterieure), ("intérieure", self.absorption_interieure)) if v is not None)
+        if self.u is not None:
+            return (f"{tete}{ou} : U = {fr(self.u)} W/m².K, donné ; couches génériques de Rayflect (inertie et place "
+                    f"de l'isolant de [parois]){absorptions}")
+        couches = " ; ".join(f"{c.nom} {fr(c.epaisseur_m * 100)} cm, λ {fr(c.conductivite_w_m_k)}"
+                             if c.resistance_m2k_w is None else f"{c.nom} R {fr(c.resistance_m2k_w)}"
+                             for c in self.couches)
+        u = self.u_recalcule()
+        source = ("" if self.u_source is None else
+                  f" ; U de la source {fr(self.u_source)}, écart {fr(100.0 * (u / self.u_source - 1.0), '+.1f')} %")
+        origine = "donnés" if self.rsi_m2k_w is not None or self.rse_m2k_w is not None else "[S] NF EN ISO 6946"
+        sens = "du haut vers le bas" if self.quoi == "plancher_intermediaire" else "de l'intérieur vers le dehors"
+        return (f"{tete}{ou} : {len(self.couches)} couches {sens} ({couches}) ; U recalculé "
+                f"{fr(u, '.3f')} W/m².K avec Rsi {fr(self.rsi)} et Rse {fr(self.rse)} m².K/W ({origine}){source}"
+                f"{absorptions}")
+
+
+def construction_par_couches(nom: str, couches, absorption_exterieure: Optional[float] = None,
+                             absorption_interieure: Optional[float] = None) -> OpaqueConstruction:
+    """La construction d'EnergyPlus de couches données DE L'INTÉRIEUR VERS LE DEHORS (des Couche, ou des tuples
+    (nom, épaisseur m, λ, ρ, c) comme ceux de verification/maisons_jumelles_phases.py), retournées dans l'ordre de
+    Honeybee, du dehors vers le dedans. Les absorptions sont celles des faces extérieure et intérieure."""
+    import re
+
+    materiaux = []
+    for k, c in enumerate(couches):
+        if not isinstance(c, Couche):
+            c = Couche(c[0], *c[1:5])
+        ident = re.sub(r"[^A-Za-z0-9_]", "_", f"{nom}_{k}_{c.nom}")[:90]
+        if c.resistance_m2k_w is not None:
+            materiaux.append(EnergyMaterialNoMass(ident, c.resistance_m2k_w))
+        else:
+            materiaux.append(EnergyMaterial(ident, c.epaisseur_m, c.conductivite_w_m_k, c.masse_volumique_kg_m3,
+                                            c.chaleur_massique_j_kg_k))
+    paroi = OpaqueConstruction(nom, list(reversed(materiaux)))
+    _teinter(paroi, absorption_exterieure)
+    return _teinter_dedans(paroi, absorption_interieure)
+
 
 @dataclass(frozen=True)
 class Parois:
@@ -496,8 +719,12 @@ class Parois:
     n50: Optional[float] = None
     absorption_des_murs: Optional[float] = None     # part du soleil que la face extérieure absorbe : sa teinte
     absorption_du_toit: Optional[float] = None
+    absorption_interieure: Optional[float] = None   # celle des faces intérieures de toutes les parois opaques
+    paroi: Tuple[ParoiDonnee, ...] = ()             # [[parois.paroi]] : des parois données par couches ou par U
 
     def __post_init__(self):
+        object.__setattr__(self, "paroi", tuple(
+            p if isinstance(p, ParoiDonnee) else _paroi_lue(p) for p in (self.paroi or ())))
         if self.isolation_des_murs is not None and self.isolation_des_murs not in ISOLATIONS:
             raise ValueError(f"isolation des murs : « {self.isolation_des_murs} » n'est pas dans {', '.join(ISOLATIONS)}")
         if self.inertie not in INERTIES:
@@ -509,7 +736,7 @@ class Parois:
             valeur = getattr(self, nom)
             if valeur is not None and (isinstance(valeur, bool) or valeur <= 0):
                 raise ValueError(f"{nom} : {valeur} n'est pas une valeur possible")
-        for nom in ("absorption_des_murs", "absorption_du_toit"):
+        for nom in ("absorption_des_murs", "absorption_du_toit", "absorption_interieure"):
             valeur = getattr(self, nom)
             if valeur is not None and (isinstance(valeur, bool) or not 0.0 <= valeur <= 1.0):
                 raise ValueError(f"{nom} : {valeur} ; une absorption solaire est comprise entre 0 et 1 "
@@ -518,6 +745,68 @@ class Parois:
             raise ValueError(f"g_vitrage : {self.g_vitrage} ; un facteur solaire est compris entre 0 et 1")
         if self.isolation_des_murs == "aucune" and self.isolant_des_murs_cm:
             raise ValueError("isolation des murs « aucune » et une épaisseur d'isolant : il faut choisir")
+        for quoi, u, isolant in (("mur", "u_mur", "isolant_des_murs_cm"), ("toit", "u_toit", "isolant_du_toit_cm"),
+                                 ("plancher", "u_plancher", "isolant_du_plancher_cm")):
+            communes = [p for p in self.paroi if p.quoi == quoi and p.commune]
+            if len(communes) > 1:
+                raise ValueError(f"2 parois « {quoi} » sans orientation ni niveau : une seule paroi commune")
+            doubles = [c for c in (u, isolant) if getattr(self, c) is not None]
+            if communes and doubles:
+                raise ValueError(f"{', '.join(doubles)} et une paroi « {quoi} » commune ([[parois.paroi]] sans "
+                                 f"orientation ni niveau) disent la même paroi : l'un ou l'autre")
+        vus = {}
+        for p in self.paroi:
+            cle = (p.quoi, p.orientations, p.niveau)
+            if cle in vus:
+                raise ValueError(f"2 parois « {p.quoi} » visent les mêmes faces ({vus[cle]} et {p.nom or 'sans nom'})")
+            vus[cle] = p.nom or "sans nom"
+
+    def paroi_commune(self, quoi: str) -> Optional[ParoiDonnee]:
+        return next((p for p in self.paroi if p.quoi == quoi and p.commune), None)
+
+
+CLES_DE_PAROI = tuple(ParoiDonnee.__dataclass_fields__)
+
+# Ce qui, dans un scénario ou une mesure proposée, change une paroi commune : refusé quand l'étude donne des parois de
+# ce type par [[parois.paroi]], que le changement ne toucherait pas (un « mur isolé » qui laisserait le mur nord donné).
+CHANGENT_LA_PAROI = {"mur": ("u_mur", "isolant_des_murs_cm", "isolation_des_murs", "inertie"),
+                     "toit": ("u_toit", "isolant_du_toit_cm", "inertie"), "plancher": ("u_plancher", "isolant_du_plancher_cm")}
+
+
+def conflits_du_scenario(parois: "Parois", changes: Dict[str, object]) -> List[str]:
+    """Ce qu'un scénario change dans [parois] sans pouvoir le faire proprement, quand l'étude donne des parois par
+    [[parois.paroi]] : rien quand le scénario donne lui-même sa liste (`paroi`), qui remplace celle de l'étude."""
+    if "paroi" in changes or not parois.paroi:
+        return []
+    conflits = []
+    for quoi, cles in CHANGENT_LA_PAROI.items():
+        donnees = [d for d in parois.paroi if d.quoi == quoi]
+        if not donnees:
+            continue
+        changees = [c for c in cles if c in changes and changes[c] != getattr(parois, c)]
+        absorption = {"mur": "absorption_des_murs", "toit": "absorption_du_toit"}.get(quoi)
+        if absorption in changes and changes[absorption] != getattr(parois, absorption) and any(
+                d.absorption_exterieure is not None for d in donnees):
+            changees.append(absorption)
+        if changees:
+            conflits.append(f"{', '.join(changees)} changerait la paroi « {quoi} » commune, pas celles que l'étude "
+                            f"donne par [[parois.paroi]] ({', '.join(d.nom or d.quoi for d in donnees)}) : donner les "
+                            f"parois du scénario dans [[scenario.parois.paroi]]")
+    if ("absorption_interieure" in changes and changes["absorption_interieure"] != parois.absorption_interieure
+            and any(d.absorption_interieure is not None for d in parois.paroi)):
+        conflits.append("absorption_interieure changerait les faces intérieures communes, pas celles des parois qui "
+                        "donnent la leur : donner les parois du scénario dans [[scenario.parois.paroi]]")
+    return conflits
+
+
+def _paroi_lue(fiche) -> ParoiDonnee:
+    if not isinstance(fiche, dict):
+        raise ValueError(f"paroi : {fiche!r} ; une table [[parois.paroi]]")
+    inconnues = sorted(set(fiche) - set(CLES_DE_PAROI))
+    if inconnues:
+        raise ValueError(f"paroi « {fiche.get('nom', fiche.get('quoi', '?'))} » : clés inconnues : {', '.join(inconnues)} ; "
+                         f"connues : {', '.join(CLES_DE_PAROI)}")
+    return ParoiDonnee(**fiche)
 
 
 def _u_d_un_isolant(epaisseur_cm: float, inertie: str) -> float:
@@ -536,7 +825,11 @@ def parois_retenues(periode: str, parois: Parois, zone: Optional[str] = None) ->
     retenu = {}
     for cle, epaisseur in (("u_mur", parois.isolant_des_murs_cm), ("u_toit", parois.isolant_du_toit_cm),
                            ("u_plancher", parois.isolant_du_plancher_cm)):
-        if getattr(parois, cle) is not None:
+        commune = parois.paroi_commune(cle[2:])
+        if commune is not None:
+            retenu[cle] = (round(commune.u_recalcule(), 3), "donné ([[parois.paroi]])" if commune.u is not None else
+                           "couches données ([[parois.paroi]]), U recalculé")
+        elif getattr(parois, cle) is not None:
             retenu[cle] = (getattr(parois, cle), "donné")
         elif epaisseur is not None:
             inertie = "lourde" if cle == "u_plancher" else parois.inertie
@@ -600,7 +893,9 @@ def hypotheses_lourdes_non_donnees(periode: str, parois: Parois, zone: Optional[
     par_defaut = {
         "etancheite": parois.n50 is None,
         "apports": "apports_w_m2" not in (usage_regle or {}),
-        "inertie": "inertie" not in set(donnees_parois or ()),
+        # Des murs donnés par leurs couches portent leur inertie.
+        "inertie": "inertie" not in set(donnees_parois or ()) and not (
+            parois.paroi_commune("mur") is not None and parois.paroi_commune("mur").couches),
         "u_mur": retenu["u_mur"][1].startswith("période"),
         "u_toit": retenu["u_toit"][1].startswith("période"),
     }
@@ -831,7 +1126,10 @@ class Hypotheses:
         chaud, froid, reduit, source = self.les_consignes()
         du_froid, a_savoir = self._dire_le_froid(froid)
         place = self.parois.isolation_des_murs or "exterieure"
-        if self.parois.inertie == "legere":
+        commune = self.parois.paroi_commune("mur")
+        if commune is not None and commune.couches:
+            masse = "murs donnés par leurs couches ([[parois.paroi]]) : leur inertie est celle de leurs couches"
+        elif self.parois.inertie == "legere":
             masse = "parois légères : ossature, plaque de plâtre côté intérieur, plancher lourd [H]"
         elif place == "interieure":
             masse = "murs lourds isolés par l'intérieur : la masse du mur est cachée derrière l'isolant [H]"
@@ -862,6 +1160,10 @@ class Hypotheses:
         lignes.append(self.l_emetteur().en_clair())
         noms = {"u_mur": "mur", "u_toit": "toit", "u_plancher": "plancher", "u_vitrage": "vitrage"}
         lignes += [f"{nom} : U = {p[cle][0]:g} W/m².K, {p[cle][1]}" for cle, nom in noms.items()]
+        lignes += [d.en_clair() for d in self.parois.paroi]
+        if self.parois.absorption_interieure is not None:
+            lignes.append(f"absorption solaire des faces intérieures des parois opaques : "
+                          f"{self.parois.absorption_interieure:g}, donnée")
         for nom, valeur in (("murs", self.parois.absorption_des_murs), ("toit", self.parois.absorption_du_toit)):
             lignes.append(f"absorption solaire des {nom} : {valeur:g}, donnée" if nom == "murs" and valeur is not None
                           else f"absorption solaire du {nom} : {valeur:g}, donnée" if valeur is not None
@@ -978,6 +1280,14 @@ def _teinter(paroi: OpaqueConstruction, absorption: Optional[float]) -> OpaqueCo
     return paroi
 
 
+def _teinter_dedans(paroi: OpaqueConstruction, absorption: Optional[float]) -> OpaqueConstruction:
+    """La paroi avec sa face intérieure à l'absorption donnée ; sans valeur, elle garde celle par défaut."""
+    if absorption is not None:
+        paroi.materials[-1].solar_absorptance = absorption
+        paroi.materials[-1].visible_absorptance = absorption
+    return paroi
+
+
 def _paroi(nom: str, u_cible: float, place: str = "exterieure", inertie: str = "lourde") -> OpaqueConstruction:
     """Une paroi de U donné. Les couches vont du dehors vers le dedans : leur ordre fait l'inertie utile."""
     beton = EnergyMaterial(f"beton_{nom}", MASSE_BETON["epaisseur"], MASSE_BETON["k"], MASSE_BETON["rho"],
@@ -994,9 +1304,25 @@ def _paroi(nom: str, u_cible: float, place: str = "exterieure", inertie: str = "
     return OpaqueConstruction(nom, [EnergyMaterialNoMass(f"isolant_{nom}", r_isolant), beton])
 
 
-# [H] Un plancher entre 2 niveaux : 20 cm de béton, sans isolant. La même couche lue des 2 côtés, pour que les 2
-# faces de la paroi aient la même construction, comme EnergyPlus l'attend.
-PLANCHER_INTERMEDIAIRE = dict(epaisseur=0.20, **BETON)
+# LE PLANCHER ENTRE 2 NIVEAUX PAR DÉFAUT : une dalle de béton armé de 20 cm, sans isolant, chape ni faux plafond.
+#   - Le type : le plancher intermédiaire courant des règles françaises, « plancher béton 15 cm ou plus avec ou sans
+#     dalle de béton », sans isolant en sous-face, LOURD [S : règles Th-bât 2020, version consolidée du 29/04/2026,
+#     fascicule Inertie, tableau 96, p. 352] ; la 3CL le compte lourd au-delà de 15 cm de béton plein [S : 3CL-DPE
+#     2021, annexe 1 de l'arrêté du 31/03/2021, §7.1 et §7.2, p. 51].
+#   - Le matériau : béton plein armé à moins de 1 % d'acier, λ = 2 W/m.K [S : Th-bât 2026, fascicule Matériaux,
+#     §2.2.2, note 1, p. 36] ; Cp = 1 000 J/kg.K, celle de tous les bétons pleins du tableau (p. 35) [S] ; ρ = 2 400
+#     kg/m³ [H : dans la classe 2 300 < ρ ≤ 2 600 du béton plein de λ 2,00, p. 35 ; Th-bât ne donne pas la masse d'un
+#     béton armé à moins de 1 % d'acier]. La norme NF EN ISO 10456, dont Th-bât reprend la démarche, n'a pas été lue.
+#   - L'épaisseur, 20 cm : [H]. Aucune des conventions lues (3CL, Th-bât, ISO 6946) ne fixe l'épaisseur d'un plancher
+#     intermédiaire par défaut ; 20 cm est dans la classe « 15 cm ou plus » du tableau 96 et c'est l'élément porteur
+#     en béton armé des exemples de calcul de Th-bât (fascicule Parois opaques, toitures-terrasses, §4.3.2.3.2,
+#     p. 273), un exemple et non une convention.
+# La même couche lue des 2 côtés, pour que les 2 faces de la paroi aient la même construction, comme EnergyPlus
+# l'attend. U 3,33 W/m².K avec Rsi 0,10 des 2 côtés (3,11 avec l'ancien béton non armé, λ 1,65) : un plancher de
+# logement sur chape flottante et isolant phonique, ou celui d'une maison sur plancher chauffant, en passe beaucoup
+# moins (0,41 au plafond des maisons jumelles) ; le donner alors par [[parois.paroi]].
+BETON_ARME = dict(k=2.0, rho=2400.0, cp=1000.0)
+PLANCHER_INTERMEDIAIRE = dict(epaisseur=0.20, **BETON_ARME)
 
 
 def ne_pas_chauffer(piece) -> None:
@@ -1013,8 +1339,128 @@ def ne_pas_chauffer(piece) -> None:
     energie.people = None
 
 
-def appliquer(modele, hypotheses: Hypotheses) -> None:
-    """Pose l'usage, l'aération, le chauffage et les parois sur toutes les pièces du modèle."""
+def _secteur(azimut_deg: float) -> str:
+    return SECTEURS_DES_MURS[int(((azimut_deg + 22.5) % 360.0) // 45.0)]
+
+
+def _paroi_de_la_face(face, piece, quoi: str, donnees, rangs: Optional[Dict[str, int]]):
+    """La construction de la paroi donnée la plus précise qui vise cette face, ou None. Lève ValueError si 2 parois
+    aussi précises la visent, ou si une paroi vise un niveau sans que le rang des niveaux soit connu."""
+    candidats = []
+    for paroi, construction in donnees:
+        if paroi.quoi != quoi:
+            continue
+        if paroi.orientations is not None and _secteur(face.azimuth) not in paroi.orientations:
+            continue
+        if paroi.niveau is not None:
+            if rangs is None:
+                raise ValueError(f"paroi « {paroi.nom or paroi.quoi} » : un niveau, sans le rang des niveaux du modèle")
+            if rangs.get(piece.identifier) != paroi.niveau:
+                continue
+        candidats.append(((paroi.orientations is not None) + (paroi.niveau is not None), paroi, construction))
+    if not candidats:
+        return None
+    precision = max(c[0] for c in candidats)
+    meilleurs = [c for c in candidats if c[0] == precision]
+    if len(meilleurs) > 1:
+        raise ValueError(f"la face {face.identifier} est visée par 2 parois aussi précises ("
+                         f"{', '.join(c[1].nom or c[1].quoi for c in meilleurs)}) : en donner une qui dise l'orientation "
+                         f"et le niveau")
+    return meilleurs[0][2]
+
+
+def u_des_faces(modele, periode: str, parois: "Parois", zone: Optional[str],
+                rangs: Optional[Dict[str, int]] = None) -> Dict[str, Tuple[str, float]]:
+    """{face : (mur, toit ou plancher, U)} des faces en contact avec l'extérieur, le sol ou un local : le U de la paroi
+    donnée qui la vise ([[parois.paroi]]), sinon celui de la paroi commune. Pour mesurer l'isolant ajouté par paroi."""
+    from honeybee.boundarycondition import Ground, Outdoors
+    from honeybee_energy.boundarycondition import OtherSideTemperature
+
+    p = parois_retenues(periode, parois, zone)
+    donnees = [(d, d.u_recalcule()) for d in parois.paroi if not d.commune]
+    rendu = {}
+    for piece in modele.rooms:
+        for face in piece.faces:
+            if not isinstance(face.boundary_condition, (Outdoors, Ground, OtherSideTemperature)):
+                continue
+            quoi = {"Wall": "mur", "RoofCeiling": "toit"}.get(type(face.type).__name__, "plancher")
+            propre = _paroi_de_la_face(face, piece, quoi, donnees, rangs) if donnees else None
+            rendu[face.identifier] = (quoi, propre if propre is not None else p[f"u_{quoi}"][0])
+    return rendu
+
+
+def _vitrage_de_la_baie(baie, commun: WindowConstruction, p: dict, propres: dict) -> WindowConstruction:
+    """Le vitrage d'une baie : le sien quand elle est donnée avec (u_vitrage, g_vitrage, [[batiment.baie]]), l'autre
+    valeur reprise de l'étude ; sinon le vitrage commun."""
+    donnees = baie.user_data or {}
+    u, g = donnees.get("u_vitrage"), donnees.get("g_vitrage")
+    if u is None and g is None:
+        return commun
+    u = p["u_vitrage"] if u is None else u
+    g = p["g_vitrage"] if g is None else g
+    cle = (round(u, 4), round(g, 4))
+    if cle not in propres:
+        nom = f"vitrage_u{int(round(u * 1000))}_g{int(round(g * 1000))}"
+        propres[cle] = WindowConstruction(nom, [EnergyWindowMaterialSimpleGlazSys(f"verre_{nom[8:]}", u, g)])
+    return propres[cle]
+
+
+def _planchers_intermediaires(choix: "Parois", defaut: OpaqueConstruction) -> Dict[Optional[int], tuple]:
+    """{rang du niveau du dessus, ou None pour tous : (vu d'en haut, vu d'en bas)} : les planchers entre niveaux
+    donnés ([[parois.paroi]] quoi = "plancher_intermediaire"), et la dalle par défaut sous la clé None."""
+    rendu = {None: (defaut, defaut)}
+    for k, d in enumerate(p for p in choix.paroi if p.quoi == "plancher_intermediaire"):
+        nom = f"plancher_intermediaire_{k}"
+        dedans = d.absorption_interieure if d.absorption_interieure is not None else choix.absorption_interieure
+        dessous = d.absorption_exterieure if d.absorption_exterieure is not None else dedans
+        if d.couches:
+            haut = construction_par_couches(nom, d.couches, dessous, dedans)
+        else:
+            # Les couches génériques (béton sous un isolant) au U donné, ses Rsi des 2 côtés et non Rsi + Rse.
+            u_generique = 1.0 / (1.0 / d.u - d.rsi - d.rse + R_SURFACES)
+            haut = _teinter_dedans(_teinter(_paroi(nom, u_generique, "exterieure", "lourde"), dessous), dedans)
+        bas = OpaqueConstruction(f"{nom}_vu_d_en_bas", list(reversed(haut.materials)))
+        rendu[d.niveau] = (haut, bas)
+    return rendu
+
+
+def _plancher_vu(intermediaires: Dict[Optional[int], tuple], dessus: int, d_en_haut: bool, rangs_connus: bool):
+    if any(k is not None for k in intermediaires) and not rangs_connus:
+        raise ValueError("plancher_intermediaire donné par niveau, sans le rang des niveaux du modèle")
+    paire = intermediaires.get(dessus, intermediaires[None])
+    return paire[0] if d_en_haut else paire[1]
+
+
+def u_du_plancher_intermediaire() -> float:
+    """Le U de la dalle par défaut entre 2 niveaux, Rsi de 0,10 m².K/W des 2 côtés : 3,33 W/m².K."""
+    rsi = RSI_PAR_QUOI["plancher_intermediaire"]
+    return 1.0 / (2 * rsi + PLANCHER_INTERMEDIAIRE["epaisseur"] / PLANCHER_INTERMEDIAIRE["k"])
+
+
+def dire_les_planchers_intermediaires(modele, parois: "Parois") -> List[str]:
+    """La ligne du compte rendu : l'aire des planchers entre 2 niveaux et ce qu'ils sont ; rien sans plancher partagé.
+    Les planchers donnés ([[parois.paroi]] quoi = "plancher_intermediaire") sont dits avec les autres parois données."""
+    aire = sum(f.area for f in modele.faces if f.type.name == "Floor" and f.boundary_condition.name == "Surface")
+    if aire <= 0.0:
+        return []
+    donnes = [p for p in parois.paroi if p.quoi == "plancher_intermediaire"]
+    e = PLANCHER_INTERMEDIAIRE
+    defaut = (f"dalle de béton armé de {e['epaisseur'] * 100:.0f} cm [H] (λ {e['k']:g} W/m.K et {e['cp']:g} J/kg.K "
+              f"[S : Th-bât, Matériaux], {e['rho']:g} kg/m³ [H] ; plancher lourd [S : Th-bât, Inertie, tableau 96]), "
+              f"U {u_du_plancher_intermediaire():.2f} W/m².K avec Rsi 0,10 m².K/W de chaque côté "
+              f"[S : NF EN ISO 6946, flux montant]").replace(".", ",").replace(",K", ".K")
+    if any(p.commune for p in donnes):
+        quoi = "celui donné par [[parois.paroi]]"
+    elif donnes:
+        quoi = f"ceux donnés par [[parois.paroi]] aux niveaux qu'ils visent, ailleurs une {defaut}"
+    else:
+        quoi = f"une {defaut}"
+    return [f"plancher entre niveaux : {aire:.0f} m², la chaleur le traverse d'un niveau à l'autre ; {quoi}"]
+
+
+def appliquer(modele, hypotheses: Hypotheses, rangs: Optional[Dict[str, int]] = None) -> None:
+    """Pose l'usage, l'aération, le chauffage et les parois sur toutes les pièces du modèle. `rangs` : le rang du
+    niveau de chaque pièce, pour les parois données par niveau ([[parois.paroi]] niveau)."""
     u = hypotheses.l_usage()
     p = {cle: valeur for cle, (valeur, _origine) in
          parois_retenues(hypotheses.periode, hypotheses.parois, hypotheses.zone).items()}
@@ -1022,15 +1468,37 @@ def appliquer(modele, hypotheses: Hypotheses) -> None:
     froid_reduit = hypotheses.le_froid_hors_occupation()[0] if hypotheses.climatisation else None
     choix = hypotheses.parois
     place = "exterieure" if choix.isolation_des_murs in (None, "aucune") else choix.isolation_des_murs
-    mur = _teinter(_paroi("mur", p["u_mur"], place, choix.inertie), choix.absorption_des_murs)
-    toit = _teinter(_paroi("toit", p["u_toit"], "exterieure", choix.inertie), choix.absorption_du_toit)
-    plancher = _paroi("plancher", p["u_plancher"])
+    dehors_commun = {"mur": choix.absorption_des_murs, "toit": choix.absorption_du_toit, "plancher": None}
+
+    def construire(quoi: str, nom: str, donnee: Optional[ParoiDonnee] = None) -> OpaqueConstruction:
+        """Une paroi : par ses couches données, sinon par un U (le sien, sinon celui de la paroi commune) posé sur
+        les couches génériques de Rayflect. Les absorptions : les siennes, sinon les communes."""
+        dehors = dehors_commun[quoi]
+        dedans = choix.absorption_interieure
+        if donnee is not None:
+            dehors = donnee.absorption_exterieure if donnee.absorption_exterieure is not None else dehors
+            dedans = donnee.absorption_interieure if donnee.absorption_interieure is not None else dedans
+            if donnee.couches:
+                return construction_par_couches(nom, donnee.couches, dehors, dedans)
+        u_cible = donnee.u if donnee is not None and donnee.u is not None else p[f"u_{quoi}"]
+        base = _paroi(nom, u_cible, place if quoi == "mur" else "exterieure",
+                      "lourde" if quoi == "plancher" else choix.inertie)
+        return _teinter_dedans(_teinter(base, dehors), dedans)
+
+    mur = construire("mur", "mur", choix.paroi_commune("mur"))
+    toit = construire("toit", "toit", choix.paroi_commune("toit"))
+    plancher = construire("plancher", "plancher", choix.paroi_commune("plancher"))
+    donnees = [(d, construire(d.quoi, f"{d.quoi}_{k}", d)) for k, d in enumerate(choix.paroi)
+               if not d.commune and d.quoi != "plancher_intermediaire"]
     plaque = EnergyMaterial("plaque_de_platre", 0.013, 0.25, 850.0, 1000.0)             # [H] cloison légère
-    cloison = OpaqueConstruction("cloison", [plaque, EnergyMaterialNoMass("vide_de_cloison", 0.5), plaque])
-    entre_niveaux = OpaqueConstruction("plancher_intermediaire", [EnergyMaterial(
+    cloison = _teinter_dedans(OpaqueConstruction("cloison", [plaque, EnergyMaterialNoMass("vide_de_cloison", 0.5),
+                                                             plaque]), choix.absorption_interieure)
+    entre_niveaux = _teinter_dedans(OpaqueConstruction("plancher_intermediaire", [EnergyMaterial(
         "dalle_intermediaire", PLANCHER_INTERMEDIAIRE["epaisseur"], PLANCHER_INTERMEDIAIRE["k"],
-        PLANCHER_INTERMEDIAIRE["rho"], PLANCHER_INTERMEDIAIRE["cp"])])
+        PLANCHER_INTERMEDIAIRE["rho"], PLANCHER_INTERMEDIAIRE["cp"])]), choix.absorption_interieure)
+    intermediaires = _planchers_intermediaires(choix, entre_niveaux)
     vitrage = WindowConstruction("vitrage", [EnergyWindowMaterialSimpleGlazSys("verre", p["u_vitrage"], p["g_vitrage"])])
+    propres: dict = {}                  # les vitrages propres des baies données ([[batiment.baie]])
     # Au jour de base du chauffage : l'air neuf à plein débit, aucun apport interne.
     presence = _occupation(u, 1.0, 0.0, "presence", au_jour_de_base=1.0)
     apports = _occupation(u, 1.0, u.part_hors_occupation, "apports", au_jour_de_base=0.0)
@@ -1094,11 +1562,17 @@ def appliquer(modele, hypotheses: Hypotheses) -> None:
                 face.properties.energy.construction = cloison       # un mur entre 2 zones
                 continue
             if type_face in ("Floor", "RoofCeiling") and face.boundary_condition.name == "Surface":
-                face.properties.energy.construction = entre_niveaux     # un plancher entre 2 niveaux
+                # Un plancher entre 2 niveaux : la même paroi vue d'en haut (sol) et d'en bas (plafond, couches à
+                # l'envers, comme EnergyPlus le demande à une paroi partagée).
+                dessus = (rangs or {}).get(piece.identifier, 0) + (1 if type_face == "RoofCeiling" else 0)
+                face.properties.energy.construction = _plancher_vu(intermediaires, dessus, type_face == "Floor",
+                                                                   rangs is not None)
                 continue
-            face.properties.energy.construction = {"Wall": mur, "RoofCeiling": toit}.get(type_face, plancher)
+            quoi = {"Wall": "mur", "RoofCeiling": "toit"}.get(type_face, "plancher")
+            propre = _paroi_de_la_face(face, piece, quoi, donnees, rangs) if donnees else None
+            face.properties.energy.construction = propre or {"mur": mur, "toit": toit, "plancher": plancher}[quoi]
             for baie in face.apertures:
-                baie.properties.energy.construction = vitrage
+                baie.properties.energy.construction = _vitrage_de_la_baie(baie, vitrage, p, propres)
                 baie.is_operable = hypotheses.fenetres_ouvrables
         energie = piece.properties.energy
         energie.people = None

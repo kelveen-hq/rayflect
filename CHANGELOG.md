@@ -4,6 +4,142 @@ Les versions de Rayflect, de la plus récente à la plus ancienne. Le texte comp
 version GitHub, liée en titre. Pour retrouver les chiffres d'une étude faite avec une version précédente, citer et
 installer cette version.
 
+## [0.6.0](../../releases/tag/v0.6.0), 13/12/2026
+
+Les études de plusieurs niveaux chauffés changent (ticket 30, ci-dessous) ; `planchers_adiabatiques = true` rend
+l'ancien calcul, fichier d'EnergyPlus identique.
+
+- Changé (ticket 30) : le plancher entre 2 niveaux chauffés conduit la chaleur. C'était 2 demi-planchers
+  adiabatiques, le plafond du bas pris pour le toit et le sol du haut pour le plancher bas, chacun avec ses 15 cm de
+  béton derrière un isolant : la dalle comptée 2 fois en masse, aucun échange. C'est maintenant une paroi partagée
+  par les 2 zones (comme déjà autour d'un niveau non chauffé), une dalle de béton armé de 20 cm (conductivité 2,0 W/m.K et chaleur massique 1 000 J/kg.K [S : règles Th-bât,
+  fascicule Matériaux, bétons pleins] ; épaisseur [H], dans la classe « lourd » de 15 cm ou plus ; U 3,33 W/m².K avec
+  Rsi 0,10 des 2 côtés), dite dans les hypothèses, ou un `plancher_intermediaire` donné par `[[parois.paroi]]` (ses
+  couches du haut vers le bas, `niveau` celui du dessus). Le lien se fait aussi par zones (`zones = true`), sous des
+  combles en pente et quand une maquette laisse l'épaisseur de la dalle entre 2 volumes (jusqu'à 0,5 m [H] : c'est
+  le cas des IFC, dont les niveaux non chauffés n'étaient pas reliés non plus). Une paire de niveaux n'est reliée
+  que si le modèle reste valide (Model.check_all de Honeybee) : en coupant les planchers l'un par l'autre, puis en
+  retirant les éclats de la coupe et en laissant sans échange les faces aux contours différents, puis sans coupe,
+  puis morceau par morceau (la partie commune calculée une fois en plan et posée des 2 côtés) ;
+  sinon elle reste adiabatique, et l'aire non reliée est dite dans les hypothèses. Sur les 6 maquettes d'exemple,
+  l'aire de plancher reliée : 100 % sur 5 (à 0,5 m² près sur Esplanades), 99,7 % sur TalTech (2 contours
+  presque confondus laissent des éclats que Honeybee refuse) ; avant, un niveau non chauffé de TalTech rendait un modèle invalide (une face dégénérée), il
+  est maintenant valide. Les longueurs des ponts thermiques ne bougent pas ; une étude par chiffres à niveau non
+  chauffé garde un fichier d'EnergyPlus identique. Ce que ça change, météo de Denver, 1975-1988 : le chauffage de
+  −0,2 à +0,9 % en logement (5 études, dont une maquette IFC), −0,6 à −2,1 % sur un bureau ; le froid d'un bâtiment
+  climatisé de −4 à −10 % (le rez-de-chaussée, plus frais, prend la chaleur de l'étage) ; les heures au-dessus de 26
+  °C passent du dernier niveau aux niveaux du dessous (pavé de 2 niveaux : 769 et 2 425 h, puis 1 985 et 2 233 h).
+  Une consigne par niveau (`consigne_horaire`, 22 et 16 °C) fait passer la chaleur : le chauffage du rez-de-chaussée
+  monte de 48 %, celui de l'étage baisse de 43 %. EnergyPlus fait passer 0,66 fois le U conventionnel × l'écart
+  d'air (ses échanges de surface, pas la dalle). Sur les maisons jumelles, le plafond du rez-de-chaussée vaut celui
+  du modèle du script, 43,4 W/K, avec les couches du classeur ; la dalle par défaut en ferait 351. Les chiffres d'effet
+  ci-dessus sont ceux d'une dalle à U 3,11 ; à 3,33 le chauffage d'un logement de 2 niveaux bouge de moins de 0,1 %
+  (+0,6 % au rez-de-chaussée, −0,3 % à l'étage).
+- Corrigé : une fenêtre ouvrable tournée vers 359,95° ou plus écrivait un angle de 360,0 qu'EnergyPlus refuse ; le
+  calcul de la maquette TalTech de Tallinn s'arrêtait. L'angle est arrondi puis ramené sous 360.
+- Nouveau (ticket 26) : l'air qui passe d'un niveau à l'autre. Une liste `[[air_entre_niveaux]]` (`niveaux` : 2
+  rangs voisins, le bas d'abord ; `debit_m3_h`, le même débit dans les 2 sens à toute heure ; ou une trémie,
+  `largeur_m` et `longueur_m` ou `aire_m2`, et `profondeur_m` qui se dit sans être reprise). Le débit d'une trémie
+  suit l'écart de température quand le bas est plus chaud : l'échange par flottabilité de Cooper (NISTIR 89-4052,
+  1989, d'après Epstein 1988), au diamètre hydraulique comme le composant HorizontalOpening d'EnergyPlus, rendu par
+  des ZoneCrossMixing par paliers d'écart (à 11 % de la corrélation). Une zone par niveau ; le plancher entre 2
+  niveaux chauffés conduit en plus la chaleur depuis le ticket 30. Sur les maisons jumelles de Holzkirchen, la
+  trappe ouverte (1,39 × 0,57 m) laisse passer 8 m³/h pour l'écart mesuré de 0,155 K : la répartition du chauffage
+  entre les niveaux ne bouge pas. Sans cette clé, rien ne change (fichier d'EnergyPlus identique).
+- Nouveau (ticket 20) : un toit en pente, des combles chauffés et des châssis de toit, pour un bâtiment décrit par ses
+  chiffres. Dans `[batiment]`, `hauteurs_d_etage_m` (une hauteur par niveau, à la place de `hauteur_d_etage_m`) et
+  une table `[batiment.toit]` (`pente_deg` de 0 à moins de 60, `faitage` le long de la « longueur » ou de la
+  « largeur », `hauteur_d_egout_m`) : le dernier niveau devient des combles sous 2 pans, un seul volume (pignons en
+  pentagone, ou en triangle sans mur d'égout), à son volume exact ; `debord_m` est refusé (pas encore posé). Une
+  pente nulle redonne le pavé à toit plat. Des `[[batiment.baie]]` avec `paroi = "toit"` : un châssis dans le pan
+  qui regarde vers son orientation, placé le long de l'égout et dans la pente, avec son vitrage propre. Les combles
+  n'ont que leurs baies données, contrôlées sous les rampants. Un châssis de toit ne se vise que par son nom : bso,
+  lames pilotées, fermeture et store en toile s'y posent ; casquette, joues et lames fixes sont refusées. Les
+  panneaux en toiture prennent `orientations` (les pans couverts ; tous sans elle). Les ponts thermiques : sous un
+  toit en pente, `plancher_haut` mesure l'égout et les rives des pignons, et une règle `rives_du_toit` isole les
+  rives. La maison des maisons jumelles de Holzkirchen se décrit ainsi, à la géométrie du modèle du script près
+  (essai `tests/test_toit_en_pente.py`). Sans ces clés, rien ne change (fichier d'EnergyPlus identique).
+- Nouveau (ticket 25) : des baies données une par une, et des protections par niveau et par baie. Dans `[batiment]`,
+  des `[[batiment.baie]]` (`nom`, `orientation`, `niveau`, `largeur_m` et `hauteur_m` ou `aire_m2`, `allege_m`,
+  `position_m` le long de la façade vue du dehors, `nombre`, et au besoin `u_vitrage` et `g_vitrage` propres, rapportés
+  à la baie entière ; `paroi` vaut « mur » ; les baies de toit : ticket 20, plus haut). Une orientation
+  qui a des baies données n'a qu'elles ; `vitrage_m2` garde les autres. Une baie qui sort de son mur ou en chevauche
+  une autre est refusée. Les protections devant la baie (casquette, joues, lames, bso) et les fermetures et stores en
+  toile prennent `niveaux` (les rangs) et `baies` (des noms) ; une fermeture prend `en_permanence`. Les ponts
+  thermiques par règle, la lumière du jour, l'ouverture des fenêtres et le carbone lisent les baies posées. Refusés
+  avec un message : une variante `facade` sur une orientation aux baies données, un vitrage commun changé par un
+  scénario quand une baie a le sien (écarté aussi des propositions), un nom de baie inconnu, des BSO manœuvrés par
+  les occupants posés par niveau. Sans ces clés, rien ne change (fichier d'EnergyPlus identique).
+- Nouveau (ticket 21) : des parois décrites couche par couche. Dans `[parois]`, des `[[parois.paroi]]` (`quoi` : mur,
+  toit ou plancher ; `couches`, de l'intérieur vers le dehors : `nom`, `epaisseur_m`, `conductivite_w_m_k`,
+  `masse_volumique_kg_m3`, `chaleur_massique_j_kg_k`, ou `resistance_m2k_w` seule pour une lame d'air ; ou `u` à la
+  place des couches). Une paroi vaut pour toutes les faces de son type, ou pour une orientation (murs) et un niveau :
+  la plus précise l'emporte, 2 aussi précises sur une face sont refusées. Le U recalculé est dit dans les hypothèses
+  avec les résistances superficielles retenues (NF EN ISO 6946 : Rsi 0,13, 0,10 ou 0,17 selon le flux, Rse 0,04, ou
+  données) et l'écart au `u_source`. `absorption_exterieure` et `absorption_interieure` par paroi, et
+  `[parois] absorption_interieure` pour la face intérieure de toutes les parois opaques. Les ponts thermiques vont
+  dans la couche la plus isolante, comme avant ; un scénario ou une mesure proposée qui changerait la paroi commune
+  (isolant, U, inertie) sans toucher les parois données est refusé, ou écarté des propositions ; l'isolant ajouté se
+  compte face par face pour le carbone. Sans ces clés, rien ne change (fichier d'EnergyPlus identique).
+- Nouveau (ticket 22) : les ponts thermiques donnés liaison par liaison, d'après une étude de ponts. Dans
+  `[ponts_thermiques]`, `dimensions` (interieures ou exterieures, à dire : les ψ en dépendent, rappelé dans les
+  hypothèses avec ce qu'il implique sur le modèle de Rayflect, qui est entre les 2), des `[[ponts_thermiques.liaison]]`
+  (`nom`, `psi_w_m_k`, négatif possible, `longueur_m` ou `regle` : planchers bas, intermédiaire et haut de la 3CL,
+  menuiserie, tour des baies ou ses tableaux, linteaux et appuis, tour des portes, angles sortants ou rentrants ;
+  `niveau`, `orientations` ; `vers` : dehors, sol ou local sous le plancher) et des `[[ponts_thermiques.ponctuel]]`
+  (`nom`, `chi_w_k`, `nombre`, `vers`). La liste remplace les forfaits de la 3CL. Chaque destination va dans le U de
+  ses parois (murs extérieurs, planchers sur le sol, planchers sur le local), et sa somme est dite en W/K. Une somme
+  négative est bornée : elle ne retire pas plus de la moitié du U d'une paroi [H], au-delà l'étude est refusée. Les
+  ponts des maisons jumelles de Holzkirchen, donnés ainsi, rendent le total par destination de leur contrôle
+  statique ; une liste qui recopie les forfaits rend le même chauffage. Sans liste, rien ne change.
+- Nouveau (ticket 24) : des séries horaires mesurées lues dans un fichier. Un élément `consigne_horaire` (`fichier`,
+  `colonne`, `niveau` facultatif) donne la consigne de chauffage heure par heure, à la place de celle de l'usage et
+  de ses réduits : une température relevée se rejoue pour prédire le besoin. `[lieu] albedo_du_sol_horaire` (un
+  fichier, ou `"meteo"` : la colonne d'albédo de la météo) donne l'albédo du sol heure par heure aux parois
+  extérieures (SurfaceProperty:GroundSurfaces, par inclinaison) ; la lumière du jour et le photovoltaïque gardent
+  `albedo_du_sol`. EnergyPlus 25.2 ne lit pas la colonne d'albédo de la météo (mesuré). La puissance de chauffage
+  injectée se donne déjà par `apport_horaire` (`niveau`, `part_radiative`) : pas de clé de plus. Une seule convention
+  pour toutes ces séries, écrite dans `rayflect.apports` : une ligne d'en-tête, 8 760 lignes, heure normale, la ligne
+  k pour l'heure qui finit à k h ; l'horodatage du fichier n'est pas lu. Sur une étude de Denver, une consigne de
+  19 °C ou un réduit de nuit écrits en série et un albédo de 0,5 en série rendent le chauffage de leur équivalent
+  natif au kWh près. Un modèle construit à la main appelle `rayflect.exterieur.texte_de_l_albedo_horaire`.
+- Nouveau (ticket 23) : `[local_sous_le_plancher]`, un local à température donnée sous le plancher bas (cave, vide
+  sanitaire, parking) à la place du sol : `temperature_c` (constante), `temperatures_c` (12 mois) ou `fichier` et
+  `colonne` (8 760 heures, heure normale), `nom`, et `resistance_superficielle_m2k_w` (0,04 par défaut [D]). Le
+  plancher échange avec l'air du local (SurfaceProperty:OtherSideCoefficients) ; ses ponts de pied de mur passent en
+  « plancher bas / mur ». Refusé avec `[sol]`. Sans la table, le fichier d'EnergyPlus et les chiffres ne changent pas.
+  Un modèle construit à la main appelle `rayflect.exterieur.texte_du_local`. Le coefficient b conventionnel (3CL,
+  Th-bât) n'est pas proposé : sa table n'est pas dans le dépôt.
+- Nouveau : des coûts de référence, seulement à la demande de l'étude (`[scenario.cout] prix_de_reference`,
+  `rayflect.couts_de_reference`) : 14 prix publiés par l'ADEME (isolation, fenêtres, ventilation, pompes à chaleur,
+  photovoltaïque ; prix de 2018 ou de 2022, non actualisés), cités avec leur page ; le retour sort alors en
+  fourchette. Les protections solaires, le toit frais, la végétation et le triple vitrage n'en ont pas, faute de
+  source publique : leur coût se demande. `exemples/couts_de_reference`.
+- Nouveau (ticket 15) : une année réelle mesurée, sans restriction d'usage commercial
+  (`[lieu] source_de_l_annee_reelle = "station"`) : la station Météo-France la plus proche (Licence Ouverte 2.0)
+  pour la température, l'humidité, le vent et le rayonnement global, NASA POWER pour le partage direct et diffus et le
+  ciel. Open-Meteo reste le défaut. Refus dits en clair : pas de station à moins de 25 km, pas de rayonnement mesuré.
+  L'été le plus chaud et le climat des années 2040 restent sur Open-Meteo. `verification/annee_mesuree.py`.
+- Nouveau : un fichier météo écrit depuis les mesures d'une station de site (`rayflect.io.meteo_mesuree.ecrire`,
+  ticket 27) : température, humidité, pression, vent, global et diffus horizontaux, infrarouge du ciel, neige et
+  albédo s'ils existent, horodatage en début ou en fin d'heure ; un fichier EPW entier, complété hors des dates
+  mesurées par l'année réelle d'ERA5 (ou, sans réseau, par la même heure du premier ou du dernier jour mesuré), et le
+  calage de l'heure contrôlé par le midi solaire. Une étude le cite par `[lieu] meteo`. Les maisons jumelles de
+  Holzkirchen (`verification/maisons_jumelles*.py`) y passent : même fichier météo ligne pour ligne, hors de son
+  commentaire d'en-tête ; les chiffres du cas ont changé depuis pour d'autres raisons, dites dans son LISEZMOI.
+- **Le format de `resultats.json` gagne 2 clés facultatives** par scénario de `rentabilite`, `fourchette` et
+  `prix_de_reference` : même version de format, nouvelle empreinte du schéma (3caecdbc1213d351).
+- Nouveau, en option : `[lieu] temperature_a_la_station_la_plus_proche = true`, avec `source_de_l_annee_reelle =
+  "station"` seulement : la température de l'air vient de la station Météo-France la plus proche qui la mesure (souvent
+  celle du centre-ville, sans rayonnement), le reste de la station complète ; rosée gardée, humidité recalculée. Sans
+  la clé, rien ne change. Bordeaux 2022, `exemples/volets_roulants` : +23 % d'inconfort d'été, +17 % de froid, -7 % de
+  chauffage (`verification/ilot_de_chaleur/LISEZMOI.md`).
+- Vérifié : la chaleur d'été d'Open-Meteo contre les stations (8 villes, 2020 à 2024) et l'îlot de chaleur entre
+  stations de centre et de périphérie (6 villes) ; le README dit maintenant que les années réelles par défaut
+  sous-estiment la chaleur d'été (`verification/chaleur_d_ete_des_sources`, `verification/ilot_de_chaleur`). Degrés-heures
+  au-dessus de 26 °C d'Open-Meteo rapportés à la station, 2020 à 2024 : de 0,56 (Strasbourg) à 0,98 (Toulouse) ; le
+  manque est dans les après-midi et vient de la température d'ERA5-Land.
+
 ## [0.5.0](../../releases/tag/v0.5.0), 11/12/2026
 
 Aucun chiffre d'étude ne change dans cette version.

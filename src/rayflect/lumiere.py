@@ -67,8 +67,9 @@ def poser_les_capteurs(modele, hauteur_m: float = HAUTEUR_DU_PLAN_DE_TRAVAIL_M) 
 
 
 def facade_principale(piece):
-    """Le mur de la pièce qui porte le plus de vitrage, ou None sans baie."""
-    murs = [f for f in piece.faces if f.apertures]
+    """Le mur de la pièce qui porte le plus de vitrage, ou None sans baie. Un châssis de toit ne compte que dans une
+    pièce sans baie en façade : le regard et le point du bord se règlent sur un mur."""
+    murs = [f for f in piece.faces if f.apertures and f.type.name == "Wall"] or [f for f in piece.faces if f.apertures]
     return max(murs, key=lambda f: sum(b.area for b in f.apertures)) if murs else None
 
 

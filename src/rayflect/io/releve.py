@@ -33,6 +33,10 @@ class Baie:
     mur: Optional[str]
     mur_exterieur: Optional[bool]       # None : la maquette ne le dit pas
     taille_declaree_m: Optional[tuple]  # largeur et hauteur écrites dans la maquette, si elles y sont
+    donnee: bool = False                # une baie donnée une par une ([[batiment.baie]]) : son nom la vise
+    u_vitrage: Optional[float] = None   # son vitrage propre, baie entière (W/m².K) ; sinon celui de l'étude
+    g_vitrage: Optional[float] = None   # son facteur solaire propre, baie entière
+    coins_m: Optional[tuple] = None     # une baie de toit : ses 4 coins (x, y, z), vus du dehors, repère de la maquette
 
 
 @dataclass
@@ -46,6 +50,9 @@ class Niveau:
     plafond_m: Optional[float] = None
     aire_emprise_m2: Optional[float] = None
     chauffe: bool = True                # faux : un niveau que rien ne chauffe (atelier, stockage, garage)
+    # Des combles sous un toit à 2 pans : {"pente_deg", "faitage" (« x » ou « y » : l'axe du faîtage dans le plan),
+    # "egout_m", "faite_m" (au-dessus du plancher)}. None : un volume à plafond plat.
+    toit: Optional[dict] = None
 
 
 @dataclass

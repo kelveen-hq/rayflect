@@ -31,11 +31,52 @@ et h = 4 + 4 v passe de 18 à 11 W/m².K pour un vent de 3 m/s à la station. Le
 plus chaudes et le besoin de froid monte : sur un immeuble de bureaux à Bordeaux, plusieurs mégawattheures
 par an. Le terrain vaut aussi pour la loi d'EnergyPlus.
 
+UN LOCAL SOUS LE PLANCHER (cave, vide sanitaire, parking) n'est pas du sol : la table [local_sous_le_plancher] dit
+sa température, et le plancher bas échange alors avec l'air de ce local au lieu du sol (EnergyPlus :
+SurfaceProperty:OtherSideCoefficients, la température de l'air de l'autre côté et un coefficient d'échange). 3 façons
+de donner cette température, une seule à la fois :
+  - `temperature_c` : une constante ;
+  - `temperatures_c` : 12 valeurs, de janvier à décembre (ou, depuis Python, 8 760 valeurs heure par heure) ;
+  - `fichier` et `colonne` : 8 760 heures lues dans un fichier (une ligne d'en-tête, virgule ou point-virgule, heure
+    normale du lieu, celle de la météo : le même format que l'élément `apport_horaire`, rayflect.apports).
+`nom` dit ce qu'est le local, pour le compte rendu. `resistance_superficielle_m2k_w` est la résistance d'échange
+sous le plancher : sans elle, 0,04 m².K/W, celle que Rayflect retire déjà du U donné pour construire la paroi
+(rayflect.hypotheses, R_SURFACES = Rsi 0,13 + Rse 0,04) [D : le plancher garde ainsi le U donné, à l'échange
+intérieur d'EnergyPlus près]. Le sol sous la dalle ([sol]) n'a plus d'objet : les 2 tables ensemble sont refusées.
+À DÉFAUT DE TEMPÉRATURE, un coefficient de réduction conventionnel (le b de la 3CL-DPE ou des règles Th-bât) n'est pas
+proposé : sa table n'est pas dans ce dépôt, et elle ne s'invente pas.
+Les ponts de pied de mur d'un plancher posé sur un local comptent comme « plancher bas / mur » (rayflect.ponts_thermiques).
+
 L'ALBÉDO DU SOL est la part du soleil que le sol renvoie vers les façades. EnergyPlus la prend à 0,2, toute l'année
 [S : son fichier de définition, objet Site:GroundReflectance, 12 valeurs mensuelles de 0 à 1, 0,2 par défaut ;
 la documentation en ligne ne cite pas ce défaut], sans que Rayflect écrive rien. `albedo_du_sol`, dans [lieu],
 le règle d'une seule valeur pour les 12 mois. Sans la clé, le fichier d'EnergyPlus reste ce qu'il était. La neige
 au sol, qu'EnergyPlus lit dans la météo, multiplie cette valeur par un modificateur qui vaut 1 par défaut.
+
+L'ALBÉDO DU SOL HEURE PAR HEURE (`albedo_du_sol_horaire` dans [lieu]) : une série mesurée, quand la neige vient et
+s'en va. 2 façons :
+  - `albedo_du_sol_horaire = { fichier = "albedo.csv", colonne = "albedo" }`, lu comme un apport horaire
+    (rayflect.apports : en-tête, 8 760 lignes, heure normale, la ligne k finit à k heures) ;
+  - `albedo_du_sol_horaire = "meteo"` : la colonne « albedo » du fichier météo (rayflect.io.meteo_mesuree l'écrit
+    quand la station la mesure) ; une heure sans valeur (999) est refusée.
+CE QU'ENERGYPLUS 25.2 SAIT FAIRE, lu dans sa documentation installée (Energy+.idd, Input Output Reference) et mesuré :
+  - Site:GroundReflectance : 12 valeurs mensuelles, pas plus fin [S : IDD, 12 champs « Month ... Ground Reflectance »] ;
+  - la neige du fichier météo (« Snow Depth » > 0) ne fait que multiplier cette valeur mensuelle par
+    Site:GroundReflectance:SnowModifier, 1 par défaut [S : Input Output Reference, RunPeriod, « Use Weather File Snow
+    Indicators », et Site:GroundReflectance:SnowModifier] : un seul facteur pour tout l'hiver, pas un albédo mesuré ;
+  - la colonne d'albédo du fichier météo n'est pas lue pour le soleil des parois : MESURÉ le 12/12/2026 sur la météo
+    de Denver, la colonne mise à 0,2 puis à 0,9, le même chauffage et le même froid au kWh près (aucune mention de
+    ce champ dans la documentation installée) ;
+  - SurfaceProperty:GroundSurfaces porte un planning de réflectance du sol, rattaché à chaque paroi extérieure par
+    SurfaceProperty:LocalEnvironment ; il prend le pas sur Site:GroundReflectance pour le soleil réfléchi vers cette
+    paroi [S : Input Output Reference, SurfaceProperty:GroundSurfaces, champ « Ground Surface 1 Reflectance Schedule
+    Name » ; Engineering Reference, « Solar Radiation Reflected from Multiple Ground Surfaces »]. C'EST LA VOIE
+    RETENUE : un planning, un sol par inclinaison au facteur de vue (1 − cos β) / 2, pour toutes les parois
+    extérieures, leurs baies et leurs portes (la voie de verification/maisons_jumelles_chauffe.py).
+CE QUI SUIT LA SÉRIE : le soleil sur les murs, toits, baies et portes extérieurs, donc le besoin, la température, et
+le capteur solaire à air (il lit le soleil des murs dans les sorties d'EnergyPlus). CE QUI GARDE LA CONSTANTE
+(`albedo_du_sol`, ou 0,2) : la lumière du jour (rayflect.lumiere, Site:GroundReflectance et son modificateur de
+neige pour l'éclairage), et le photovoltaïque (Generator:PVWatts n'est pas une paroi : non vérifié).
 """
 
 from __future__ import annotations
@@ -45,6 +86,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import List, Optional, Sequence, Tuple
 
+from rayflect import apports
+
 LOIS_DU_SOL = ("constante", "air_amorti")
 CONVECTIONS = ("energyplus", "iso_6946")
 TERRAIN_PAR_DEFAUT = "City"                 # celui que Honeybee donne à EnergyPlus
@@ -52,6 +95,14 @@ TEMPERATURE_DU_SOL_PAR_DEFAUT_C = 18.0      # [S] ce qu'EnergyPlus prend quand r
 AMORTISSEMENT_DU_SOL = 0.4                  # [H] part de l'écart de l'air que le sol sous la dalle garde
 RETARD_DU_SOL_MOIS = 1                      # [H] le sol suit l'air avec un mois de retard
 ALBEDO_DU_SOL_PAR_DEFAUT = 0.2              # [S] ce qu'EnergyPlus prend quand Site:GroundReflectance est absent
+CLES_DU_LOCAL = ("nom", "temperature_c", "temperatures_c", "fichier", "colonne", "resistance_superficielle_m2k_w")
+# [D] la résistance d'échange sous le plancher : le Rse que hypotheses.R_SURFACES compte déjà dans le U donné.
+RESISTANCE_SOUS_LE_PLANCHER_M2K_W = 0.04
+TEMPERATURES_D_UN_LOCAL_C = (-30.0, 50.0)   # au-delà, une erreur d'unité ou de colonne plutôt qu'un local
+RESISTANCE_D_UN_LOCAL_M2K_W = (0.0, 1.0)    # exclue en bas : 0 imposerait la température à la face du plancher
+HEURES_DE_L_ANNEE = 8760
+PLANNING_DU_LOCAL = "local_sous_le_plancher"
+FIN_DES_MOIS = ("1/31", "2/29", "3/31", "4/30", "5/31", "6/30", "7/31", "8/31", "9/30", "10/31", "11/30", "12/31")
 JOURS_PAR_MOIS = (31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)
 
 # LE VENT SELON LA HAUTEUR : v(z) = v_météo × (δ_météo / z_météo)^α_météo × (z / δ)^α.
@@ -120,6 +171,151 @@ def texte_du_sol(le_sol: Sol) -> str:
             + ", ".join(f"{t:.1f}" for t in le_sol.temperatures_c) + ";\n")
 
 
+@dataclass(frozen=True)
+class Local:
+    """Un local sous le plancher bas, à température donnée : 1 valeur (constante), 12 (mois par mois) ou 8 760 (heure
+    par heure, à l'heure normale du lieu, celle de la météo)."""
+    nom: str
+    temperatures_c: Tuple[float, ...]
+    origine: str
+    resistance_m2k_w: float = RESISTANCE_SOUS_LE_PLANCHER_M2K_W
+    origine_de_la_resistance: str = ("0,04 m².K/W [D : le Rse que Rayflect retire déjà du U donné, "
+                                     "rayflect.hypotheses.R_SURFACES]")
+
+    @property
+    def loi(self) -> str:
+        return {1: "constante", 12: "mensuelle"}.get(len(self.temperatures_c), "horaire")
+
+
+def _temperature_du_local(valeur, ou: str) -> float:
+    bas, haut = TEMPERATURES_D_UN_LOCAL_C
+    if isinstance(valeur, bool) or not isinstance(valeur, (int, float)) or not bas <= valeur <= haut:
+        raise ValueError(f"{ou} : {valeur!r} n'est pas une température de local, de {bas:g} à {haut:g} °C")
+    return float(valeur)
+
+
+def local_sous_le_plancher(nom: str = "local", temperature_c: Optional[float] = None,
+                           temperatures_c: Optional[Sequence[float]] = None, fichier=None, colonne: Optional[str] = None,
+                           resistance_superficielle_m2k_w: Optional[float] = None) -> Local:
+    """Le local sous le plancher bas. Une seule des 3 façons de donner sa température : `temperature_c`,
+    `temperatures_c` (12 ou 8 760 valeurs), ou `fichier` et `colonne`. Lève ValueError en disant ce qui ne va pas."""
+    if not isinstance(nom, str) or not nom.strip():
+        raise ValueError("nom : ce qu'est le local, en mots (cave, vide sanitaire, parking...)")
+    donnees = [cle for cle, v in (("temperature_c", temperature_c), ("temperatures_c", temperatures_c),
+                                  ("fichier", fichier)) if v is not None]
+    if len(donnees) != 1:
+        raise ValueError("donner la température du local d'une seule façon : temperature_c (une constante), "
+                         "temperatures_c (12 valeurs de janvier à décembre), ou fichier et colonne (8 760 heures)"
+                         + (f" ; ici : {', '.join(donnees)}" if donnees else ""))
+    if (colonne is not None) != (fichier is not None):
+        raise ValueError("fichier et colonne vont ensemble : le fichier des 8 760 heures, et le nom de sa colonne")
+    if temperature_c is not None:
+        valeurs = [_temperature_du_local(temperature_c, "temperature_c")]
+        origine = "constante, donnée"
+    elif temperatures_c is not None:
+        if isinstance(temperatures_c, (str, bytes)) or len(list(temperatures_c)) not in (12, HEURES_DE_L_ANNEE):
+            raise ValueError("temperatures_c : 12 températures, de janvier à décembre (ou 8 760, heure par heure)")
+        valeurs = [_temperature_du_local(v, "temperatures_c") for v in temperatures_c]
+        origine = "donnée mois par mois" if len(valeurs) == 12 else "donnée heure par heure"
+    else:
+        lues = apports.lire_la_colonne(fichier, str(colonne))
+        valeurs = [_temperature_du_local(v, f"{Path(fichier).name}, heure {k + 1}") for k, v in enumerate(lues)]
+        origine = f"lue heure par heure dans {Path(fichier).name}, colonne « {colonne} »"
+    if resistance_superficielle_m2k_w is None:
+        return Local(nom.strip(), tuple(valeurs), origine)
+    r = resistance_superficielle_m2k_w
+    bas, haut = RESISTANCE_D_UN_LOCAL_M2K_W
+    if isinstance(r, bool) or not isinstance(r, (int, float)) or not bas < r <= haut:
+        raise ValueError(f"resistance_superficielle_m2k_w : {r!r} ; une résistance d'échange en m².K/W, plus de "
+                         f"{bas:g} et au plus {haut:g}")
+    return Local(nom.strip(), tuple(valeurs), origine, float(r), f"{r:g}".replace(".", ",") + " m².K/W, donnée")
+
+
+def poser_le_local(modele) -> List[str]:
+    """Met le plancher bas sur le local : chaque plancher posé sur le sol (Ground) passe sur une température donnée
+    (OtherSideTemperature). Sa construction ne change pas. Rend les noms des faces, pour `texte_du_local`.
+
+    La température et l'échange écrits ici par Honeybee sont provisoires : `texte_du_local` les remplace."""
+    from honeybee.boundarycondition import Ground
+    from honeybee_energy.boundarycondition import OtherSideTemperature
+
+    faces = []
+    for face in modele.faces:
+        if face.type.name == "Floor" and isinstance(face.boundary_condition, Ground):
+            construction = face.properties.energy.construction
+            face.boundary_condition = OtherSideTemperature(18.0, 1.0)
+            face.properties.energy.construction = construction    # gardée telle quelle, quelle que soit la limite
+            faces.append(face.identifier)
+    return faces
+
+
+def faces_sur_le_local(modele) -> List[str]:
+    """Les planchers du modèle posés sur une température donnée (après `poser_le_local`)."""
+    return [f.identifier for f in modele.faces
+            if f.type.name == "Floor" and f.boundary_condition.name == "OtherSideTemperature"]
+
+
+def texte_du_local(texte: str, local: Local, dossier, faces: Sequence[str]) -> str:
+    """Le fichier d'EnergyPlus où les planchers `faces` échangent avec le local : l'objet
+    SurfaceProperty:OtherSideCoefficients que Honeybee écrit pour chacun (nommé « <face>_OtherTemp ») est remplacé,
+    et le planning de la température ajouté. Une constante s'écrit dans l'objet, 12 mois dans un Schedule:Compact,
+    8 760 heures dans un fichier écrit dans `dossier` (nommé sans son chemin, lu à l'heure normale : « No » à
+    « Adjust Schedule for Daylight Savings », comme rayflect.apports).
+
+    C'est aussi ce qu'appelle un modèle construit à la main (verification/maisons_jumelles_phases.py) : une face
+    posée sur `honeybee_energy.boundarycondition.OtherSideTemperature`, puis ce texte. Lève ValueError si l'objet
+    d'une face n'est pas dans le texte."""
+    import re
+
+    if not faces:
+        raise ValueError("aucun plancher posé sur le local : le bâtiment n'a pas de plancher sur le sol")
+    h = 1.0 / local.resistance_m2k_w
+    if local.loi == "constante":
+        constante, planning, ajout = local.temperatures_c[0], "", ""
+    else:
+        constante, planning = 0.0, PLANNING_DU_LOCAL
+        ajout = f"\nScheduleTypeLimits,\n  {PLANNING_DU_LOCAL}_c, , , Continuous, Temperature;\n"
+        if local.loi == "mensuelle":
+            mois = ",\n  ".join(f"Through: {fin}, For: AllDays, Until: 24:00, {t:.2f}"
+                                for fin, t in zip(FIN_DES_MOIS, local.temperatures_c))
+            ajout += f"\nSchedule:Compact,\n  {planning}, {PLANNING_DU_LOCAL}_c,\n  {mois};\n"
+        else:
+            dossier = Path(dossier)
+            dossier.mkdir(parents=True, exist_ok=True)
+            fichier = dossier / f"{PLANNING_DU_LOCAL}.csv"
+            with open(fichier, "w", newline="", encoding="utf-8") as flux:
+                ecrit = csv.writer(flux)
+                ecrit.writerow(["temperature_c"])
+                ecrit.writerows([round(t, 3)] for t in local.temperatures_c)
+            ajout += (f"\nSchedule:File,\n  {planning}, {PLANNING_DU_LOCAL}_c, {fichier.name}, 1, 1, "
+                      f"{HEURES_DE_L_ANNEE}, Comma, No, 60, No;\n")
+    for face in faces:
+        nom = f"{face}_OtherTemp"
+        objet = (f"SurfaceProperty:OtherSideCoefficients,\n  {nom}, {h:g}, {constante:g}, 1, 0, 0, 0, 0, {planning};")
+        texte, n = re.subn(r"SurfaceProperty:OtherSideCoefficients,\s*" + re.escape(nom) + r"\s*,[^;]*;",
+                           lambda _m: objet, texte)
+        if n != 1:
+            raise ValueError(f"le plancher « {face} » n'a pas son objet SurfaceProperty:OtherSideCoefficients ({nom}) "
+                             f"dans le fichier : {n} trouvé(s)")
+    return texte + ajout
+
+
+def dire_le_local(local: Local) -> str:
+    """La ligne du compte rendu : ce qu'il y a sous le plancher, sa température et d'où elle vient."""
+    def fr(v: float, format_: str = "g") -> str:
+        return format(v, format_).replace(".", ",")
+
+    t = local.temperatures_c
+    if local.loi == "constante":
+        valeur = f"{fr(t[0])} °C toute l'année"
+    elif local.loi == "mensuelle":
+        valeur = "de janvier à décembre : " + " ; ".join(fr(v) for v in t) + " °C"
+    else:
+        valeur = f"de {fr(min(t), '.1f')} à {fr(max(t), '.1f')} °C, {fr(sum(t) / len(t), '.1f')} °C en moyenne"
+    return (f"sous le plancher bas : {local.nom}, local à température donnée, {valeur} ; {local.origine} ; "
+            f"résistance d'échange sous le plancher {local.origine_de_la_resistance}")
+
+
 def verifier_l_albedo(valeur) -> None:
     """Lève ValueError si l'albédo du sol n'est pas un nombre de 0 à 1 (un booléen n'en est pas un)."""
     if isinstance(valeur, bool) or not isinstance(valeur, (int, float)) or not 0.0 <= valeur <= 1.0:
@@ -142,6 +338,150 @@ def dire_l_albedo(albedo: Optional[float]) -> str:
     return (f"albédo du sol : {ALBEDO_DU_SOL_PAR_DEFAUT:g}, valeur par défaut d'EnergyPlus [H : un sol mixte ; un sol "
             f"végétal l'été renvoie plutôt 0,15 à 0,18 (station SRRL du NREL à Golden, albédomètre CMP11, 2023 : "
             f"autour de 0,16 l'été), un sol clair ou minéral davantage]").replace("0.2", "0,2")
+
+
+@dataclass(frozen=True)
+class AlbedoHoraire:
+    """L'albédo du sol heure par heure : 8 760 valeurs de 0 à 1, à l'heure normale du lieu (la ligne k finit à k h)."""
+    valeurs: Tuple[float, ...]
+    origine: str
+
+
+def _albedo_de_la_meteo(chemin_epw) -> List[float]:
+    """La colonne « albedo » (la 33e) des 8 760 heures d'un fichier EPW. Une heure sans valeur (999) est refusée."""
+    lignes = Path(chemin_epw).read_text(encoding="utf-8", errors="replace").splitlines()[8:8 + HEURES_DE_L_ANNEE]
+    if len(lignes) != HEURES_DE_L_ANNEE:
+        raise ValueError(f"le fichier météo n'a que {len(lignes)} heures")
+    valeurs = []
+    for k, ligne in enumerate(lignes):
+        champs = ligne.split(",")
+        try:
+            v = float(champs[32])
+        except (IndexError, ValueError):
+            v = 999.0
+        if not 0.0 <= v <= 1.0:
+            raise ValueError(f"la météo n'a pas d'albédo à l'heure {k + 1} (colonne « albedo » : "
+                             f"{champs[32] if len(champs) > 32 else 'absente'}) ; le donner dans un fichier")
+        valeurs.append(v)
+    return valeurs
+
+
+def albedo_horaire(donnee, chemin_epw=None) -> AlbedoHoraire:
+    """L'albédo du sol heure par heure, depuis la clé `albedo_du_sol_horaire` de [lieu] : `{ fichier, colonne }`
+    (lu comme un apport horaire, rayflect.apports) ou "meteo" (la colonne d'albédo du fichier météo `chemin_epw`).
+    Lève ValueError en disant ce qui ne va pas."""
+    if donnee == "meteo":
+        if chemin_epw is None:
+            raise ValueError("albedo_du_sol_horaire = \"meteo\" : le fichier météo n'est pas connu")
+        return AlbedoHoraire(tuple(_albedo_de_la_meteo(chemin_epw)),
+                             f"lu heure par heure dans la météo {Path(chemin_epw).name}, colonne « albedo »")
+    if not isinstance(donnee, dict):
+        raise ValueError(f"albedo_du_sol_horaire : {donnee!r} ; \"meteo\", ou une table "
+                         "{ fichier = \"albedo.csv\", colonne = \"albedo\" }")
+    inconnues = sorted(set(donnee) - {"fichier", "colonne"})
+    if inconnues or "fichier" not in donnee or "colonne" not in donnee:
+        raise ValueError("albedo_du_sol_horaire : donner fichier et colonne, rien d'autre"
+                         + (f" ; clés inconnues : {', '.join(inconnues)}" if inconnues else ""))
+    fichier, colonne = donnee["fichier"], str(donnee["colonne"])
+    valeurs = apports.lire_la_colonne(fichier, colonne)
+    for k, v in enumerate(valeurs):
+        if not 0.0 <= v <= 1.0:
+            raise ValueError(f"{Path(fichier).name}, heure {k + 1} : {v:g} n'est pas un albédo, de 0 à 1")
+    return AlbedoHoraire(tuple(valeurs), f"lu heure par heure dans {Path(fichier).name}, colonne « {colonne} »")
+
+
+PLANNING_DE_L_ALBEDO = "albedo_du_sol_horaire"
+SOL_DE_L_ALBEDO = "sol_albedo_horaire"
+
+
+def _objets(texte: str, classe: str) -> List[Tuple[int, int, List[str]]]:
+    """Les objets d'une classe dans le texte d'EnergyPlus : (début, fin, champs sans commentaires)."""
+    import re
+
+    rendu = []
+    for m in re.finditer(r"^[ \t]*" + re.escape(classe) + r"\s*,(.*?);", texte, flags=re.MULTILINE | re.DOTALL):
+        corps = "\n".join(ligne.split("!")[0] for ligne in m.group(1).splitlines())
+        rendu.append((m.start(), m.end(), [c.strip() for c in corps.split(",")]))
+    return rendu
+
+
+def _vue_du_sol(coordonnees: Sequence[str]) -> float:
+    """Le facteur de vue d'une paroi plane vers le sol, (1 − cos β) / 2, β son inclinaison : la normale vient de ses
+    sommets (méthode de Newell), donnés dans le sens d'EnergyPlus, inverse des aiguilles d'une montre vus du dehors."""
+    xyz = [float(v) for v in coordonnees]
+    points = [xyz[i:i + 3] for i in range(0, len(xyz) - len(xyz) % 3, 3)]
+    if len(points) < 3:
+        raise ValueError("une paroi de moins de 3 sommets")
+    n = [0.0, 0.0, 0.0]
+    for (x1, y1, z1), (x2, y2, z2) in zip(points, points[1:] + points[:1]):
+        n[0] += (y1 - y2) * (z1 + z2)
+        n[1] += (z1 - z2) * (x1 + x2)
+        n[2] += (x1 - x2) * (y1 + y2)
+    norme = sum(c * c for c in n) ** 0.5
+    if norme == 0.0:
+        raise ValueError("une paroi d'aire nulle")
+    return round((1.0 - n[2] / norme) / 2.0, 4)
+
+
+def parois_au_soleil(texte: str) -> List[Tuple[str, float]]:
+    """Les parois extérieures du texte d'EnergyPlus, avec leur facteur de vue vers le sol : celles dont la limite est
+    « Outdoors » (BuildingSurface:Detailed), et les baies et portes qu'elles portent (FenestrationSurface:Detailed)."""
+    murs = [(c[0], _vue_du_sol(c[11:])) for _d, _f, c in _objets(texte, "BuildingSurface:Detailed")
+            if len(c) > 13 and c[5].lower() == "outdoors"]
+    dehors = {m.lower() for m, _v in murs}
+    baies = [(c[0], _vue_du_sol(c[9:])) for _d, _f, c in _objets(texte, "FenestrationSurface:Detailed")
+             if len(c) > 11 and c[3].lower() in dehors]
+    return murs + baies
+
+
+def texte_de_l_albedo_horaire(texte: str, albedo: AlbedoHoraire, dossier) -> str:
+    """Le fichier d'EnergyPlus où chaque paroi extérieure voit un sol dont l'albédo suit la série : un planning lu
+    dans un fichier écrit dans `dossier` (le nom seul, à l'heure normale, « No » à « Adjust Schedule for Daylight
+    Savings »), un SurfaceProperty:GroundSurfaces par inclinaison, au facteur de vue (1 − cos β) / 2 qu'EnergyPlus
+    prend sans lui, et un SurfaceProperty:LocalEnvironment par paroi. Une paroi qui a déjà le sien (un mur végétal,
+    que ses modules cachent du sol) le garde tel quel.
+
+    Le facteur de vue est écrit, pas laissé vide : vide, EnergyPlus 25.2 change aussi l'échange de grandes longueurs
+    d'onde, et le chauffage d'un bâtiment de Denver baissait de 6 % à albédo égal (mesuré le 12/12/2026 ; écrit, le
+    même chauffage au kWh près qu'avec Site:GroundReflectance seul). La température du sol reste celle
+    qu'EnergyPlus prend sans cet objet (champ laissé vide).
+
+    C'est aussi ce qu'appelle un modèle construit à la main (verification/maisons_jumelles_chauffe.py) : le texte de
+    `modele.to.idf(modele)`, puis celui-ci. Lève ValueError si le texte n'a aucune paroi extérieure."""
+    deja = {c[1].lower() for _d, _f, c in _objets(texte, "SurfaceProperty:LocalEnvironment") if len(c) > 1}
+    parois = [(nom, vue) for nom, vue in parois_au_soleil(texte) if nom.lower() not in deja]
+    if not parois:
+        raise ValueError("aucune paroi extérieure dans le fichier : l'albédo horaire n'a rien à éclairer")
+    dossier = Path(dossier)
+    dossier.mkdir(parents=True, exist_ok=True)
+    fichier = dossier / f"{PLANNING_DE_L_ALBEDO}.csv"
+    with open(fichier, "w", newline="", encoding="utf-8") as flux:
+        ecrit = csv.writer(flux)
+        ecrit.writerow(["albedo"])
+        ecrit.writerows([round(v, 4)] for v in albedo.valeurs)
+    ajout = (f"\nScheduleTypeLimits,\n  {PLANNING_DE_L_ALBEDO}_0_1, 0, 1, Continuous;\n"
+             f"\nSchedule:File,\n  {PLANNING_DE_L_ALBEDO}, {PLANNING_DE_L_ALBEDO}_0_1, {fichier.name}, 1, 1, "
+             f"{HEURES_DE_L_ANNEE}, Comma, No, 60, No;\n")
+    sols = {}
+    for vue in sorted({v for _n, v in parois}):
+        sols[vue] = f"{SOL_DE_L_ALBEDO}_{len(sols)}"
+        ajout += (f"\nSurfaceProperty:GroundSurfaces,\n  {sols[vue]}, {sols[vue]}_sol, {vue:g}, , "
+                  f"{PLANNING_DE_L_ALBEDO};\n")
+    for k, (paroi, vue) in enumerate(parois):
+        ajout += f"\nSurfaceProperty:LocalEnvironment,\n  albedo_{k}, {paroi}, , , , {sols[vue]};\n"
+    return texte + ajout
+
+
+def dire_l_albedo_horaire(albedo: AlbedoHoraire) -> str:
+    """La ligne du compte rendu : la série, d'où elle vient, et ce qui la suit."""
+    v = albedo.valeurs
+
+    def fr(x: float) -> str:
+        return f"{x:.2f}".replace(".", ",")
+
+    return (f"albédo du sol heure par heure : de {fr(min(v))} à {fr(max(v))}, {fr(sum(v) / len(v))} en moyenne ; "
+            f"{albedo.origine} ; il éclaire les murs, toits, baies et portes extérieurs (SurfaceProperty:GroundSurfaces) ; "
+            f"la lumière du jour et le photovoltaïque gardent l'albédo constant")
 
 
 def vent_a_la_hauteur(vent_meteo_m_s: float, hauteur_m: float, terrain: str = "City") -> float:

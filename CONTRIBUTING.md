@@ -27,6 +27,7 @@ and the rest pass.
 
 ```bash
 python -m ruff check .
+python -m pytest --rapide           # without EnergyPlus, the CI suite: before every merge
 python -m pytest                    # the regular suite, about 4 minutes with EnergyPlus
 python -m pytest -m lent            # also, when the calculation, zoning or shapes are touched
 ```

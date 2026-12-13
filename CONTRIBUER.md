@@ -18,6 +18,7 @@ puis refaire ce fichier par `pip freeze --exclude-editable`.
 
 ```bash
 python -m ruff check .
+python -m pytest --rapide           # sans EnergyPlus, la série de la CI : avant chaque fusion
 python -m pytest                    # la série courante, environ 4 minutes avec EnergyPlus
 python -m pytest -m lent            # en plus, quand le calcul, le découpage en zones ou les formes sont touchés
 ```

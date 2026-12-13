@@ -45,10 +45,14 @@ def test_chaque_baie_regarde_ou_la_maquette_le_dit(converti):
 
 
 def test_le_rez_de_chaussee_est_sur_le_sol_et_le_toit_dehors(converti):
-    _releve, modele, _rendu = converti
+    _releve, modele, rendu = converti
     bas, haut = modele.rooms
     assert [f.boundary_condition.name for f in bas.faces if f.type.name == "Floor"] == ["Ground"]
-    assert [f.boundary_condition.name for f in bas.faces if f.type.name == "RoofCeiling"] == ["Adiabatic"]
+    # Depuis le ticket 30, le plafond du rez-de-chaussée est le plancher de l'étage, malgré les 20 cm de dalle que la
+    # maquette laisse entre les 2 volumes.
+    assert [f.boundary_condition.name for f in bas.faces if f.type.name == "RoofCeiling"] == ["Surface"]
+    assert rendu.aire_entre_niveaux_m2 > 100.0
+    assert rendu.aire_reliee_entre_niveaux_m2 == pytest.approx(rendu.aire_entre_niveaux_m2)
     assert [f.boundary_condition.name for f in haut.faces if f.type.name == "RoofCeiling"] == ["Outdoors"]
 
 

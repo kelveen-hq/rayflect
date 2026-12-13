@@ -209,11 +209,14 @@ def test_le_plancher_d_un_niveau_non_chauffe_devient_une_paroi_entre_les_2_zones
     assert plafond.boundary_condition.boundary_condition_objects[-1] == bureaux.identifier
 
 
-def test_tous_chauffes_les_niveaux_restent_sans_echange_entre_eux():
+def test_tous_chauffes_les_niveaux_echangent_par_leur_plancher():
+    """Depuis le ticket 30 ; sans couplage (planchers_adiabatiques), l'ancien calcul : 2 demi-planchers adiabatiques."""
     donnees = atelier_et_bureaux()
     del donnees["niveaux"][0]["chauffage"]
     modele, rendu = conversion.convertir(commun.depuis(donnees))
     assert rendu.non_chauffees == []
+    assert ("RoofCeiling", "Surface") in _faces(modele, 0)[0] and ("Floor", "Surface") in _faces(modele, 1)[0]
+    modele, _ = conversion.convertir(commun.depuis(donnees), coupler_les_niveaux=False)
     assert ("RoofCeiling", "Adiabatic") in _faces(modele, 0)[0] and ("Floor", "Adiabatic") in _faces(modele, 1)[0]
 
 

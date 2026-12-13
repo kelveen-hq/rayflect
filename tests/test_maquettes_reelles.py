@@ -67,3 +67,33 @@ def test_les_baies_sont_a_la_hauteur_de_leur_niveau(cas):
     _nom, releve = cas
     alleges = [b.allege_m for b in releve.baies if b.allege_m is not None and b.inclinaison_deg > 60]
     assert alleges and sorted(alleges)[len(alleges) // 2] < 3.0       # et non 14 m ou −29 m
+
+
+# Le plancher entre 2 niveaux (ticket 30), sur les 6 maquettes du poste : (aire commune en m², aire laissée sans
+# échange au plus, en m²), la même avec ou sans zones de façade. Avant la coupe morceau par morceau (13/12/2026), 1 935
+# m² restaient sans échange sur les logements de Tallinn (50 %) et 1 187 sur les bureaux (34 % reliés sans zones).
+# Ce qui reste : le bord des éclats que la coupe laisse là où 2 contours presque confondus se croisent.
+PLANCHERS = {
+    "AC11-Institute-Var-2-IFC": (998.6, 0.5),
+    "AC20-FZK-Haus": (113.5, 0.5),
+    "DigitalHub-bureaux-Aix": (1238.9, 0.5),
+    "Esplanades-logements-Tallinn": (3869.8, 1.0),
+    "TalTech-bureaux-Tallinn": (1788.0, 6.0),
+    "Zenodo-gabarit-francais": (519.5, 0.5),
+}
+
+
+@pytest.mark.parametrize("profondeur", [None, "linteau"], ids=["sans_zones", "zones"])
+@pytest.mark.parametrize("nom", list(PLANCHERS))
+def test_le_plancher_entre_niveaux_est_relie_presque_partout(nom, profondeur):
+    chemin = EXEMPLES / f"{nom}.ifc"
+    if not chemin.exists():
+        pytest.skip("maquette absente du poste")
+    commune, non_reliee_max = PLANCHERS[nom]
+    modele, rendu = conversion.convertir(lecture_ifc.lire(chemin), nom, profondeur)
+    assert modele.check_all(raise_exception=False) == ""
+    assert conversion._controle(modele.rooms) == ""
+    assert rendu.aire_entre_niveaux_m2 == pytest.approx(commune, abs=1.0)
+    assert rendu.aire_entre_niveaux_m2 - rendu.aire_reliee_entre_niveaux_m2 <= non_reliee_max
+    for ligne in rendu.planchers_non_relies:            # ce qui reste se dit, avec sa raison
+        assert "le reste est relié" in ligne and "éclats" in ligne

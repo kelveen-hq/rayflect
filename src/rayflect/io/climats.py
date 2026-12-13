@@ -39,6 +39,13 @@ des modèles qui la donnent (6 sur 7 pour le soleil).
 commercial demande un abonnement à Open-Meteo : la restriction vient du service, pas de la donnée. ERA5 est diffusé
 sous CC BY (page du jeu « ERA5 hourly data on single levels » du Climate Data Store, lue le 10/12/2026) ; les modèles
 relèvent du programme CMIP6.
+
+UNE ANNÉE RÉELLE MESURÉE, sans cette restriction écrite : `preparer(..., source="station")` prend une année donnée par
+son numéro à la station Météo-France la plus proche (Licence Ouverte 2.0), complétée par NASA POWER (CC BY 4.0) pour le
+partage direct / diffus et le rayonnement du ciel (rayflect.io.annee_mesuree). L'été le plus chaud et le climat de 2045
+restent sur Open-Meteo, et le compte rendu le dit. Les voies d'ERA5 à la source essayées le 12/12/2026 : le Climate
+Data Store et l'Earth Data Hub demandent un compte et une clé ; le miroir ARCO-ERA5 de Google est anonyme mais découpé
+heure par heure sur le globe entier, 1,7 à 2,3 Mo par heure et par grandeur [M], trop lourd pour 1 point et 1 an.
 """
 
 from __future__ import annotations
@@ -426,8 +433,42 @@ def nom_valide(climat) -> bool:
     return isinstance(climat, str) and (climat in CLIMATS or (climat.isdigit() and len(climat) == 4))
 
 
-def preparer(climat, latitude: float, longitude: float, chemin_type: Path, dossier: Path) -> Climat:
-    """Le climat demandé, à partir de l'année type du lieu. "type" la rend telle quelle."""
+# D'où vient une année réelle donnée par son numéro ([lieu] source_de_l_annee_reelle) : "open_meteo", le défaut, ou
+# "station", mesurée par la station Météo-France la plus proche et complétée par NASA POWER (rayflect.io.annee_mesuree).
+SOURCES = ("open_meteo", "station")
+SOURCE_PAR_DEFAUT = "open_meteo"
+
+
+def est_une_annee(climat) -> bool:
+    return not isinstance(climat, bool) and (isinstance(climat, int) or (isinstance(climat, str) and climat.isdigit()))
+
+
+def preparer(climat, latitude: float, longitude: float, chemin_type: Path, dossier: Path,
+             source: str = SOURCE_PAR_DEFAUT, departement: Optional[str] = None,
+             altitude_m: Optional[float] = None, temperature_a_la_plus_proche: bool = False) -> Climat:
+    """Le climat demandé, à partir de l'année type du lieu. "type" la rend telle quelle.
+
+    `source` ne vaut que pour une année donnée par son numéro ; `departement` et `altitude_m` servent à la source
+    "station", comme `temperature_a_la_plus_proche` (rayflect.io.annee_mesuree). Les autres climats viennent
+    d'Open-Meteo quelle que soit la source, et le disent."""
+    if source not in SOURCES:
+        raise ClimatIndisponible(f"source « {source} » : {' ou '.join(SOURCES)}")
+    if source == "station" and est_une_annee(climat):
+        from rayflect.io import annee_mesuree
+        try:
+            return annee_mesuree.annee_mesuree(latitude, longitude, int(climat), chemin_type, dossier, departement,
+                                               altitude_m, temperature_a_la_plus_proche)
+        except annee_mesuree.StationIndisponible as erreur:
+            raise ClimatIndisponible(f"année mesurée : {erreur}") from erreur
+    rendu = _preparer(climat, latitude, longitude, chemin_type, dossier)
+    if source == "station" and climat != "type":
+        rendu.remarques.insert(0, f"source_de_l_annee_reelle = \"station\" ne vaut que pour une année donnée par son "
+                                  f"numéro : « {climat} » vient d'Open-Meteo, gratuit pour un usage non commercial "
+                                  f"seulement")
+    return rendu
+
+
+def _preparer(climat, latitude: float, longitude: float, chemin_type: Path, dossier: Path) -> Climat:
     if climat == "type":
         return Climat(Path(chemin_type), "année type")
     if climat == "ete_le_plus_chaud":

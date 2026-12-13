@@ -702,7 +702,8 @@ def poser(modele, ouvrants: Ouvrants, usage: hyp.Usage, horloge=None, dossier=No
                 f"  {aire:.4f},  !- Opening Area\n"
                 f"  {fraction},  !- Opening Area Fraction Schedule Name\n"
                 f"  {vent},  !- Opening Effectiveness\n"
-                f"  {baie.azimuth % 360.0:.1f},  !- Effective Angle\n"
+                # 359,97° s'écrirait « 360.0 », qu'EnergyPlus refuse (moins de 360) : arrondir d'abord, puis ramener.
+                f"  {round(baie.azimuth % 360.0, 1) % 360.0:.1f},  !- Effective Angle\n"
                 f"  {hauteur:.3f},  !- Height Difference\n"
                 f"  {COEFFICIENT_DE_TIRAGE:.4f},  !- Discharge Coefficient for Opening\n"
                 f"  {seuils[0]:g},  !- Minimum Indoor Temperature\n"

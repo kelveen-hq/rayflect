@@ -98,24 +98,26 @@ des niveaux, une aire de vitrage par orientation.
 | Table du fichier d'étude | Ce qu'elle dit | Module |
 |---|---|---|
 | `maquette`, `[plan]` | Le bâtiment, depuis une maquette IFC, des plans DXF ou un bâtiment commun (JSON) | `io/lecture_ifc`, `io/lecture_dxf`, `io/lecture_batiment_commun` |
-| `[batiment]` | Le bâtiment par ses chiffres, sans maquette ; `niveaux_non_chauffes`, `mitoyennes` | `io/releve_par_chiffres` |
+| `[batiment]` | Le bâtiment par ses chiffres, sans maquette ; `niveaux_non_chauffes`, `mitoyennes` ; `[[batiment.baie]]` : des baies une par une (orientation, niveau, largeur et hauteur ou aire, allège, position, nombre, vitrage propre), qui remplacent `vitrage_m2` sur leur orientation ; les protections et fermetures les visent par `niveaux` et `baies` ; `hauteurs_d_etage_m` (une par niveau) ; `[batiment.toit]` : un toit à 2 pans sur des combles chauffés (pente, faîtage, hauteur d'égout), et des châssis de toit (`paroi = "toit"`) | `io/releve_par_chiffres`, `protections_solaires.visees` |
 | `[lieu]` | Une adresse, un nom de ville ou des coordonnées ; en découlent commune, altitude, zone climatique et température de base ; une clé inconnue est refusée | `lieu`, `climat` |
 | `usage`, `periode`, `fenetres`, `climatisation`, `consigne` | Qui occupe, depuis quand c'est construit, ce que tient le thermostat | `hypotheses`, `puissance` |
 | `fenetres_ouvertes_sous_climatisation` | Sous climatisation, les fenêtres restent fermées tant qu'il fait plus chaud dehors que la consigne de froid ; `true` rend l'ancienne règle (les seuils de la RE2020 seuls) | `aeration` |
 | `[usage_regle]` | Ce qu'on sait de l'usage au-delà de ses valeurs par défaut ; `chauffage_c` peut nommer une température mesurée du catalogue ; `froid_reduit_c` climatise en occupation seule (`"re2020"` : 30 °C hors occupation) | `hypotheses.usage_regle`, `hypotheses.froid_reduit_retenu`, `comportements` |
 | `type_d_ouvrant` | L'aire que libère l'ouvrant des fenêtres (Th-BCE, tableau 44) : française par défaut | `hypotheses.OUVRANTS`, `aeration` |
-| `[parois]` | Isolant, vitrage, inertie | `hypotheses.Parois` |
-| `[ponts_thermiques]`, ou `ponts_thermiques = false` | Comptés par défaut : les ponts thermiques de liaison de la 3CL-DPE 2021 (§3.4) : plancher bas, intermédiaire et haut, refend et menuiserie / mur, ψ selon le type d'isolation (donné, sinon celui de la période), longueurs lues sur la géométrie, posés dans le U des murs extérieurs ; `murs`, `plancher_bas`, `plancher_haut`, `menuiseries`, `dormant_cm`, `retour_d_isolant`, `logements` (sans lui, refends non comptés et demandés ; hauteur sous plafond = pièce du modèle moins 20 cm de plancher [H]) ; hors logement, ψ empruntés [H], refends non comptés ; un balcon qui porte son ψ l'emporte sur la liaison sous sa dalle ; 1 ligne dans les hypothèses du compte rendu, le détail dans `ponts_thermiques` du bilan ; `false` : l'ancien calcul, fichiers d'entrée identiques | `ponts_thermiques` |
+| `[parois]` | Isolant, vitrage, inertie ; `absorption_interieure` des faces intérieures ; `[[parois.paroi]]` : un mur, un toit, un plancher ou un `plancher_intermediaire` (entre 2 niveaux, couches du haut vers le bas, `niveau` celui du dessus) donné par ses couches (de l'intérieur vers le dehors) ou par son U, pour toutes ses faces ou par orientation (murs) et par niveau, la plus précise l'emporte ; U recalculé avec Rsi et Rse de NF EN ISO 6946, dit à côté de `u_source` ; un scénario qui changerait la paroi commune sans toucher les parois données est refusé (il donne alors sa propre liste) | `hypotheses.Parois`, `hypotheses.ParoiDonnee` |
+| `[ponts_thermiques]`, ou `ponts_thermiques = false` | Comptés par défaut : les ponts thermiques de liaison de la 3CL-DPE 2021 (§3.4) : plancher bas, intermédiaire et haut, refend et menuiserie / mur, ψ selon le type d'isolation (donné, sinon celui de la période), longueurs lues sur la géométrie, posés dans le U des murs extérieurs ; `murs`, `plancher_bas`, `plancher_haut`, `menuiseries`, `dormant_cm`, `retour_d_isolant`, `logements` (sans lui, refends non comptés et demandés ; hauteur sous plafond = pièce du modèle moins 20 cm de plancher [H]) ; hors logement, ψ empruntés [H], refends non comptés ; un balcon qui porte son ψ l'emporte sur la liaison sous sa dalle ; 1 ligne dans les hypothèses du compte rendu, le détail dans `ponts_thermiques` du bilan ; `false` : l'ancien calcul, fichiers d'entrée identiques. Ou une liste qui remplace les forfaits : `dimensions` (interieures ou exterieures, à dire), `[[ponts_thermiques.liaison]]` (`nom`, `psi_w_m_k`, `longueur_m` ou `regle`, `vers` : dehors, sol, local ; `niveau`, `orientations`) et `[[ponts_thermiques.ponctuel]]` (`nom`, `chi_w_k`, `nombre`, `vers`), posés dans le U des murs extérieurs, des planchers sur le sol ou sur le local ; une somme négative ne retire pas plus de la moitié d'un U [H] | `ponts_thermiques` |
 | `[ventilation]` | Double flux et sa récupération (`recuperation`), surventilation de nuit ; une autre clé est refusée | `ventilation`, `etude.Etude.la_vmc` |
 | `[energie]` | L'énergie achetée, pour le CO2 et les euros | `energie` |
 | `[energie] chauffage` parmi `systemes.GENERATEURS`, `[energie.installation]` | Une installation décrite : générateur, émetteur, réseau, années, puissance, SCOP, départ d'eau, climatiseur et SEER ; une clé inconnue est refusée ; sans ces clés, rien ne change | `systemes` |
 | `[dimensionnement]` | La température extérieure de base | `puissance` |
 | `[objectifs]`, `[propositions]` | Les objectifs que `rayflect proposer` cherche à tenir, la palette et ses combinaisons | `propositions` |
 | `[carbone]`, `[scenario.carbone]`, `carbone_kg` | Les facteurs, masses et matériaux du carbone construit ; le total d'une FDES | `carbone` |
-| `[scenario.cout]` ; `[energie] taux_d_actualisation`, `derive_du_prix_de_l_energie` | Le coût d'un scénario (investissement, entretien, durée de vie), le taux et la dérive pour la valeur actuelle nette ; aucun n'est supposé ; une clé inconnue est refusée | `rentabilite` |
+| `[scenario.cout]` ; `[energie] taux_d_actualisation`, `derive_du_prix_de_l_energie` | Le coût d'un scénario (investissement, entretien, durée de vie, ou `prix_de_reference` : des coûts de référence cités, demandés mesure par mesure avec leur quantité), le taux et la dérive pour la valeur actuelle nette ; aucun n'est supposé ; une clé inconnue est refusée | `rentabilite`, `couts_de_reference` |
 | `[lieu] heure_des_horaires`, `jours_feries`, `fuseau`, `annee_du_calendrier` | L'heure des occupants (légale par défaut, ou normale), leurs jours fériés et l'année de leur calendrier (celle de la météo, sinon 2017) ; la météo reste à l'heure normale | `horloge` |
 | `[lieu] climat` | L'année type, une année réelle, l'été le plus chaud depuis 2000, le climat 2040-2049 ; une liste les compare ; le compte rendu dit les jours de canicule de la météo jouée | `io.climats`, `etude.calculer_par_climat`, `canicule` |
-| `[sol]`, `convection_exterieure`, `[lieu] meteo` | Le sol sous le plancher, le vent sur les parois, un fichier météo donné | `exterieur` |
+| `planchers_adiabatiques` | `true` : le plancher entre 2 niveaux chauffés ne conduit pas la chaleur (l'ancien calcul, avant le ticket 30) ; par défaut il la conduit, dalle de béton armé de 20 cm (λ et Cp de Th-bât [S], épaisseur [H]) ou `plancher_intermediaire` donné | `io/releve_vers_honeybee`, `hypotheses` |
+| `[[air_entre_niveaux]]` | L'air entre 2 niveaux voisins : un débit donné, ou une trémie (largeur et longueur, ou aire) dont le débit suit l'écart de température, en ZoneCrossMixing par paliers | `air_entre_niveaux` |
+| `[sol]`, `[local_sous_le_plancher]`, `convection_exterieure`, `[lieu] meteo`, `[lieu] albedo_du_sol_horaire` | Le sol sous le plancher, ou un local à température donnée (cave, vide sanitaire, parking), le vent sur les parois, un fichier météo donné, l'albédo du sol heure par heure (un fichier ou la météo) | `exterieur` |
 | `ombres_tous_les_n_jours` | L'espacement du calcul des ombres : 1 jour par défaut, à espacer si le calcul est trop long | `moteur` |
 | `calculs_en_meme_temps` | Combien de scénarios calculer en même temps : la moitié des processeurs du poste par défaut, 1 pour les jouer l'un après l'autre | `moteur` |
 | `[[scenario]]` | Ce qu'on compare : éléments, parois changées, âges d'une plantation, consigne de chauffage (`chauffage_c`) | `etude`, et les modules du schéma 2 |
@@ -182,9 +184,10 @@ légale ; EnergyPlus étiquette la même heure par sa fin). Puis `air_c [clé de
 - **Ce qui manque se demande.** Un relevé incomplet ne s'invente pas : il liste ses manques, et le compte
   rendu les met en tête. Ce que la source dit et que le calcul ne prend pas encore est listé aussi
   (`Releve.non_lus`), jamais perdu en silence.
-- **Un niveau non chauffé échange avec ses voisins.** Les niveaux chauffés de la même façon sont séparés par
-  des planchers sans échange ; un niveau non chauffé est relié aux siens par un vrai plancher, et un mur
-  mitoyen n'échange pas avec le dehors (`io/releve_vers_honeybee`).
+- **Les niveaux échangent par leur plancher.** 2 niveaux voisins, chauffés ou non, partagent une paroi par où la
+  chaleur passe (depuis le ticket 30 ; `planchers_adiabatiques = true` rend l'ancien calcul, où 2 niveaux chauffés
+  étaient séparés par 2 demi-planchers sans échange), même quand une maquette laisse l'épaisseur de la dalle entre
+  leurs volumes, et seulement si le modèle reste valide (sinon le plancher reste adiabatique et l'aire non reliée est dite) ; un mur mitoyen n'échange pas avec le dehors (`io/releve_vers_honeybee`).
 - **Une limite s'écrit là où elle agit.** Ce qu'un module ne modélise pas est dit dans son en-tête et dans la
   feuille de route, pas seulement dans une note à part.
 - **Un essai vérifie un sens physique, pas une valeur.** Plus de vitrage au sud demande plus de froid ; un
@@ -229,6 +232,7 @@ légale ; EnergyPlus étiquette la même heure par sa fin). Puis `air_c [clé de
 | Changer la façon dont les fenêtres s'ouvrent, ou le débit qui en sort | `aeration.py` |
 | Relancer un second calcul sur les résultats d'un scénario | `sondes.py`, qui le fait pour la boucle de sol |
 | Brancher un calcul fait ailleurs | `apports.py` |
+| Rejouer une consigne de chauffage mesurée heure par heure | `consignes_horaires.py` |
 | Décrire un appareil à heures fixes, sans fichier | `appareils.py` |
 | Déclarer un type depuis un autre paquet, retoucher le fichier d'EnergyPlus, lire une sortie de plus | `extensions.py` |
 | Compter les ponts thermiques, changer un ψ ou une longueur | `ponts_thermiques.py`, ou `[ponts_thermiques]` dans l'étude |

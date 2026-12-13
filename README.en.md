@@ -91,7 +91,17 @@ for example the position of the windows in the wall, marked `[H]`.
   median of the calculated / measured ratio is 0.44 and 20 % of the buildings meet the criterion set before the
   calculation: [verification/consommations_mesurees](verification/consommations_mesurees/LISEZMOI.md) (in French).
   Read absolute figures as an order of magnitude, and compare scenarios with each other.
-- **It assumes no cost.** Without a cost entered in the study, no payback in euros comes out.
+- **Its default real years underestimate summer heat.** Open-Meteo years give 0.56 to 0.98 times the degree-hours
+  above 26 °C of the nearby Météo-France station (8 cities, 2020 to 2024), mostly in the afternoon; in Strasbourg in
+  2022, summer discomfort comes out 38 % higher under the station, with the same ranking of scenarios. For summer
+  comfort, the `station` source is advised when a station is within 25 km. The urban heat island, about +1 °C on summer
+  nights in city centres, is not corrected by default:
+  [verification/chaleur_d_ete_des_sources](verification/chaleur_d_ete_des_sources/LISEZMOI.md),
+  [verification/ilot_de_chaleur](verification/ilot_de_chaleur/LISEZMOI.md) (in French).
+- **It assumes no cost.** Without a cost entered in the study, no payback in euros comes out. Reference costs
+  published by ADEME (insulation, windows, ventilation, heat pumps, photovoltaics; 2018 or 2022 prices, not updated)
+  are available on request, measure by measure, and then give the payback as a range; never silently, and none for
+  solar shading, for lack of a public source: [exemples/couts_de_reference](exemples/couts_de_reference/LISEZMOI.md) (in French).
 - **It has known gaps:** no point-by-point daylight, no curtain walls or roof windows in models; the list:
   [docs/CONTENTS.en.md](docs/CONTENTS.en.md#not-there-yet), [roadmap](docs/FEUILLE_DE_ROUTE.md) (in French).
 - **It has no interface:** everything runs through the `rayflect` command.
@@ -104,8 +114,11 @@ heavy assumption taken by default states its weight in the report. This is Rayfl
 the result up, and challenge it.
 
 Rayflect redistributes no data: it requests them from public services (PVGIS, IGN and BD TOPO, RNB, BDNB, Eurostat,
-Open-Meteo, ADEME's Base Empreinte), checks them and keeps them in a cache outside the repository. Open-Meteo data,
-used for real years and the 2040s climate, are free for non-commercial use only. The full table, the licences and the
+Open-Meteo, Météo-France, NASA POWER, ADEME's Base Empreinte), checks them and keeps them in a cache outside the
+repository. Open-Meteo data, used by default for real years, and always for the hottest summer and the 2040s climate,
+are free for non-commercial use only; a real year can also come from the nearest Météo-France station and NASA POWER,
+with no account (`source_de_l_annee_reelle = "station"`), and optionally take the temperature of a nearer station, often
+the city-centre one (`temperature_a_la_station_la_plus_proche = true`). The full table, the licences and the
 calendar choices are in [docs/DATA.en.md](docs/DATA.en.md).
 
 ## Taking part

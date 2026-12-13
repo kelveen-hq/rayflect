@@ -195,3 +195,140 @@ def test_l_albedo_du_sol_est_dit_avec_son_origine():
     defaut = exterieur.dire_l_albedo(None)
     assert defaut.startswith("albédo du sol : 0,2, valeur par défaut d'EnergyPlus [H") and "NREL" in defaut
     assert exterieur.dire_l_albedo(0.15) == "albédo du sol : 0,15, donné"
+
+
+# --- Un local à température donnée sous le plancher bas (ticket 23) ---------------------------------------------------
+CAVE_C = [5, 5, 7, 9, 12, 15, 17, 17, 15, 12, 8, 6]
+
+
+def _fichier_horaire(dossier, valeurs, colonne="temperature_c"):
+    fichier = dossier / "cave.csv"
+    fichier.write_text(f"heure;{colonne}\n" + "".join(f"{k};{str(v).replace('.', ',')}\n" for k, v in enumerate(valeurs)),
+                       encoding="utf-8")
+    return fichier
+
+
+def test_le_local_se_donne_par_une_constante_12_mois_ou_8760_heures(tmp_path):
+    constant = exterieur.local_sous_le_plancher("cave", temperature_c=12)
+    assert constant.temperatures_c == (12.0,) and constant.loi == "constante" and constant.resistance_m2k_w == 0.04
+    mensuel = exterieur.local_sous_le_plancher("vide sanitaire", temperatures_c=CAVE_C, resistance_superficielle_m2k_w=0.17)
+    assert mensuel.loi == "mensuelle" and mensuel.temperatures_c[6] == 17.0 and mensuel.resistance_m2k_w == 0.17
+    assert "0,17 m².K/W, donnée" in exterieur.dire_le_local(mensuel)
+    lu = exterieur.local_sous_le_plancher("cave", fichier=_fichier_horaire(tmp_path, [16.8] * 8759 + [19.8]),
+                                          colonne="temperature_c")
+    assert lu.loi == "horaire" and len(lu.temperatures_c) == 8760 and lu.temperatures_c[-1] == 19.8
+    assert "lue heure par heure dans cave.csv, colonne « temperature_c »" in lu.origine
+    dit = exterieur.dire_le_local(lu)
+    assert dit.startswith("sous le plancher bas : cave, local à température donnée, de 16,8 à 19,8 °C") and "[D" in dit
+    assert exterieur.local_sous_le_plancher(temperatures_c=[10.0] * 8760).loi == "horaire"
+
+
+@pytest.mark.parametrize("reglage, attendu", [
+    (dict(), "d'une seule façon"),
+    (dict(temperature_c=12, temperatures_c=CAVE_C), "ici : temperature_c, temperatures_c"),
+    (dict(temperatures_c=CAVE_C[:11]), "12 températures"),
+    (dict(temperature_c=80), "n'est pas une température de local"),
+    (dict(temperature_c=True), "n'est pas une température de local"),
+    (dict(temperatures_c=CAVE_C[:11] + ["douze"]), "n'est pas une température de local"),
+    (dict(fichier="cave.csv"), "fichier et colonne vont ensemble"),
+    (dict(temperature_c=12, colonne="t"), "fichier et colonne vont ensemble"),
+    (dict(temperature_c=12, resistance_superficielle_m2k_w=0), "resistance_superficielle_m2k_w"),
+    (dict(temperature_c=12, nom=""), "nom"),
+])
+def test_un_local_mal_donne_est_refuse_avec_la_raison(reglage, attendu):
+    with pytest.raises(ValueError, match=attendu):
+        exterieur.local_sous_le_plancher(**reglage)
+
+
+def test_un_fichier_de_local_incomplet_ou_sans_la_colonne_est_refuse(tmp_path):
+    with pytest.raises(ValueError, match="8759 heures"):
+        exterieur.local_sous_le_plancher(fichier=_fichier_horaire(tmp_path, [15.0] * 8759), colonne="temperature_c")
+    with pytest.raises(ValueError, match="pas de colonne « t_cave »"):
+        exterieur.local_sous_le_plancher(fichier=_fichier_horaire(tmp_path, [15.0] * 8760), colonne="t_cave")
+    with pytest.raises(ValueError, match="fichier illisible"):
+        exterieur.local_sous_le_plancher(fichier=tmp_path / "absent.csv", colonne="t")
+
+
+def _modele_sur_le_sol():
+    from honeybee.model import Model
+    from honeybee.room import Room
+
+    modele = Model("m", rooms=[Room.from_box("salle", 8, 6, 3)])
+    hyp.appliquer(modele, hyp.Hypotheses())
+    return modele
+
+
+def test_le_plancher_passe_du_sol_au_local_sans_changer_de_paroi():
+    pytest.importorskip("honeybee_energy")
+    from rayflect import ponts_thermiques as ponts
+
+    modele = _modele_sur_le_sol()
+    assert ponts.lineaires(modele)["salle"]["plancher_bas_sur_le_sol"] == pytest.approx(28.0)
+    plancher = next(f for f in modele.faces if f.type.name == "Floor")
+    avant = plancher.properties.energy.construction.identifier
+    assert exterieur.poser_le_local(modele) == [plancher.identifier] == exterieur.faces_sur_le_local(modele)
+    assert plancher.boundary_condition.name == "OtherSideTemperature"
+    assert plancher.properties.energy.construction.identifier == avant == "plancher"
+    # Le pied des murs n'est plus « sur le sol » : la liaison plancher bas / mur d'un local (3CL, rayflect.ponts_thermiques).
+    compte = ponts.lineaires(modele)["salle"]
+    assert compte["plancher_bas_sur_le_sol"] == 0 and compte["plancher_bas_autre"] == pytest.approx(28.0)
+    assert exterieur.poser_le_local(modele) == []           # plus rien sur le sol
+
+
+def test_le_texte_du_local_remplace_l_objet_de_honeybee_et_ajoute_le_planning(tmp_path):
+    pytest.importorskip("honeybee_energy")
+    modele = _modele_sur_le_sol()
+    faces = exterieur.poser_le_local(modele)
+    texte = modele.to.idf(modele)
+    constant = exterieur.texte_du_local(texte, exterieur.local_sous_le_plancher(temperature_c=12), tmp_path, faces)
+    assert f"{faces[0]}_OtherTemp, 25, 12, 1, 0, 0, 0, 0, ;" in constant and "Schedule" not in constant[len(texte) - 50:]
+    mensuel = exterieur.texte_du_local(texte, exterieur.local_sous_le_plancher(temperatures_c=CAVE_C), tmp_path, faces)
+    assert f"{faces[0]}_OtherTemp, 25, 0, 1, 0, 0, 0, 0, local_sous_le_plancher;" in mensuel
+    assert mensuel.count("Through: ") == 12 and "Through: 12/31, For: AllDays, Until: 24:00, 6.00;" in mensuel
+    horaire = exterieur.texte_du_local(texte, exterieur.local_sous_le_plancher(
+        temperatures_c=[15.5] * 8760, resistance_superficielle_m2k_w=0.1), tmp_path, faces)
+    # Le nom du fichier seul, lu à l'heure normale (« No » : ni décalé à l'heure d'été), comme rayflect.apports.
+    assert "local_sous_le_plancher.csv, 1, 1, 8760, Comma, No, 60, No;" in horaire and str(tmp_path) not in horaire
+    assert f"{faces[0]}_OtherTemp, 10, 0, 1" in horaire
+    lignes = (tmp_path / "local_sous_le_plancher.csv").read_text(encoding="utf-8").splitlines()
+    assert lignes[0] == "temperature_c" and len(lignes) == 8761 and lignes[1] == "15.5"
+    for t in (constant, mensuel, horaire):
+        assert t.count("SurfaceProperty:OtherSideCoefficients,") == 1
+    with pytest.raises(ValueError, match="n'a pas son objet"):
+        exterieur.texte_du_local(texte, exterieur.local_sous_le_plancher(temperature_c=12), tmp_path, ["autre_plancher"])
+    with pytest.raises(ValueError, match="aucun plancher"):
+        exterieur.texte_du_local(texte, exterieur.local_sous_le_plancher(temperature_c=12), tmp_path, [])
+
+
+def test_un_modele_construit_a_la_main_sur_une_cave_prend_la_temperature_mesuree(tmp_path):
+    """Le chemin de verification/maisons_jumelles_phases.py : une face posée sur OtherSideTemperature par le script,
+    puis texte_du_local à la place de son expression régulière."""
+    pytest.importorskip("honeybee_energy")
+    from honeybee.model import Model
+    from honeybee.room import Room
+    from honeybee_energy.boundarycondition import OtherSideTemperature
+
+    piece = Room.from_box("rdc", 8, 6, 3)
+    plancher = next(f for f in piece.faces if f.type.name == "Floor")
+    plancher.boundary_condition = OtherSideTemperature(18.0, 1.0 / 0.04)
+    modele = Model("maison", rooms=[piece])
+    cave = exterieur.local_sous_le_plancher("cave", temperatures_c=[16.8 + k % 3 for k in range(8760)],
+                                            resistance_superficielle_m2k_w=0.04)
+    texte = exterieur.texte_du_local(modele.to.idf(modele), cave, tmp_path, [plancher.identifier])
+    assert f"{plancher.identifier}_OtherTemp, 25, 0, 1, 0, 0, 0, 0, local_sous_le_plancher;" in texte
+    assert (tmp_path / "local_sous_le_plancher.csv").read_text(encoding="utf-8").splitlines()[1:4] == ["16.8", "17.8", "18.8"]
+
+
+def test_le_fichier_d_etude_lit_le_local_et_refuse_ce_qui_ne_va_pas(tmp_path):
+    lue = etude.lire(_ecrire(tmp_path, 'maquette = "a.ifc"\n[local_sous_le_plancher]\nnom = "cave"\n'
+                                       'fichier = "mesures/cave.csv"\ncolonne = "temperature_c"\n'))
+    assert lue.local_sous_le_plancher == {"nom": "cave", "fichier": str((tmp_path / "mesures" / "cave.csv").resolve()),
+                                          "colonne": "temperature_c"}
+    assert etude.lire(_ecrire(tmp_path, 'maquette = "a.ifc"\n')).local_sous_le_plancher == {}
+    with pytest.raises(etude.EtudeInvalide, match=r"\[local_sous_le_plancher\] : clés inconnues : b\. Connues : nom, "):
+        etude.lire(_ecrire(tmp_path, 'maquette = "a.ifc"\n[local_sous_le_plancher]\nb = 0.4\n'))
+    with pytest.raises(etude.EtudeInvalide, match=r"\[sol\] et \[local_sous_le_plancher\] ensemble"):
+        etude.lire(_ecrire(tmp_path, 'maquette = "a.ifc"\n[sol]\nloi = "constante"\n'
+                                     '[local_sous_le_plancher]\ntemperature_c = 12\n'))
+    with pytest.raises(etude.EtudeInvalide, match="une table"):
+        etude.lire(_ecrire(tmp_path, 'maquette = "a.ifc"\nlocal_sous_le_plancher = 12\n'))

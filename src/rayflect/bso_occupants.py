@@ -120,7 +120,8 @@ def poser(modele, epw, usage: Usage, residentiel: bool,
     for piece in modele.rooms:
         par_facade: Dict[int, list] = {}
         for face in piece.faces:
-            if face.apertures and (orientations is None or _secteur(face.azimuth) in orientations):
+            if face.apertures and face.type.name == "Wall" and (
+                    orientations is None or _secteur(face.azimuth) in orientations):
                 par_facade.setdefault(int(round(face.azimuth)) % 360, []).extend(face.apertures)
         temperature = (temperatures_c or {}).get(piece.identifier.upper())
         for azimut, baies in par_facade.items():

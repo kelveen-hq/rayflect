@@ -21,9 +21,12 @@ effect. It does not price any device.
 
 **What it talks to.** It reads a TOML study file, an IFC model, DXF plans, a few figures, or a building in the
 "common building" format, version 1 (`io/lecture_batiment_commun.py`, provenance kept field by field). An external
-program can give it the effect of a product, hour by hour, in watts (the `apport_horaire` element, a CSV). It returns
+program can give it the effect of a product, hour by hour, in watts (the `apport_horaire` element, a CSV). Hourly
+measurements from an on-site weather station become a full EPW file, completed outside the measured dates by the real
+year of ERA5, with the hour stamping checked against solar noon (`io/meteo_mesuree.py`, `ecrire`); a study cites it
+with `[lieu] meteo = "file.epw"`, like any weather file it is given. It returns
 `resultats.json`, described by `resultats.schema.json`. It requests its data from public services (PVGIS, IGN and
-BD TOPO, Eurostat, Open-Meteo) and keeps them in a cache outside the repository; its carbon factors, read from ADEME's
+BD TOPO, Eurostat, Open-Meteo, Météo-France, NASA POWER) and keeps them in a cache outside the repository; its carbon factors, read from ADEME's
 Base Empreinte and from ICE, are written in the code with their source.
 
 **The carbon of what you build counts too.** Each scenario states the carbon of the materials it adds (an aluminium,
@@ -75,13 +78,15 @@ A study fits in a TOML file that can be replayed and shared. Its format is descr
 | account for the shutters and blinds the building already has, closed at night or on hot days by the occupants (roller or hinged shutters, louvred shutters, external venetian or internal blinds; [exemples/volets_roulants](../exemples/volets_roulants/LISEZMOI.md), in French) | `fermeture` |
 | plant | `arbre` (tree), `pergola`, `grimpante` (climber), `mur_vegetal` (planted modules in front of solid walls) |
 | change the roof | `toit` (cool roof: solar absorptance, emissivity, new, aged or maintained state; the cooling avoided, the extra heating and the net over the year, [exemples/toit_frais](../exemples/toit_frais/LISEZMOI.md), in French), `photovoltaique` (flat, in tilted rows or east-west; hourly production, share used on site and surplus) |
-| change a facade's glazing or the walls | `facade`, and the `[scenario.parois]` table |
+| change a facade's glazing or the walls | `facade`, and the `[scenario.parois]` table; walls, roof and floors can also be described layer by layer (`[[parois.paroi]]`), for the whole building or by orientation and level; windows can be given one by one (`[[batiment.baie]]`), and shading devices placed by level or by window; a building described by its numbers takes one height per level, a pitched roof over a heated attic (`[batiment.toit]`) and roof windows |
 | open the windows differently, every day or 1 night out of 2 (`assiduite`), as measured occupants do (`part_des_occupants`), with their window type (`type_d_ouvrant`); `loi`, experimental: the share found open by outdoor temperature, turned into an open area, overstates winter air | `ouvrants` |
 | change mechanical ventilation | `ventilation` |
+| let air pass between 2 levels: a given flow, or a stair opening or hatch whose flow follows the temperature difference (Cooper 1989) | `air_entre_niveaux` |
 | preheat the fresh air with an unglazed solar air collector on a facade, perforated sheet, or plain sheet on trial (its heat-exchange effectiveness is assumed, no independent measurement read: give it from a test) (computed hour by hour after the building simulation: heating avoided, share of the need, unused heat, fan; compared with heat-recovery ventilation in [exemples/capteur_solaire_a_air](../exemples/capteur_solaire_a_air/LISEZMOI.md), in French) | `capteur_solaire_a_air` |
 | turn a spandrel into a Trombe wall | `mur_trombe` |
 | size a geothermal borehole field on its needs | `sondes` |
-| receive heat from a calculation made elsewhere | `apport_horaire` |
+| receive heat from a calculation made elsewhere, or the measured heating power (`niveau`, `part_radiative`) | `apport_horaire` |
+| replay a measured temperature: the heating setpoint hour by hour, read from a file, per level if needed | `consigne_horaire` |
 | switch on an appliance at set hours: an oven in the evening, machines during the day | `appareil` |
 
 ## What is verified
@@ -96,6 +101,7 @@ A study fits in a TOML file that can be replayed and shared. Its format is descr
 | `dalle.py` | The 16 slab-on-grade cases, with EnergyPlus's calculated ground | 3 verified numerical solutions | from -2.3 % to +3.5 % depending on the case |
 | `ouvrants.py` | Airflow through open windows, single-sided then cross | The formulas of `rayflect.aeration`, recomputed by hand at each time step | 0.2 % at most over the year |
 | `reponse_thermique.py` | A thermal response test on a single geothermal borehole, 3 soils | The given soil conductivity, to be found from the slope | from +2.6 % to +3.9 % |
+| `maisons_jumelles.py`, `maisons_jumelles_phases.py` | The N2 house in Holzkirchen (IEA Annex 71), 2018-2019: 3 checks without EnergyPlus, then the coheating and the « user 1 » phase in 2 zones; the measurements are not in the repository | The measured heating and temperatures, criteria set beforehand in `verification/maisons_jumelles/LISEZMOI.md` | coheating 1.073; user 1: 0.785, fails |
 | `trombe_los_alamos.py` | A closed-cavity Trombe wall, Los Alamos test cell, February 1982 | The measured temperatures of both wall faces; the measurements are not in the repository | 1 °C on average, flux through the wall +14 % |
 
 The `ouvrants.py` and `reponse_thermique.py` rows check a set-up against its formula: they do not replace a
@@ -111,7 +117,8 @@ first run and checks its fingerprint.
 - An interface: everything runs through the `rayflect` command.
 - A search beyond the palette: `rayflect proposer` tries 9 common passive measures and their combinations, not every
   overhang depth or every insulation.
-- Stack airflow between floors, the ventilated cavity of a Trombe wall, the calculated ground under the building in a
+- Stack airflow between floors through the airflow network (an opening or a given flow between 2 adjacent levels
+  can be described, `[[air_entre_niveaux]]`, without pressure difference or wind), the ventilated cavity of a Trombe wall, the calculated ground under the building in a
   study (it is proven separately, in `verification/dalle.py`).
 - Sources for several assumptions, marked `[H]` in the code.
 - Point-by-point daylight and the glare of the EN 17037 standard (DGP probability): they require Radiance. EnergyPlus's

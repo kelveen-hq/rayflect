@@ -127,6 +127,10 @@ def poser(modele, variante: Facade) -> List[str]:
     À appeler avant de poser les parois, l'aération et les protections : celles-ci se règlent sur les baies.
     """
     murs = list(_murs(modele, variante.orientations))
+    donnees = [b for face in murs for b in face.apertures if (b.user_data or {}).get("baie")]
+    if donnees:
+        raise ValueError(f"facade : {len(donnees)} baies données une par une ([[batiment.baie]]) sur ces murs ; la "
+                         f"variante les redessinerait sans leur nom ni leur vitrage : changer la liste des baies")
     cotes = "toutes les façades" if variante.orientations is None else "façades " + ", ".join(variante.orientations)
     if not murs:
         return [f"variante sans effet : aucun mur extérieur sur {cotes}"]
