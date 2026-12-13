@@ -4,6 +4,19 @@ Les versions de Rayflect, de la plus récente à la plus ancienne. Le texte comp
 version GitHub, liée en titre. Pour retrouver les chiffres d'une étude faite avec une version précédente, citer et
 installer cette version.
 
+## [0.6.1](../../releases/tag/v0.6.1), 13/12/2026
+
+Aucun chiffre d'étude ne change : le calcul est celui de la 0.6.0, seuls 2 exemples sont rejoués avec lui.
+
+- Documentation : la figure de `exemples/demonstration` et la notice de `exemples/toit_frais` sont rejouées le
+  13/12/2026 avec le calcul de la 0.6.0 (plancher entre 2 niveaux qui conduit, ponts thermiques comptés). La figure
+  passe de 908 / 541 / 348 à 566 / 324 / 290 °C.h sous l'année type ; avec `planchers_adiabatiques = true` et
+  `ponts_thermiques = false`, les 9 chiffres d'avant se retrouvent au degré-heure près. Le toit neuf de l'exemple
+  évite 2 543 kWh de froid au lieu de 3 263, pour 2 707 kWh de chauffage en plus au lieu de 3 047 : le net passe de
+  +216 à −164 kWh. Non rejoué : les sections « Sous des panneaux photovoltaïques » et « Face au rapport du CSTB » de
+  la notice, qui le disent. Aucun code ne change. Le LISEZMOI des maisons jumelles dit que la stratification mesurée
+  reste une variante.
+
 ## [0.6.0](../../releases/tag/v0.6.0), 13/12/2026
 
 Les études de plusieurs niveaux chauffés changent (ticket 30, ci-dessous) ; `planchers_adiabatiques = true` rend

@@ -389,8 +389,8 @@ l'électricité et du gaz viennent d'Eurostat. Reste à faire :
   §4). `fenetres_ouvertes_sous_climatisation = true` rend l'ancienne règle. Les études sans climatisation ne changent
   pas d'un octet. La température du dehors d'une pointe est celle qu'EnergyPlus a jouée sur l'heure (rayflect.puissance),
   plus celle du début de l'heure : 28,5 °C au lieu de 27,7 °C sur l'ancienne pointe de la nuit ouverte.
-  Restent à rejouer avec la nouvelle règle les contre-études de exemples/toit_frais (2 lectures, climat, isolation,
-  CSTB, émissivité), calculées le 07/12/2026.
+  Rejouées le 13/12/2026 : les contre-études de exemples/toit_frais (2 lectures, climat, isolation, émissivité) ; reste
+  celle du CSTB, calculée le 07/12/2026.
 - Ce qui reste supposé, et pourquoi :
   - la 3CL est écrite pour le logement : rien de publié ne donne de valeurs par défaut pour le tertiaire existant ;
   - la colonne des chauffages « autres » que l'effet Joule, la colonne « immeuble » de la perméabilité, une

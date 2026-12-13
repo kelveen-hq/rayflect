@@ -716,9 +716,9 @@ fermée), donné pour mémoire.
 
 **Ce qui n'entre pas dans la base, et pourquoi.** Chaque variante contient une hypothèse [H] : le cas limite du
 tirage, la formule d'une face extérieure employée dedans, un mur étendu à tous, le gradient mesuré donné au
-calcul. La décision appartient au propriétaire du dépôt, comme celle du 12/12 sur l'air soufflé. Proposé : prendre
-`parois_stratifiees` dans la base des 4 phases (toute la maison est mesurée, aucune valeur n'est choisie) et
-laisser les autres en variantes.
+calcul. La décision appartient au propriétaire du dépôt, comme celle du 12/12 sur l'air soufflé. Décidé le 13/12/2026, en
+connaissant le résultat : `parois_stratifiees` reste une variante, comme les autres. Elle reçoit le gradient
+vertical mesuré : c'est un diagnostic de la structure du modèle, pas une prédiction.
 
 **Pour le moteur (rien n'est changé dans `src`).** 2 limites, pas des erreurs : une zone par niveau ne voit pas la
 stratification, qui pèse dès qu'une dalle non isolée sépare 2 niveaux chauffés par convecteurs ; l'algorithme TARP
