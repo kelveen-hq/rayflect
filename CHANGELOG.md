@@ -4,6 +4,16 @@ Les versions de Rayflect, de la plus récente à la plus ancienne. Le texte comp
 version GitHub, liée en titre. Pour retrouver les chiffres d'une étude faite avec une version précédente, citer et
 installer cette version.
 
+## Non publié
+
+- Documentation : `exemples/demonstration` ne demande plus rien à Open-Meteo, dont l'usage gratuit est réservé au non
+  commercial. Elle joue l'année type, puis 2022 mesurée par Météo-France à l'aéroport de Mérignac, et une 2e étude,
+  `etude_en_ville.toml`, prend la température à Bordeaux-Paulin. Rejouée le 16/12/2026 : 566 / 324 / 290 °C.h sous
+  l'année type, sans changement ; 1 440 / 989 / 808 en 2022 (1 576 / 1 099 / 886 par Open-Meteo) ; 1 681 / 1 190 / 981
+  en ville. Le classement des scénarios est le même. Le climat de 2040 à 2049 quitte la figure, la notice dit comment
+  le jouer. Le README ne dit plus « bureaux réels à Bordeaux » : la maquette est celle d'un bâtiment
+  d'Aix-la-Chapelle. Aucun code ne change dans `src/`.
+
 ## [0.6.1](../../releases/tag/v0.6.1), 13/12/2026
 
 Aucun chiffre d'étude ne change : le calcul est celui de la 0.6.0, seuls 2 exemples sont rejoués avec lui.

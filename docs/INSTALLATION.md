@@ -219,7 +219,7 @@ Ce qui manque au fichier est à demander ; le compte rendu dit les noms d'attrib
 
 ## 6. L'étude de démonstration
 
-Le dépôt porte une étude complète à rejouer : un bâtiment de bureaux réel, 3 scénarios, 3 climats, et la figure du
+Le dépôt porte une étude complète à rejouer : des bureaux, 3 scénarios, 3 météos, et la figure du
 README. Elle demande de télécharger une maquette publique, et son calcul prend 4 minutes sur le poste d'essai :
 [exemples/demonstration](../exemples/demonstration/LISEZMOI.md).
 

@@ -9,12 +9,13 @@ d'études en esquisse et en avant-projet : il prépare le bâtiment, puis confie
 
 *[English version](README.en.md)*
 
-![Le même bâtiment, 3 scénarios, 3 climats : degrés-heures d'inconfort](exemples/demonstration/demonstration.svg)
+![Le même bâtiment, 3 scénarios, 3 météos : degrés-heures d'inconfort](exemples/demonstration/demonstration.svg)
 
-Des bureaux réels à Bordeaux, tels quels, avec des brise-soleil orientables, puis avec les fenêtres ouvertes jour et
-nuit ; sous l'année type, sous l'été 2022, puis sous ce même été décalé vers le climat des années 2040. Ouvrir les
-fenêtres fait mieux que les brise-soleil sous les 3 climats, et rien ne suffit seul sous la canicule qui vient.
-L'étude se rejoue en 3 commandes : [exemples/demonstration](exemples/demonstration/LISEZMOI.md).
+Des bureaux posés à Bordeaux pour l'exercice (la maquette est celle d'un bâtiment d'Aix-la-Chapelle), tels quels, avec
+des brise-soleil orientables, puis avec les fenêtres ouvertes jour et nuit ; sous l'année type, puis sous l'année 2022
+mesurée par Météo-France, à l'aéroport et en ville. Ouvrir les fenêtres fait mieux que les brise-soleil sous les 3
+météos, et aucun des 2 ne suffit seul en 2022. L'étude se rejoue en 4 commandes :
+[exemples/demonstration](exemples/demonstration/LISEZMOI.md).
 
 ## Essayer
 

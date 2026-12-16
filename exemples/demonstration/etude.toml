@@ -1,10 +1,11 @@
-# L'étude de démonstration de Rayflect : un bâtiment de bureaux réel, 3 scénarios, 3 climats.
+# L'étude de démonstration de Rayflect : des bureaux, 3 scénarios, 3 météos.
 #
 # LA MAQUETTE est celle du DigitalHub d'Aix-la-Chapelle, publiée par l'université RWTH (dépôt RWTH-E3D/DigitalHub).
 # Elle n'est pas dans ce dépôt : la télécharger à côté de ce fichier (voir LISEZMOI.md). Le bâtiment est posé à
 # Bordeaux, et supposé construit entre 1975 et 1988 : c'est un exercice, pas l'étude du bâtiment réel.
 #
 #     rayflect etude exemples/demonstration/etude.toml
+#     rayflect etude exemples/demonstration/etude_en_ville.toml
 #     python exemples/demonstration/figure.py
 
 maquette = "DigitalHub_FM-ARC_v2.ifc"
@@ -15,8 +16,10 @@ ombres_tous_les_n_jours = 7
 [lieu]
 latitude = 44.841
 longitude = -0.570
-# L'année type, l'été réel le plus chaud depuis 2000, et ce même été décalé vers le climat de 2040 à 2049.
-climat = ["type", "ete_le_plus_chaud", "futur_chaud"]
+# L'année type de PVGIS, puis l'année 2022 mesurée par la station Météo-France la plus proche qui mesure tout
+# (l'aéroport, à Mérignac), complétée par NASA POWER. La même année en ville : etude_en_ville.toml.
+climat = ["type", 2022]
+source_de_l_annee_reelle = "station"
 
 [[scenario]]
 nom = "tel quel"

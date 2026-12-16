@@ -18,9 +18,12 @@ def _figure():
 
 
 def test_l_etude_de_demonstration_se_lit():
-    lue = etude.lire(EXEMPLE / "etude.toml")
+    lue, ville = etude.lire(EXEMPLE / "etude.toml"), etude.lire(EXEMPLE / "etude_en_ville.toml")
     assert [s.nom for s in lue.scenarios] == ["tel quel", "BSO pilotés", "fenêtres jour et nuit"]
-    assert lue.climat == ["type", "ete_le_plus_chaud", "futur_chaud"]
+    assert lue.climat == ["type", 2022] and ville.climat == 2022
+    assert lue.source_de_l_annee_reelle == ville.source_de_l_annee_reelle == "station"    # rien d'Open-Meteo
+    assert ville.temperature_a_la_station_la_plus_proche and not lue.temperature_a_la_station_la_plus_proche
+    assert ville.scenarios == lue.scenarios                                               # seule la météo change
 
 
 def test_la_figure_se_dessine_depuis_les_resultats(tmp_path):
@@ -41,6 +44,20 @@ def test_la_figure_se_dessine_depuis_les_resultats(tmp_path):
     assert len(barres) == 4 and "4 000" in svg and "seuil bas RE2020 : 350" in svg
 
 
+def test_la_figure_reunit_l_etude_et_celle_de_la_ville(tmp_path):
+    figure = _figure()
+    for dossier, nom in (("etude/climat_2022", "année 2022 mesurée à BORDEAUX-MERIGNAC"),
+                         ("ville", "année 2022 mesurée à BORDEAUX-MERIGNAC, température à BORDEAUX-PAULIN")):
+        (tmp_path / dossier).mkdir(parents=True)
+        (tmp_path / dossier / "resultats.json").write_text(json.dumps({
+            "scenarios": ["tel quel"], "meteo_a_savoir": ["climat : " + nom],
+            "confort_d_ete": {"pieces": {"a": {"tel quel": {"dh": 900}}}}}), encoding="utf-8")
+    scenarios, climats = figure.lire(tmp_path / "etude", tmp_path / "ville")
+    assert len(climats) == 2
+    svg = figure.dessiner(scenarios, climats)
+    assert ">mesurée à BORDEAUX-MERIGNAC<" in svg and ">température à BORDEAUX-PAULIN<" in svg
+
+
 def test_la_figure_du_depot_est_un_svg_lisible():
     racine = ET.fromstring((EXEMPLE / "demonstration.svg").read_text(encoding="utf-8"))
-    assert len(list(racine.iter("{http://www.w3.org/2000/svg}path"))) == 9                # 3 scénarios, 3 climats
+    assert len(list(racine.iter("{http://www.w3.org/2000/svg}path"))) == 9                # 3 scénarios, 3 météos

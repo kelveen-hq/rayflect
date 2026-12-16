@@ -10,12 +10,12 @@ and early design stage: it prepares the building, then hands the calculation to 
 *[Version française](README.md)* · **Language.** The code, the commands and most of the documentation are in French. This page, the contribution guide,
 the security policy and the issue templates are also in English; both languages are welcome.
 
-![The same building, 3 scenarios, 3 climates: discomfort degree-hours](exemples/demonstration/demonstration.svg)
+![The same building, 3 scenarios, 3 weather years: discomfort degree-hours](exemples/demonstration/demonstration.svg)
 
-A real office building placed in Bordeaux, played as it is, with adjustable external blinds, then with the windows
-open day and night; under the typical year, under the summer of 2022, then under that same summer shifted towards the
-climate of the 2040s. Opening the windows does better than the blinds under all 3 climates, and nothing is enough on
-its own under the heatwave to come. The study replays in 3 commands:
+An office building placed in Bordeaux for the exercise (the model is that of a building in Aachen), played as it is,
+with adjustable external blinds, then with the windows open day and night; under the typical year, then under the year
+2022 measured by Météo-France, at the airport and in town. Opening the windows does better than the blinds under all 3,
+and neither is enough on its own in 2022. The study replays in 4 commands:
 [exemples/demonstration](exemples/demonstration/LISEZMOI.md) (in French, as are the labels of the figure).
 
 ## Try it

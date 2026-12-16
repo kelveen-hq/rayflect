@@ -210,7 +210,7 @@ set is described at the top of `src/rayflect/etude.py`.
 
 ## 6. The demonstration study
 
-The repository holds a complete study to replay: a real office building, 3 scenarios, 3 climates, and the figure of the
+The repository holds a complete study to replay: an office building, 3 scenarios, 3 weather years, and the figure of the
 README. It requires downloading a public model, and its calculation takes 4 minutes on the test machine:
 [exemples/demonstration](../exemples/demonstration/LISEZMOI.md) (in French).
 

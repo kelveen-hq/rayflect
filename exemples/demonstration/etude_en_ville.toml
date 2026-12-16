@@ -1,0 +1,32 @@
+# L'étude de démonstration en ville : etude.toml, sous l'année 2022 dont la température est mesurée au centre de Bordeaux.
+# Même maquette, mêmes scénarios ; la figure réunit les 2 études (voir LISEZMOI.md).
+
+maquette = "DigitalHub_FM-ARC_v2.ifc"
+usage = "bureau"
+periode = "1975_1988"
+ombres_tous_les_n_jours = 7
+
+[lieu]
+latitude = 44.841
+longitude = -0.570
+# L'année 2022 de la station Météo-France de Mérignac, la température de l'air prise à la station la plus proche du
+# lieu (Bordeaux-Paulin, qui ne mesure pas le rayonnement).
+climat = 2022
+source_de_l_annee_reelle = "station"
+temperature_a_la_station_la_plus_proche = true
+
+[[scenario]]
+nom = "tel quel"
+
+[[scenario]]
+nom = "BSO pilotés"
+[[scenario.element]]
+type = "bso"
+pilotage = "chaleur"
+
+[[scenario]]
+nom = "fenêtres jour et nuit"
+[[scenario.element]]
+type = "ouvrants"
+heures = [0, 24]
+traversant = true
