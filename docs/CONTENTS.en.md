@@ -9,7 +9,8 @@ green walls, openable windows, night ventilation, walls, Trombe walls, geotherma
 and the occupancy assumptions, then hands the calculation to verified engines (EnergyPlus, through Honeybee and
 Ladybug). It returns overheating hours and degree-hours, heating and cooling needs, where heat comes from and where it
 goes, daylight, its excess and glare, the carbon of the materials added, and a planting year by year. The same study
-can be replayed under a real year, the hottest summer or the climate of the 2040s; `rayflect proposer` starts from the
+can be replayed under a real year, a typical year of 12 measured months (`io/annee_type_mesuree`, EN ISO 15927-4), the
+hottest summer or the climate of the 2040s; `rayflect proposer` starts from the
 goals and looks for the measures that meet them.
 
 **What it brings.** Open, checkable reference physics for architects and engineering firms at sketch and early design
@@ -17,7 +18,8 @@ stage: every figure carries the proof behind it, and a heavy assumption taken by
 choose, not to certify: it does not replace regulatory calculations.
 
 **Where it stops.** It calculates the building, not a product: a specific device only enters through its hour-by-hour
-effect. It does not price any device.
+effect. It does not price any device; given a target payback (`[energie] retour_vise_ans`), it states the highest price
+at which each scenario pays back through the energy it saves alone, without assuming any cost.
 
 **What it talks to.** It reads a TOML study file, an IFC model, DXF plans, a few figures, or a building in the
 "common building" format, version 1 (`io/lecture_batiment_commun.py`, provenance kept field by field). An external
@@ -74,20 +76,22 @@ A study fits in a TOML file that can be replayed and shared. Its format is descr
 
 | A scenario can... | Element type |
 |---|---|
-| add solar shading | `casquette` (overhang), `joues` (fins), `lames_horizontales`, `lames_verticales`, `lames_saisonnieres`, `lames_pilotees` (louvres), `bso` (external venetian blinds), `balcon` (and, on request, the thermal bridge of its slab), `store_toile` (fabric awning or vertical fabric blind) |
+| add solar shading | `casquette` (overhang; depth played as given, or `"regle"`: the noon shadow at summer solstice, south windows; more than 25 % beyond the rule is reported; `au_dessus_m`), `joues` (fins), `lames_horizontales`, `lames_verticales`, `lames_saisonnieres`, `lames_pilotees` (louvres), `bso` (external venetian blinds), `balcon` (and, on request, the thermal bridge of its slab), `store_toile` (fabric awning or vertical fabric blind) |
 | account for the shutters and blinds the building already has, closed at night or on hot days by the occupants (roller or hinged shutters, louvred shutters, external venetian or internal blinds; [exemples/volets_roulants](../exemples/volets_roulants/LISEZMOI.md), in French) | `fermeture` |
-| plant | `arbre` (tree), `pergola`, `grimpante` (climber), `mur_vegetal` (planted modules in front of solid walls) |
-| change the roof | `toit` (cool roof: solar absorptance, emissivity, new, aged or maintained state; the cooling avoided, the extra heating and the net over the year, [exemples/toit_frais](../exemples/toit_frais/LISEZMOI.md), in French), `photovoltaique` (flat, in tilted rows or east-west; hourly production, share used on site and surplus) |
+| plant | `arbre` (tree), `pergola`, `grimpante` (climber: the wall behind it sees the leaves, not the sky), `mur_vegetal` (planted modules in front of solid walls); evaporative cooling of trees, pergolas and climbers is not counted, its computed bound is reported; winter diffuse sky behind a bare plant stays hidden as in summer (heating overstated by 2 to 4 %, measured and reported) |
+| change the roof | `toit` (cool roof: solar absorptance, emissivity, new, aged or maintained state; the cooling avoided, the extra heating and the net over the year, [exemples/toit_frais](../exemples/toit_frais/LISEZMOI.md), in French), `photovoltaique` (flat, in tilted rows or east-west; hourly production, share used on site and surplus), `toiture_vegetalisee` (extensive sedum green roof laid on the existing roof, EnergyPlus model; dry, under given rain or irrigated; saturated load flagged) |
 | change a facade's glazing or the walls | `facade`, and the `[scenario.parois]` table; walls, roof and floors can also be described layer by layer (`[[parois.paroi]]`), for the whole building or by orientation and level; windows can be given one by one (`[[batiment.baie]]`), and shading devices placed by level or by window; a building described by its numbers takes one height per level, a pitched roof over a heated attic (`[batiment.toit]`) and roof windows |
 | open the windows differently, every day or 1 night out of 2 (`assiduite`), as measured occupants do (`part_des_occupants`), with their window type (`type_d_ouvrant`); `loi`, experimental: the share found open by outdoor temperature, turned into an open area, overstates winter air | `ouvrants` |
 | change mechanical ventilation | `ventilation` |
 | let air pass between 2 levels: a given flow, or a stair opening or hatch whose flow follows the temperature difference (Cooper 1989) | `air_entre_niveaux` |
 | preheat the fresh air with an unglazed solar air collector on a facade, perforated sheet, or plain sheet on trial (its heat-exchange effectiveness is assumed, no independent measurement read: give it from a test) (computed hour by hour after the building simulation: heating avoided, share of the need, unused heat, fan; compared with heat-recovery ventilation in [exemples/capteur_solaire_a_air](../exemples/capteur_solaire_a_air/LISEZMOI.md), in French) | `capteur_solaire_a_air` |
 | turn a spandrel into a Trombe wall | `mur_trombe` |
+| attach an unheated sunspace to a facade: heating avoided, sunspace temperature, opening above a threshold (all year or given months), summer blind; sunspace air as an upper bound (`echange = "prechauffage"`) | `serre` |
 | size a geothermal borehole field on its needs | `sondes` |
 | receive heat from a calculation made elsewhere, or the measured heating power (`niveau`, `part_radiative`) | `apport_horaire` |
 | replay a measured temperature: the heating setpoint hour by hour, read from a file, per level if needed | `consigne_horaire` |
 | switch on an appliance at set hours: an oven in the evening, machines during the day | `appareil` |
+| add ceiling fans: they do not cool the air; their heat enters the simulation, their electricity the energy bill, and the degree-hours "with moving air" raise the discomfort threshold during their running hours (EN 16798-1: 1.2 K from 0.6 m/s), next to those without them | `ventilateur_de_plafond` |
 
 ## What is verified
 
@@ -97,7 +101,7 @@ A study fits in a TOML file that can be replayed and shared. Its format is descr
 |---|---|---|---|
 | `bestest.py` | 8 cases of the ANSI/ASHRAE 140 standard, 4 of them with an overhang or fins | EnergyPlus on the NREL laboratory models | 0.05 % at most |
 | `bestest_nuit.py` | The 4 night ventilation cases (650, 950, 650FF, 950FF) | likewise | 0.03 % at most |
-| `bestest_serre.py` | Case 960, the attached sunspace, 2 rooms | likewise | 0.05 % at most |
+| `bestest_serre.py` | Case 960, the attached sunspace, 2 rooms; written by hand, then by the `serre` element set like the case | likewise | 0.05 % at most; the element gives the same run (0.00 %) |
 | `dalle.py` | The 16 slab-on-grade cases, with EnergyPlus's calculated ground | 3 verified numerical solutions | from -2.3 % to +3.5 % depending on the case |
 | `ouvrants.py` | Airflow through open windows, single-sided then cross | The formulas of `rayflect.aeration`, recomputed by hand at each time step | 0.2 % at most over the year |
 | `reponse_thermique.py` | A thermal response test on a single geothermal borehole, 3 soils | The given soil conductivity, to be found from the slope | from +2.6 % to +3.9 % |

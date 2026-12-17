@@ -4,7 +4,7 @@
   "title": "Les résultats d'une étude Rayflect (resultats.json), version 1",
   "description": "Ce que la commande « rayflect etude » écrit dans resultats.json. Les grandeurs par scénario sont des objets dont les clés sont les noms des scénarios, dans l'ordre de la clé « scenarios ». Les grandeurs par pièce ont pour clé « rang | niveau | côté » ; la clé « pieces » donne les mêmes pièces en clair. Une valeur inconnue est null, jamais 0. Unités dans le nom de la clé : _kwh par an, _kw, _c en °C, _m2, _s.",
   "x-version": 1,
-  "x-empreinte": "3caecdbc1213d351",
+  "x-empreinte": "0f56cb1638b47942",
   "type": "object",
   "required": ["format", "maquette", "lieu", "lieu_fiche", "meteo", "meteo_a_savoir", "hypotheses", "heures_d_occupation",
                "scenarios", "pieces", "repris", "voisins", "bso_manuels", "a_demander", "heures_au_dessus_de_26",
@@ -68,7 +68,8 @@
         "additionalProperties": false,
         "properties": {"chauffage_kwh": {"type": "number"}, "energie_de_chauffage": {"type": "string"},
                        "climatisation_kwh": {"type": "number"}, "kgco2": {"type": ["number", "null"]},
-                       "euros": {"type": ["number", "null"]}}
+                       "euros": {"type": ["number", "null"]},
+                       "ventilateur_de_plafond_kwh": {"type": "number", "minimum": 0, "description": "L'électricité des ventilateurs de plafond du scénario, comprise dans kgco2 et euros."}}
       }
     },
     "energie_comment": {"$ref": "#/$defs/textes"},
@@ -191,11 +192,38 @@
                 "properties": {
                   "mesure": {"type": "string"}, "en_clair": {"type": "string"}, "quantite": {"type": "number"},
                   "unite": {"type": "string"}, "prix_unitaire_eur": {"$ref": "#/$defs/trois_bornes"},
-                  "montant_eur": {"$ref": "#/$defs/trois_bornes"}, "annee_des_prix": {"type": "integer"},
+                  "montant_eur": {"$ref": "#/$defs/trois_bornes"}, "annee_des_prix": {"type": ["integer", "null"]},
                   "taxes": {"type": "string"}, "perimetre": {"type": "string"}, "source": {"type": "string"},
                   "emprunt": {"type": ["string", "null"]}
                 }
               }}
+            }
+          }
+        }
+      }
+    },
+    "prix_maximal": {
+      "type": "object",
+      "description": "Avec [energie] retour_vise_ans donné, et seulement alors (rayflect.rentabilite) : jusqu'à quel prix chaque scénario autre que la référence `reference` se rembourse en retour_vise_ans années, sans aucun coût supposé. Par scénario, avec ou sans [scenario.cout] : depense_evitee_eur_an (comme dans rentabilite), entretien_en_plus_eur_an (compté nul s'il n'est pas donné), entretien_donne (vrai si le scénario donne entretien_eur_an), gain_net_eur_an, prix_maximal_eur (gain net par an × retour_vise_ans, retour simple, sans actualisation ni dérive), prix_maximal_actualise_eur (l'investissement qui rend nulle la valeur actuelle nette sur retour_vise_ans années entières ; null sans taux ni dérive donnés), remarque (pourquoi pas de prix : pas d'économie nette, dépense d'énergie inconnue). Un prix n'est jamais négatif : sans gain net, il est null. Le prix ne compte que l'énergie, pas le confort.",
+      "required": ["reference", "retour_vise_ans", "taux_d_actualisation", "derive_du_prix_de_l_energie", "scenarios", "hypotheses"],
+      "additionalProperties": false,
+      "properties": {
+        "reference": {"type": "string"},
+        "retour_vise_ans": {"type": "number"},
+        "taux_d_actualisation": {"type": ["number", "null"]},
+        "derive_du_prix_de_l_energie": {"type": ["number", "null"]},
+        "hypotheses": {"$ref": "#/$defs/textes"},
+        "scenarios": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object", "additionalProperties": false,
+            "required": ["depense_evitee_eur_an", "entretien_en_plus_eur_an", "entretien_donne", "gain_net_eur_an", "prix_maximal_eur", "prix_maximal_actualise_eur", "remarque"],
+            "properties": {
+              "depense_evitee_eur_an": {"type": ["number", "null"]}, "entretien_en_plus_eur_an": {"type": "number"},
+              "entretien_donne": {"type": "boolean"}, "gain_net_eur_an": {"type": ["number", "null"]},
+              "prix_maximal_eur": {"type": ["number", "null"], "minimum": 0},
+              "prix_maximal_actualise_eur": {"type": ["number", "null"], "minimum": 0},
+              "remarque": {"type": ["string", "null"]}
             }
           }
         }
@@ -327,6 +355,23 @@
           "dh": {"type": ["number", "null"]}, "heures_au_dessus_de_26": {"type": ["number", "null"]},
           "chauffage_kwh": {"type": ["number", "null"]}, "autonomie_300_lux": {"type": ["number", "null"]}}}}
     },
+    "ventilateur_de_plafond": {
+      "type": "object",
+      "description": "Par scénario qui porte un ventilateur de plafond (rayflect.ventilateur_de_plafond) : le nombre d'appareils, leur puissance électrique unitaire (W), la vitesse d'air au poste (m/s), le relèvement du seuil d'inconfort qu'elle donne (K), la part du plancher couverte retenue, la température opérative de mise en marche, les heures de marche de la pièce qui tourne le plus, l'électricité de l'année (kWh) ; euros et kgco2 avec une table [energie]. Il ne refroidit pas l'air.",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["nombre", "puissance_w", "vitesse_d_air_m_s", "relevement_k", "part_couverte", "temperature_de_marche_c", "heures_de_marche", "electricite_kwh", "dits"],
+        "additionalProperties": false,
+        "properties": {
+          "nombre": {"type": "integer", "minimum": 1}, "puissance_w": {"type": "number"},
+          "vitesse_d_air_m_s": {"type": "number"}, "relevement_k": {"type": "number", "minimum": 0},
+          "part_couverte": {"type": "number", "minimum": 0, "maximum": 1}, "temperature_de_marche_c": {"type": "number"},
+          "heures_de_marche": {"type": "integer", "minimum": 0}, "electricite_kwh": {"type": "number", "minimum": 0},
+          "euros": {"type": ["number", "null"]}, "kgco2": {"type": ["number", "null"]},
+          "dits": {"$ref": "#/$defs/textes"}
+        }
+      }
+    },
     "confort_d_ete": {
       "type": "object",
       "description": "Les degrés-heures d'inconfort à la façon de la RE2020 (rayflect.confort), en ordre de grandeur sur la météo de l'étude. pieces : par pièce puis par scénario ; vide pour une étude climatisée. dh en °C.h ; heures, heures_plus_1, heures_plus_2 : heures d'occupation au seuil d'inconfort, au seuil + 1 °C, au seuil + 2 °C ; dh_nuit : la part de 22 h à 6 h en logement, null pour un autre usage. periode : jours de l'année (1 à 365) de la période de confort adaptatif, null si l'été n'y arrive pas.",
@@ -337,7 +382,12 @@
           "additionalProperties": false,
           "properties": {"dh": {"type": "integer", "minimum": 0}, "heures": {"type": "integer", "minimum": 0},
                          "heures_plus_1": {"type": "integer", "minimum": 0}, "heures_plus_2": {"type": "integer", "minimum": 0},
-                         "dh_nuit": {"type": ["integer", "null"], "minimum": 0}}}}},
+                         "dh_nuit": {"type": ["integer", "null"], "minimum": 0},
+                         "air_en_mouvement": {"type": "object", "description": "Seulement sous un ventilateur de plafond, sans climatisation (rayflect.ventilateur_de_plafond) : les mêmes indicateurs, le seuil d'inconfort relevé aux heures de marche selon la vitesse d'air (NF EN 16798-1), mêlés à la part couverte du plancher. La température opérative n'est pas changée : dh reste celui sans l'air en mouvement.",
+                           "required": ["dh", "heures", "heures_plus_1", "heures_plus_2", "dh_nuit"], "additionalProperties": false,
+                           "properties": {"dh": {"type": "integer", "minimum": 0}, "heures": {"type": "integer", "minimum": 0},
+                                          "heures_plus_1": {"type": "integer", "minimum": 0}, "heures_plus_2": {"type": "integer", "minimum": 0},
+                                          "dh_nuit": {"type": ["integer", "null"], "minimum": 0}}}}}}},
         "periode": {"type": ["object", "null"], "required": ["premier_jour", "dernier_jour"], "additionalProperties": false,
                     "properties": {"premier_jour": {"type": "integer", "minimum": 1}, "dernier_jour": {"type": "integer", "minimum": 1}}},
         "comment": {"$ref": "#/$defs/textes"}

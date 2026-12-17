@@ -345,7 +345,12 @@ def test_l_etude_lit_la_cle_et_la_refuse_hors_station(tmp_path):
     base = 'usage = "bureau"\n[batiment]\nlongueur_m = 20.0\nlargeur_m = 10.0\n[lieu]\nlatitude = 44.8\nlongitude = -0.6\n'
     fichier = tmp_path / "etude.toml"
     fichier.write_text(base + 'climat = 2022\nsource_de_l_annee_reelle = "station"\n', encoding="utf-8")
+    assert etude.lire(fichier).temperature_a_la_station_la_plus_proche is True       # par défaut, avec une station
+    fichier.write_text(base + 'climat = 2022\nsource_de_l_annee_reelle = "station"\n'
+                       'temperature_a_la_station_la_plus_proche = false\n', encoding="utf-8")
     assert etude.lire(fichier).temperature_a_la_station_la_plus_proche is False
+    fichier.write_text(base + 'climat = 2022\n', encoding="utf-8")
+    assert etude.lire(fichier).temperature_a_la_station_la_plus_proche is False      # sans station, rien
     fichier.write_text(base + 'climat = 2022\nsource_de_l_annee_reelle = "station"\n'
                        'temperature_a_la_station_la_plus_proche = true\n', encoding="utf-8")
     assert etude.lire(fichier).temperature_a_la_station_la_plus_proche is True

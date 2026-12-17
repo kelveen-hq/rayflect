@@ -28,13 +28,15 @@ pas est écartée, et le compte rendu le dit. Les heures manquantes sont comblé
 par la valeur de POWER de la même heure. Au-delà de `PART_MANQUANTE_MAX` d'heures manquantes pour une grandeur, la
 station est écartée. Une pression jamais mesurée vient de POWER entière, et le compte rendu le dit.
 
-LA TEMPÉRATURE D'UNE STATION PLUS PROCHE, en option ([lieu] temperature_a_la_station_la_plus_proche = true). En
+LA TEMPÉRATURE D'UNE STATION PLUS PROCHE, par défaut dans une étude depuis le 16/12/2026 ([lieu]
+temperature_a_la_station_la_plus_proche = false la retire). En
 ville, la station qui mesure tout est presque toujours l'aéroport : les stations de centre ne mesurent pas le
-rayonnement. L'option prend la température de l'air à la station la plus proche qui la mesure, à moins de
+rayonnement. L'étude prend la température de l'air à la station la plus proche qui la mesure, à moins de
 `DISTANCE_MAX_KM` dans le même département, et garde tout le reste de la station complète (`temperature_proche`).
 Mesuré sur 6 villes de 2020 à 2024 : la nuit d'été, la station de centre est plus chaude de 0,7 à 1,2 K ; le jour,
 l'écart dépend du site (un parc, un jardin, une brise de mer), de +26 % à -25 % de degrés-heures au-dessus de 26 °C
-[M : verification/ilot_de_chaleur/LISEZMOI.md]. C'est pourquoi l'option n'est pas le défaut. La rosée de la station
+[M : verification/ilot_de_chaleur/LISEZMOI.md]. C'est le choix du propriétaire ; le compte rendu dit la station et
+comment revenir à la station complète. La rosée de la station
 complète est gardée et l'humidité relative recalculée. Le rayonnement infrarouge du ciel de POWER n'est PAS recalé sur
 la nouvelle température : il vient de la colonne d'air au-dessus de la ville (maille d'environ 50 km), que l'air à 2 m
 d'un quartier ne réchauffe pas d'autant. Le recaler (comme la température absolue à la puissance 4) ajouterait, à
@@ -395,10 +397,11 @@ def partager(global_mesure: float, direct_h: Optional[float], diffus: Optional[f
 
 def annee_mesuree(latitude: float, longitude: float, annee: int, chemin_type: Path, dossier: Path,
                   departement: Optional[str], altitude_m: Optional[float] = None,
-                  temperature_a_la_plus_proche: bool = False):
+                  temperature_a_la_plus_proche: bool = False, numero_station: Optional[str] = None):
     """L'année `annee` mesurée à la station la plus proche, au format de l'année type du lieu. Rend un climats.Climat.
     `temperature_a_la_plus_proche` : la température de l'air à la station la plus proche qui la mesure, le reste à
-    la station complète (voir l'en-tête du module) ; faux, rien ne change."""
+    la station complète (voir l'en-tête du module) ; faux, rien ne change. `numero_station` : la station complète
+    imposée (l'année type mesurée garde la même pour ses 12 mois), sinon la plus proche."""
     from rayflect.io import climats
 
     derniere = datetime.date.today().year - 1
@@ -413,7 +416,9 @@ def annee_mesuree(latitude: float, longitude: float, annee: int, chemin_type: Pa
     instants = heures_utc(annee, climats._fuseau(en_tete))
     fichier = fichier_du_departement(numero_dep, annee, dossier)
     stations = lire_stations(fichier, instants)
-    station, ecartees = choisir(stations, latitude, longitude, numero_dep, annee)
+    candidates = stations if numero_station is None else {
+        n: s for n, s in stations.items() if n == numero_station}
+    station, ecartees = choisir(candidates, latitude, longitude, numero_dep, annee)
     power = series_power(demander_power(latitude, longitude, annee, dossier), instants)
 
     mesures, comblees = {}, []
@@ -534,7 +539,8 @@ def _remarques_de_temperature(station: dict, thermometre: dict, ecartees: List[s
             f"rosée de {station['nom']} gardée, humidité relative recalculée sur la température de "
             f"{thermometre['nom']} ; rayonnement du ciel de NASA POWER inchangé ; heures de température comblées : "
             f"{comblees[0]} interpolées, {comblees[1]} prises à {station['nom']} décalée de l'écart moyen de la même "
-            f"heure"]
+            f"heure",
+            f"pour prendre aussi la température à {station['nom']} : [lieu] temperature_a_la_station_la_plus_proche = false"]
     if ecartees:
         rendu.append("stations de température plus proches écartées : " + " ; ".join(ecartees))
     rendu.append("une station de centre-ville peut être dans un parc ou un jardin, plus frais le jour qu'une rue ; "

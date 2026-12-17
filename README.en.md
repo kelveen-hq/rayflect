@@ -55,7 +55,7 @@ With an IFC model: `rayflect releve building.ifc` says what was read and what is
 - **Solar shading:** overhangs, fins, fixed, seasonal or controlled louvres, adjustable external blinds operated by
   occupants, balconies, fabric awnings; and the shutters and blinds the building already has.
 - **Vegetation:** trees, pergolas, climbers, green walls, with a planting year by year.
-- **Envelope:** glazing, walls, thermal bridges of the French 3CL-DPE 2021 method, cool roof, Trombe wall.
+- **Envelope:** glazing, walls, thermal bridges of the French 3CL-DPE 2021 method, cool roof, Trombe wall, attached greenhouse, green roof.
 - **Air:** openable windows, mechanical and night ventilation, unglazed solar air collector on a facade.
 - **Energy:** hourly photovoltaics, heating and cooling systems, geothermal boreholes.
 - **What you read:** discomfort degree-hours, heating and cooling needs, where heat comes from and where it goes,
@@ -99,7 +99,8 @@ for example the position of the windows in the wall, marked `[H]`.
   [verification/chaleur_d_ete_des_sources](verification/chaleur_d_ete_des_sources/LISEZMOI.md),
   [verification/ilot_de_chaleur](verification/ilot_de_chaleur/LISEZMOI.md) (in French).
 - **It assumes no cost.** Without a cost entered in the study, no payback in euros comes out. Reference costs
-  published by ADEME (insulation, windows, ventilation, heat pumps, photovoltaics; 2018 or 2022 prices, not updated)
+  published by ADEME, CSTB and Plante & Cité (insulation, windows, ventilation, heat pumps, photovoltaics, vegetation, cool
+  roof; prices not updated)
   are available on request, measure by measure, and then give the payback as a range; never silently, and none for
   solar shading, for lack of a public source: [exemples/couts_de_reference](exemples/couts_de_reference/LISEZMOI.md) (in French).
 - **It has known gaps:** no point-by-point daylight, no curtain walls or roof windows in models; the list:
@@ -117,8 +118,8 @@ Rayflect redistributes no data: it requests them from public services (PVGIS, IG
 Open-Meteo, Météo-France, NASA POWER, ADEME's Base Empreinte), checks them and keeps them in a cache outside the
 repository. Open-Meteo data, used by default for real years, and always for the hottest summer and the 2040s climate,
 are free for non-commercial use only; a real year can also come from the nearest Météo-France station and NASA POWER,
-with no account (`source_de_l_annee_reelle = "station"`), and optionally take the temperature of a nearer station, often
-the city-centre one (`temperature_a_la_station_la_plus_proche = true`). The full table, the licences and the
+with no account (`source_de_l_annee_reelle = "station"`), and then takes by default the temperature of the nearest station,
+often the city-centre one (`temperature_a_la_station_la_plus_proche = false` removes it). The full table, the licences and the
 calendar choices are in [docs/DATA.en.md](docs/DATA.en.md).
 
 ## Taking part

@@ -19,11 +19,12 @@ un cache hors du dépôt (`rayflect cache` dit où).
 | Une année réelle heure par heure, depuis 1950 | Réanalyses ERA5-Land et ERA5 de [Copernicus](https://climate.copernicus.eu), par l'API d'archives d'[Open-Meteo](https://open-meteo.com) | `io/climats` |
 | Le climat de 2040 à 2049 | 7 modèles CMIP6 HighResMIP, par l'API climatique d'[Open-Meteo](https://open-meteo.com) | `io/climats` |
 | Une année réelle mesurée, heure par heure (`source_de_l_annee_reelle = "station"`) | Données climatologiques de base horaires de [Météo-France](https://www.data.gouv.fr/datasets/donnees-climatologiques-de-base-horaires/) à la station la plus proche, complétées par l'API horaire de [NASA POWER](https://power.larc.nasa.gov) (partage direct / diffus, rayonnement du ciel, nébulosité) | `io/annee_mesuree` |
+| Une année type de 12 mois mesurés, 2010-2024 (`climat = "type_mesuree"`) | Les mêmes mesures de Météo-France et NASA POWER, mois choisis par la statistique de Finkelstein-Schafer (EN ISO 15927-4) | `io/annee_type_mesuree` |
 
 **Les coûts de référence sont des citations, pas une base redistribuée.** Rayflect ne suppose aucun coût ; une étude
 peut en demander, mesure par mesure, dans `[scenario.cout] prix_de_reference = { mesure = quantité }`, la quantité
-étant celle de l'étude (m² d'isolant posé, fenêtres, installations, kWc). Les 2 études d'où ils viennent ne sont pas
-sous licence ouverte : seules quelques valeurs en sont reprises, au titre de la courte citation (code de la propriété
+étant celle de l'étude (m² d'isolant posé, fenêtres, installations, kWc). Les études d'où ils viennent (2 de l'ADEME, une brochure de l'ADEME de 2021, un rapport du CSTB de 2024, un extrait de
+Plante & Cité de 2013) ne sont pas sous licence ouverte : seules quelques valeurs en sont reprises, au titre de la courte citation (code de la propriété
 intellectuelle, art. L122-5), chacune avec son titre, son éditeur, son année, son tableau et sa page ; aucun tableau
 n'est recopié en entier, aucun texte des études non plus. Les valeurs elles-mêmes ne sont pas reproduites ici :
 elles se lisent dans les études, au tableau et à la page donnés, et le compte rendu d'une étude cite celles qu'elle
@@ -59,12 +60,17 @@ a demandées.
   et 44).
 
 Le retour sort en fourchette : bas avec le quartile bas, haut avec le quartile haut ; une valeur seule ne s'élargit
-pas. **Les prix ne sont pas actualisés** : aucune des 2 études ne donne de coefficient pour les porter à une autre
+pas. **Les prix ne sont pas actualisés** : aucune des études ne donne de coefficient pour les porter à une autre
 année, et Rayflect n'en suppose aucun ; ils sont comparés tels quels aux prix de l'énergie de l'étude (Eurostat, ou
 ceux donnés). Une référence relevée sur des logements, demandée pour un autre usage, est acceptée et dite empruntée
-[H], comme les ponts thermiques hors logement. Aucune source publique n'a été trouvée (recherche du 12/12/2026) pour
-les protections solaires (brise-soleil, BSO, stores, volets, casquettes, lames), le toit frais, la végétation et les
-arbres, le triple vitrage, ni pour le tertiaire mesure par mesure : pour elles, Rayflect refuse `prix_de_reference` et
+[H], comme les ponts thermiques hors logement. Depuis la recherche du 16/12/2026, 6 prix **à une seule valeur** (jamais des quartiles : le retour ne s'élargit pas) se
+demandent aussi : un mur végétalisé (Plante & Cité, 2013, enquête de 2012, HT ; l'entretien lu n'est pas ajouté, il se
+donne), une toiture végétalisée extensive et un arbre planté (ADEME, 2021, espace urbain public, année et taxes non
+dites par la source), et le toit clair en 3 gammes (CSTB, 2024, HT : des **prix de fournisseur** repris par un rapport
+public, avec des durées de vie de 5, 8 et 20 ans, la dernière jugée excessive). Une année ou des taxes non dites par
+la source restent dites ainsi, jamais supposées. Aucune source publique n'a été trouvée (recherche refaite le
+16/12/2026) pour les protections solaires (brise-soleil, casquette, BSO, stores, volets roulants, lames), les serres
+ou vérandas accolées, le triple vitrage, ni pour le tertiaire mesure par mesure : pour elles, Rayflect refuse `prix_de_reference` et
 demande le coût (`investissement_eur`). Exemple : [exemples/couts_de_reference](../exemples/couts_de_reference/LISEZMOI.md).
 
 Le géocodeur et la BD TOPO de l'IGN, le RNB et la BDNB du CSTB sont publiés sous la Licence Ouverte 2.0 (Etalab) :
@@ -189,17 +195,61 @@ Mérignac contre 3 448 par Open-Meteo pour Bordeaux, 2 250 à Entzheim contre 1 
 contre 3 094 pour Marseille, où la station de Marseille-Observatoire, sans rayonnement, en mesure 3 746 [M :
 `verification/annee_mesuree.py`, 12/12/2026].
 
-En option, `[lieu] temperature_a_la_station_la_plus_proche = true` (avec `source_de_l_annee_reelle = "station"`
-seulement, refusée sinon) prend la température de l'air à la station Météo-France la plus proche qui la mesure, même
+Par défaut depuis le 16/12/2026 avec `source_de_l_annee_reelle = "station"` (la clé
+`[lieu] temperature_a_la_station_la_plus_proche = true`, refusée avec une autre source), l'étude prend la température de l'air à la station Météo-France la plus proche qui la mesure, même
 sans rayonnement, dans le même département et à moins de 25 km ; le reste (humidité, vent, pression, rayonnement) vient
 toujours de la station complète. La rosée de la station complète est gardée et l'humidité relative recalculée (100 % au
 plus) ; le rayonnement du ciel de NASA POWER n'est pas recalé. Une station de température qui manque plus de 10 % des
 heures de l'année [H] est écartée et la suivante prise ; ses trous sont comblés par la station complète décalée de
 l'écart moyen de la même heure. Le compte rendu dit la station, sa distance, son altitude, l'écart d'altitude avec le
 lieu et sa part de bâti dans le km² centré sur elle (BD TOPO, gardée en cache), et rappelle qu'une station de centre
-peut être dans un parc et que l'îlot de chaleur du bâtiment n'est pas corrigé. Sans la clé, rien ne change. Mesuré sur
+peut être dans un parc et que l'îlot de chaleur du bâtiment n'est pas corrigé. `temperature_a_la_station_la_plus_proche = false` prend aussi la température à la
+station complète. Mesuré sur
 6 villes de 2020 à 2024, la station de centre est plus chaude que celle de périphérie de 0,7 à 1,2 °C les nuits d'été ;
 le jour, l'écart dépend de son site (parc, jardin, brise de mer) : de +26 % à -25 % de degrés-heures au-dessus de
 26 °C. À Bordeaux en 2022, la température de Bordeaux-Paulin au lieu de Mérignac donne 23 % d'inconfort d'été et 17 %
 de froid en plus, 7 % de chauffage en moins dans `exemples/volets_roulants` [M :
 `verification/ilot_de_chaleur/LISEZMOI.md`, 12/12/2026].
+
+`[lieu] climat = "type_mesuree"` remplace l'année type de PVGIS par une année type faite de 12 mois réels mesurés, en
+option : aucune étude existante ne change. Les mois sont choisis à la station complète la plus proche (température,
+humidité, vent, rayonnement global), dans le même département et à moins de 25 km, parmi ses années entières de 2010 à
+2024 (2 % d'heures manquantes au plus par grandeur [H]) : pour chaque mois, la statistique de Finkelstein-Schafer
+compare la distribution des valeurs journalières de l'année à celle de toutes les années, pour la température,
+l'humidité et le rayonnement ; les rangs s'additionnent et le vent départage les 3 meilleurs. C'est la méthode de la
+norme EN ISO 15927-4, d'après ses résumés publics : **le texte de la norme n'a pas été lu** (payant) ; les 10 années au
+moins, le raccord sur 8 h et l'humidité relative comme variable sont des choix [H]. Les stations de centre ne mesurent
+pas assez longtemps (souvent depuis 2018 ou 2020) pour choisir les mois elles-mêmes : la température vient, comme pour
+une année mesurée, de la station la plus proche qui la mesure, quand elle mesure le mois retenu ; sinon, de la station
+complète décalée de l'écart moyen entre les 2 stations, mois par mois et heure par heure, sur les années communes.
+Les raccords entre mois sont lissés sur 8 h (température, rosée, pression, vent). Le compte rendu dit les stations, les
+années entières, les mois retenus et leurs années, les heures mesurées ou décalées et l'écart moyen. Sans station
+complète de 10 années entières [H], l'étude est refusée : garder `climat = "type"`. Le 1er calcul télécharge les 2
+fichiers du département (de 23 Mo à Paris à 107 Mo à Marseille) et une année de POWER par année retenue (1,8 Mo, 12 au
+plus), puis prend de 96 à 279 s, fichiers de Météo-France déjà en cache [M, 17/12/2026] ; tout est gardé en cache.
+
+Le climat se réchauffe : les mois viennent de 2010 à 2024, plus récents que ceux de PVGIS (2005 à 2023). Les étés
+retenus sont surtout récents (à Bordeaux juin 2018, juillet 2016, août 2017 ; à Marseille juillet 2024) ; l'année est
+celle d'un climat des 15 dernières années, pas de celui de 2040. Une année type reste une année ordinaire : elle ne
+remplace pas `"ete_le_plus_chaud"` pour une canicule. Mesuré sur 6 villes, contre la moyenne des années mesurées de
+2010 à 2024 à la température du lieu (DH : degrés-heures au-dessus de 26 °C ; N20 : nuits au-dessus de 20 °C ; DJU 18)
+[M : `verification/annee_type_mesuree.py`, 17/12/2026] :
+
+| Ville | moyenne des années DH / N20 / DJU | année type mesurée | PVGIS |
+|---|---|---|---|
+| Bordeaux | 2 036 / 11,8 / 1 640 | 1 675 (-18 %) / 10 (-15 %) / 1 631 (-1 %) | 1 141 (-44 %) / 5 (-58 %) / 1 883 (+15 %) |
+| Strasbourg | 1 177 / 5,3 / 2 422 | 963 (-18 %) / 4 (-24 %) / 2 462 (+2 %) | 460 (-61 %) / 3 (-43 %) / 2 785 (+15 %) |
+| Marseille | 2 174 / 55,7 / 1 275 | 1 981 (-9 %) / 57 (+2 %) / 1 328 (+4 %) | 624 (-71 %) / 55 (-1 %) / 1 330 (+4 %) |
+| Paris | 1 251 / 4,2 / 2 028 | 1 388 (+11 %) / 4 (-5 %) / 2 081 (+3 %) | 353 (-72 %) / 3 (-29 %) / 2 614 (+29 %) |
+| Lyon | 2 473 / 19,8 / 2 023 | 2 297 (-7 %) / 21 (+6 %) / 1 943 (-4 %) | 879 (-64 %) / 6 (-70 %) / 2 410 (+19 %) |
+| Nantes | 873 / 3,2 / 1 892 | 1 450 (+66 %) / 6 (+87 %) / 1 822 (-4 %) | 517 (-41 %) / 0 (-100 %) / 2 182 (+15 %) |
+
+L'écart absolu moyen à la moyenne des années est de 16 % pour l'année type mesurée, 42 % pour PVGIS. Biais dans les 2
+sens : l'année type mesurée sous-estime encore les degrés-heures dans 4 villes sur 6 (de 7 à 18 %), car la statistique
+choisit des mois au milieu de la distribution et les degrés-heures viennent de la queue chaude ; à Nantes, juillet 2017
+et août 2020 en donnent 66 % de trop. Les années varient beaucoup (de 879 à 4 227 °C.h à Bordeaux) : une année type
+n'en donne qu'une. Le modèle ne compte pas l'îlot de chaleur du bâtiment lui-même, ni un mois manquant au thermomètre
+autrement que par l'écart moyen. Le bureau de `docs/INSTALLATION.md`, partie 4, à Bordeaux, sous l'année type mesurée
+plutôt que celle de PVGIS : de 26 à 35 % de degrés-heures d'inconfort en plus selon le scénario (1 041 contre 811 tel
+quel), de 27 à 32 % de froid en plus en climatisé, 13 % de chauffage en moins ; l'ordre des scénarios ne change pas
+[M : `verification/annee_type_mesuree.py --epw`, ombres tous les 30 jours, 17/12/2026].

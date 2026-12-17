@@ -279,6 +279,8 @@ avec Mérignac, 771 avec Paulin, au niveau 1).
    (`io/annee_mesuree`). Rejouée par la clé, l'étude de Bordeaux 2022 redonne les chiffres de la partie 5 : 3 331
    degrés-heures au niveau 1, 5 286 kWh de froid ; 979 au lieu de 978 au niveau 0, l'humidité relative étant
    recalculée sur la rosée non arrondie (1 057 heures diffèrent de 1 %).
+   **Par défaut depuis le 16/12/2026**, par décision du propriétaire, contre la recommandation ci-dessus ; `= false` la
+   retire.
 3. **Dire l'îlot sans le corriger** dans chaque étude : la part bâtie autour du bâtiment contre celle autour de la
    station, et l'ordre de grandeur nocturne mesuré ici. C'est ce que la donnée publique prouve aujourd'hui.
 4. **LCZ et uwg** : pas avant une validation sur des mesures françaises de ville ; le réseau ouvert de Toulouse
@@ -299,3 +301,124 @@ avec Mérignac, 771 avec Paulin, au niveau 1).
   dans le module.
 - La piste (a) dans EnergyPlus n'est jouée que sur Bordeaux 2022 ; le ciel (rayonnement infrarouge de NASA POWER) n'est
   pas recalé sur la température de Paulin.
+
+## 8. L'îlot dans l'ANNÉE TYPE : la méthode essayée, et pourquoi elle n'est pas ajoutée (16-17/12/2026)
+
+La question : l'année type de PVGIS ne porte pas l'îlot. Méthode proposée : ajouter heure par heure à sa température
+l'écart moyen, par mois et heure UTC, entre la station la plus proche du lieu et la station complète de référence
+(souvent l'aéroport), mesuré sur 5 ans ; rosée gardée, humidité recalculée. Elle suppose que **l'année type ressemble à
+la station de référence** ; sinon l'écart n'est pas celui qui manque. Script : `ilot_dans_l_annee_type.py` (ce dossier),
+`--open-meteo` pour la partie 2, `--epw DOSSIER` pour Bordeaux. Toutes les valeurs ci-dessous sont [M] et en sortent.
+
+Données en plus de la partie 1 : les fichiers horaires de Météo-France 2010-2019 des départements 13, 33, 44, 67, 69, 75
+et 91 (294 Mo en tout, Licence Ouverte 2.0, par `annee_mesuree.fichier_du_departement`) ; l'année type de PVGIS 5.3
+des 6 mairies (`meteo.preparer`), dont le JSON garde l'heure UTC et l'année de chaque mois retenu ; ERA5-Land par
+Open-Meteo, 2020 à 2024 (`climats.annee_reelle`). Les stations de centre ne mesurent que depuis 2018 à 2020, sauf
+Strasbourg-Botanique et Paris-Montsouris : à Bordeaux, aucun mois d'été de l'année type (2010, 2016) n'a de mesure à
+Paulin.
+
+### 8.1 L'année type ressemble-t-elle à la campagne ou à la ville ?
+
+Chaque mois de l'année type pris de 2010 à 2023 comparé heure par heure aux mesures du même mois (l'écart d'une année à
+l'autre et la tendance du climat s'annulent). En K ; nuit : 0 à 4 h UTC, après-midi : 12 à 15 h UTC, d'été.
+
+| Ville | heures d'été comparées | nuit, type - P | après-midi, type - P | hiver, type - P | DH > 26 °C type / P | nuit, C - P (5 ans) |
+|---|---|---|---|---|---|---|
+| Bordeaux | 2 208 | +0,48 | +0,27 | -0,43 | 859 / 821 | +0,85 |
+| Strasbourg | 2 208 | +0,57 | -1,34 | -0,26 | 448 / 905 | +1,14 |
+| Marseille | 1 488 | +0,63 | -3,71 | +2,03 | 527 / 2 239 | +0,78 |
+| Paris (P : Orly) | 2 208 | -0,14 | -0,40 | -0,24 | 319 / 437 | +0,93 |
+| Lyon | 1 464 | -1,17 | -1,07 | -0,71 | 460 / 728 | +1,04 |
+| Nantes | 1 464 | +0,70 | -0,19 | -0,10 | 289 / 353 | +0,94 |
+
+ERA5-Land d'Open-Meteo sur 5 ans entiers (11 040 heures d'été) dit la même chose : la nuit -0,52 à +0,69 K de
+l'aéroport, l'après-midi -0,21 à -1,64 K, 55 à 92 % de ses degrés-heures.
+
+**Réponse : ni l'un ni l'autre.** L'année type (ERA5, maille de 0,25°) a un cycle du jour écrasé : la nuit, elle est
+déjà plus chaude que l'aéroport dans 4 villes sur 6 (de +0,5 à +0,7 K, soit la moitié de l'îlot nocturne mesuré) ;
+l'après-midi, plus fraîche dans 5 sur 6, jusqu'à -3,7 K à Marseille, dont la maille touche la mer (+2,0 K l'hiver).
+L'écart entre l'année type et l'aéroport est du même ordre que l'écart à ajouter, ou plus grand.
+
+### 8.2 Avant et après la correction, contre la station de centre C
+
+Biais moyen à C sur les heures où C mesure : avant = type - C ; après = type + écart C - P (2020 à 2024) - C. « Mieux » :
+le biais baisse en valeur absolue, sur 4 cases (nuit, après-midi, été 24 h, hiver).
+
+| Ville | nuit avant | après | après-midi avant | après | été 24 h avant | après | hiver avant | après | DH type / corrigé / C | mieux |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Bordeaux | n.d. | n.d. | n.d. | n.d. | n.d. | n.d. | -0,79 | -0,38 | n.d. | 1 sur 1 |
+| Strasbourg | -0,49 | +0,66 | -1,34 | -1,74 | -0,69 | -0,58 | -0,84 | -0,16 | 448 / 374 / 957 | 2 sur 4 |
+| Marseille | +0,13 | +1,09 | -1,74 | -3,24 | -0,81 | -0,93 | +0,78 | +2,28 | 330 / 164 / 829 | 0 sur 4 |
+| Paris (C : Montsouris) | -1,27 | -0,34 | -0,54 | -0,56 | -0,91 | -0,55 | -1,02 | -0,43 | 319 / 313 / 447 | 3 sur 4 |
+| Lyon | -2,38 | -1,09 | -2,16 | -1,41 | -2,08 | -1,22 | n.d. | n.d. | 164 / 229 / 523 | 3 sur 3 |
+| Nantes | -0,40 | +0,54 | -0,54 | -0,23 | -0,45 | +0,24 | n.d. | n.d. | 200 / 235 / 263 | 2 sur 3 |
+
+Sur l'année type : **11 cas mieux sur 19**. Sur ERA5-Land, 5 ans : 18 sur 24 (Bordeaux 4 sur 4, Marseille 1 sur 4).
+
+- **Double compte la nuit** : à Strasbourg, Marseille et Nantes, l'année type corrigée devient plus chaude que le centre
+  la nuit (+0,54 à +1,09 K), alors qu'elle en était à -0,49 à +0,13 K : la moitié de l'îlot y était déjà.
+- **L'après-midi**, ce qui manque surtout à l'année type, c'est le chaud de l'aéroport lui-même : ses degrés-heures
+  restent à 20 à 70 % de ceux du centre après correction.
+- **Le jour négatif** (Strasbourg -0,40 K, Marseille -1,45 K l'après-midi d'été) baisse encore des degrés-heures déjà trop
+  bas (448 à 374, 330 à 164). Le couper à 0 ne garderait que ce qui arrange et ne corrigerait pas l'année type non plus.
+
+### 8.3 Ce que coûte un écart moyen (les nuits fortes lissées)
+
+P de l'année Y + l'écart moyen des 4 autres années de 2020 à 2024, contre C mesurée l'année Y, sommé sur les 5 ans.
+« Part » : la part de l'écart C - P retrouvée.
+
+| Ville | DH > 26 °C P / P + écart / C | part | DH de nuit > 20 °C, part | nuits > 20 °C P / P + écart / C | DJU 18 par an P / P + écart / C | erreur horaire P / P + écart |
+|---|---|---|---|---|---|---|
+| Bordeaux | 9 817 / 11 993 / 12 351 | 86 % | 114 % | 47 / 79 / 76 | 1 652 / 1 526 / 1 527 | 0,90 / 0,66 K |
+| Strasbourg | 6 956 / 5 950 / 5 843 | 90 % | 114 % | 10 / 26 / 29 | 2 391 / 2 272 / 2 272 | 1,13 / 0,88 K |
+| Marseille | 17 348 / 13 274 / 12 984 | 93 % | 106 % | 277 / 324 / 350 | 1 399 / 1 209 / 1 209 | 1,75 / 1,45 K |
+| Paris | 5 255 / 5 381 / 5 478 | 57 % | 109 % | 20 / 29 / 41 | 2 126 / 1 986 / 1 986 | 0,93 / 0,74 K |
+| Lyon | 11 912 / 13 348 / 13 497 | 91 % | 102 % | 67 / 98 / 104 | 1 820 / 1 720 / 1 720 | 1,14 / 0,96 K |
+| Nantes | 4 772 / 5 620 / 5 214 | 192 % | 168 % | 11 / 27 / 18 | 1 928 / 1 800 / 1 795 | 0,95 / 0,76 K |
+
+**Ajouté à une année MESURÉE à l'aéroport, l'écart moyen marche** : 86 à 93 % des degrés-heures retrouvés dans 4 villes,
+les degrés-jours au degré près, l'erreur horaire réduite d'un quart. Le lissage des nuits fortes coûte peu sur l'année
+(Paris 57 % ; Nantes 192 %, l'écart d'une année à l'autre y dépassant l'écart moyen, non analysé). Le défaut n'est donc pas l'écart moyen : c'est la base à
+laquelle on l'ajoute (8.1).
+
+### 8.4 L'altitude
+
+C - P : Bordeaux -37 m (+0,24 K du seul relief à 6,5 K/km [H]), Strasbourg -11 m, Marseille +69 m (-0,45 K), Paris
+-11 m, Lyon -32 m (+0,21 K), Nantes -9 m. Le relief est dans l'écart ; il vaut pour un bâtiment à l'altitude de la
+station proche, faux par nuit d'inversion. À Bordeaux et Lyon, il peut faire le quart à la moitié de l'écart de nuit.
+
+### 8.5 Ce que la méthode ferait à l'étude de docs/INSTALLATION.md (Bordeaux)
+
+Construite dans le script, non ajoutée. Au lieu 44,841, -0,570, les règles proposées (la plus proche qui mesure T à 90 %
+3 années sur 5 ; la référence, la plus proche qui mesure aussi le rayonnement) prennent Bordeaux-Paulin (1,8 km, 10 m)
+et **Villenave-d'Ornon-INRAE** (5,7 km, 25 m), pas Mérignac : écart nuit d'été +0,60 K, après-midi +0,49 K, hiver
++0,46 K. Dehors : 1 141 °C.h au-dessus de 26 °C contre 1 344, nuits au-dessus de 20 °C 5 contre 8. Ombres tous les
+30 jours, les 2 fichiers donnés par `[lieu] meteo` :
+
+| Scénario | DH d'inconfort, type / corrigé | froid climatisé (kWh) | chauffage (kWh) |
+|---|---|---|---|
+| tel quel | 811 / 932 (+15 %) | 6 466 / 7 345 (+14 %) | 20 591 / 19 187 (-7 %) |
+| casquettes | 489 / 576 (+18 %) | 4 578 / 5 265 (+15 %) | 22 902 / 21 362 (-7 %) |
+| nuit ouverte | 435 / 505 (+16 %) | 3 622 / 4 181 (+15 %) | 20 595 / 19 191 (-7 %) |
+| les 2 | 303 / 354 (+17 %) | 2 851 / 3 296 (+16 %) | 22 905 / 21 364 (-7 %) |
+
+Le classement des scénarios ne bouge pas. L'effet est du même ordre que celui de Paulin sur une année mesurée (partie 5 :
++17 % de froid, -7 % de chauffage), mais à Bordeaux l'été de l'année type ne peut pas être comparé à Paulin (8.1).
+
+### 8.6 Décision : pas d'option
+
+L'option n'est pas ajoutée à `src/`. La méthode repose sur « l'année type = l'aéroport », que les mesures démentent : le
+biais de l'année type à l'aéroport (-3,7 à +0,7 K selon l'heure et la ville) vaut ou dépasse l'écart qu'on ajouterait ;
+la nuit, la correction compte 2 fois l'îlot dans 3 villes sur 5 ; elle ne rapproche l'année type du centre que dans 11
+cas sur 19, aucun à Marseille. Un compte rendu qui dirait « îlot de chaleur mesuré » promettrait plus que cela.
+
+Ce qui reste défendable aujourd'hui : pour un bâtiment de ville, une année MESURÉE (`source_de_l_annee_reelle =
+"station"`, température à la station la plus proche par défaut), où l'écart s'ajoute à ce qu'il suppose (8.3). Piste
+non essayée : recaler l'année type sur la station proche par l'écart moyen station moins ERA5 **de la même source**
+(il faudrait la série horaire d'ERA5 de PVGIS, que Rayflect ne lit pas ; non vérifié qu'elle donne la température), ce
+qui corrige à la fois le cycle écrasé d'ERA5 et l'îlot, sans supposer que l'année type est l'aéroport. ERA5-Land
+d'Open-Meteo n'en est pas un substitut : autre maille, et gratuit pour un usage non commercial seulement.
+
+Non vérifié : l'été de l'année type à Bordeaux contre Paulin ; Lyon et Nantes contre C, 1 mois d'été chacun ; les
+stations des départements voisins ; Paris, où la référence que prendrait la méthode est Montsouris (elle-même en
+ville), pas Orly.

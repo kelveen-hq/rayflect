@@ -59,11 +59,22 @@ def poser_les_capteurs(modele, hauteur_m: float = HAUTEUR_DU_PLAN_DE_TRAVAIL_M) 
     Le capteur du bord de baie et l'éblouissement s'ajoutent dans le fichier d'EnergyPlus (`retoucher`)."""
     equipees = []
     for piece in modele.rooms:
-        if piece.exterior_aperture_area <= 0:
+        if piece.exclude_floor_area:
+            continue                        # une serre (rayflect.serre) : personne n'y travaille
+        if piece.exterior_aperture_area <= 0 and not _derriere_une_serre(piece):
             continue
         if piece.properties.energy.add_daylight_control_to_center(hauteur_m, NIVEAU_VISE_LUX) is not None:
             equipees.append(piece.identifier)
     return equipees
+
+
+def _derriere_une_serre(piece) -> bool:
+    """Vrai si une baie de la pièce donne sur une serre (rayflect.serre) : le jour lui arrive par 2 vitrages."""
+    from rayflect.serre import PREFIXE
+
+    return any(baie.boundary_condition.name == "Surface"
+               and baie.boundary_condition.boundary_condition_objects[-1].startswith(PREFIXE)
+               for face in piece.faces for baie in face.apertures)
 
 
 def facade_principale(piece):

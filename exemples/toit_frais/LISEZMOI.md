@@ -16,20 +16,17 @@ même bâtiment sans la peinture : « isolé, toit neuf » face à « isolé 20 
 
 ## Ce que les chiffres supposent
 
-3 hypothèses de Rayflect tirent le gain de cet exemple vers le haut. Elles sont mesurées par une contre-étude
-rejouée le 10/12/2026, en kWh par m² du dernier étage. Ces kWh par m² datent d'avant le 13/12/2026 : sans les ponts
-thermiques, et quand le plancher entre les 2 niveaux ne conduisait pas la chaleur ; ils ne sont pas rejoués. Le sens
-tient avec le calcul d'aujourd'hui pour la première (le tableau « 2 lectures de la climatisation », plus bas) ; les
-2 autres ne sont pas remesurées :
+3 hypothèses de Rayflect tirent le gain de cet exemple vers le haut. Chacune est mesurée en rejouant l'exemple avec
+le réglage, le 13/12/2026, en kWh par m² de toit (360 m²) :
 
 - **la climatisation tient 26 °C à toute heure**, la nuit et le week-end compris, quand le calcul réglementaire ne
   climatise qu'en occupation (30 °C hors occupation, méthode Th-BCE 2020, p. 24). En occupation seule, le froid évité
-  passe de 9,06 à 4,38 kWh/m² du dernier étage (contre-étude). Cette consigne se règle maintenant :
-  `[usage_regle] froid_reduit_c = "re2020"` (le tableau plus bas, « 2 lectures de la climatisation ») ;
+  passe de 7,06 à 3,28 kWh/m². Cette consigne se règle : `[usage_regle] froid_reduit_c = "re2020"` (le tableau plus
+  bas, « 2 lectures de la climatisation ») ;
 - **le terrain « City »**, pris par défaut, abrite le toit du vent, qui l'échange moins avec l'air. En terrain « Country »
-  (`terrain = "Country"`), le froid évité passe de 9,06 à 6,46 kWh/m² ;
+  (`terrain = "Country"`), le froid évité passe de 7,06 à 4,80 kWh/m² ;
 - **le chauffage tient 19 °C sans réduit**. Avec un réduit à 16 °C hors occupation (`[usage_regle]
-  chauffage_reduit_c = 16.0`), le chauffage en plus passe de 8,46 à 6,62 kWh/m².
+  chauffage_reduit_c = 16.0`), le chauffage en plus passe de 7,52 à 5,48 kWh/m².
 
 Les chiffres plus bas sont ceux de l'exemple tel qu'il est écrit, sans ces réglages, sauf le tableau des 2 lectures
 de la climatisation.
@@ -76,9 +73,7 @@ Le plancher qui conduit fait l'essentiel de l'écart : la chaleur que le toit do
 au niveau du dessous, et le blanc en évite moins. Avec les 2 lignes d'avant en tête de l'étude, le tableau d'avant le
 13/12/2026 se retrouve au kWh près.
 
-Les sections « 2 lectures de la climatisation », le climat, l'isolation et l'émissivité sont rejouées le 13/12/2026
-dans les mêmes conditions que ce tableau. « Sous des panneaux photovoltaïques » et « Face au rapport du CSTB » ne le
-sont pas : leurs chiffres sont ceux du calcul d'avant, et chaque section le dit.
+Toutes les sections qui suivent sont rejouées le 13/12/2026 dans les mêmes conditions que ce tableau.
 
 ## Ce qu'on en lit
 
@@ -151,35 +146,28 @@ confort, l'isolant qui fait l'hiver.
 
 ## Sous des panneaux photovoltaïques
 
-Cette section n'est pas rejouée : ses chiffres datent d'avant le 13/12/2026, sans les ponts thermiques et quand le
-plancher entre les 2 niveaux ne conduisait pas la chaleur. Avec le calcul d'aujourd'hui, le toit nu donne 511 → 234
-°C.h et 2 861 kWh de chauffage en plus ; les 2 lignes sous les panneaux ne sont pas remesurées.
-
 Le même bâtiment sans climatisation, avec les panneaux de [exemples/photovoltaique](../photovoltaique/LISEZMOI.md),
-calculé à part le 07/12/2026, sans les ponts thermiques (degrés-heures de l'étage ; chauffage en kWh par an ; la
-ligne du toit nu est rejouée le 10/12/2026, inchangée) :
+calculé à part le 13/12/2026 (degrés-heures de l'étage ; chauffage en kWh par an ; se rejoue par
+[verification/toit_frais_panneaux.py](../../verification/toit_frais_panneaux.py)) :
 
 | Toit blanc neuf posé... | Degrés-heures évités | Chauffage en plus |
 |---|---:|---:|
-| sur le toit nu (780 → 239 °C.h) | 541 | 3 176 |
-| sous la nappe à plat (544 → 277) | 267 | 1 667 |
-| sous les rangées au sud à 30° (536 → 262) | 274 | 1 378 |
+| sur le toit nu (511 → 234 °C.h) | 277 | 2 861 |
+| sous la nappe à plat (399 → 257) | 142 | 1 497 |
+| sous les rangées au sud à 30° (393 → 248) | 145 | 1 224 |
 
 Sous les panneaux, le toit reçoit 2 fois moins de soleil : le blanc y gagne 2 fois moins l'été, et coûte 2 fois moins
 l'hiver.
 
-L'hiver, les rangées montent le chauffage (+747 kWh) quand la nappe le laisse presque inchangé (−39 kWh). Le bilan de la
-face extérieure du toit, de novembre à mars, dit pourquoi. Les 2 poses masquent le ciel à peu près autant : l'échange
-infrarouge du toit avec le ciel baisse de 50 % sous la nappe, de 43 % sous les rangées. Mais le soleil bas de l'hiver
-allonge l'ombre des rangées : l'aire du toit au soleil est divisée par 4 sous les rangées, par 2 sous la nappe, et le
-toit absorbe 62 % de soleil en moins sous les rangées, 50 % sous la nappe. Sous la nappe, le soleil perdu et le froid
-du ciel évité se compensent ; sous les rangées, le soleil perdu l'emporte.
+L'hiver, les rangées montent le chauffage (+661 kWh) quand la nappe le laisse presque inchangé (−64 kWh). Le bilan de la
+face extérieure du toit, de novembre à mars, dit pourquoi. Les 2 poses masquent le ciel à peu près autant : le
+coefficient d'échange infrarouge du toit avec le ciel baisse de 50 % sous la nappe, de 43 % sous les rangées. Mais le
+soleil bas de l'hiver allonge l'ombre des rangées : l'aire du toit au soleil est divisée par 3,7 sous les rangées, par
+1,9 sous la nappe, et le toit absorbe 62 % de soleil en moins sous les rangées, 50 % sous la nappe. Sous la nappe, le
+soleil perdu et le froid du ciel évité se compensent ; sous les rangées, le soleil perdu l'emporte. Ce bilan de la face
+extérieure est le même qu'avant le 13/12/2026 : ni les ponts thermiques ni le plancher ne le changent.
 
 ## Face au rapport du CSTB
-
-Cette section n'est pas rejouée : « l'exemple » y désigne le calcul d'avant le 13/12/2026 (sans les ponts thermiques,
-plancher entre les 2 niveaux qui ne conduit pas), soit 3 263 kWh et 47 % de froid évité par le toit neuf, au lieu de
-2 543 kWh et 39 % aujourd'hui. Les kWh par m² du dernier étage ne sont pas remesurés avec le calcul d'aujourd'hui.
 
 Le rapport du CSTB pour la DHUP, « Étude d'impact des peintures réfléchissantes mises en œuvre en toiture de bâtiments
 tertiaires » (DEB/R2EB 2024-105, 25/06/2024),
@@ -191,42 +179,45 @@ Le bâtiment qui se compare au nôtre est leur bureau ancien : R+1, toit U = 0,5
 (fig. 19, p. 46). Leurs autres chiffres portent sur d'autres bâtiments : 0,9 kWh/m² sur leur bureau récent (toit
 U = 0,1), 3,5 sur leur commerce ancien (p. 45).
 
-Nos pourcentages ne portent pas sur la même base : les 47 % de froid évité de l'exemple portent sur les 2 niveaux. Sur
-le dernier étage seul, comme dans le rapport, c'est 57 % : 9,05 kWh évités par m² de toit, sur 15,8 kWh/m² de froid à
-l'étage (contre-étude du 07/12/2026, rebâtie à part : 3 259 kWh évités au lieu des 3 263 de l'exemple, soit 9,06 kWh/m²
-rejoués le 10/12/2026 ; le 15,8 et le 57 % ne le sont pas).
+Nos pourcentages ne portent pas sur la même base : les 39 % de froid évité de l'exemple portent sur les 2 niveaux. Sur
+le dernier étage seul, comme dans le rapport, c'est 47 % : 7,07 kWh évités par m² de toit, sur 11,8 kWh/m² de froid à
+l'étage (contre-étude du 13/12/2026, qui rejoue à part le fichier d'EnergyPlus de l'exemple, ombres tous les 30 jours :
+2 544 kWh évités pour les 2 543 de l'exemple, 2 734 kWh de chauffage en plus pour 2 707 ; avec les ombres chaque jour,
+2 543 et 2 706 ; elle se rejoue par [verification/toit_frais_cstb.py](../../verification/toit_frais_cstb.py)).
 
-Le sens est le même que dans le rapport : un gain bien plus fort sur un toit peu isolé (p. 4, p. 46), ici de 47 % du
-froid du bâtiment à U = 0,70 à 18 % à U = 0,19 ; un chauffage en plus qui peut annuler le gain (p. 4, p. 47) ; un gain
+Le sens est le même que dans le rapport : un gain bien plus fort sur un toit peu isolé (p. 4, p. 46), ici de 39 % du
+froid du bâtiment à U = 0,70 à 14 % à U = 0,19 ; un chauffage en plus qui peut annuler le gain (p. 4, p. 47) ; un gain
 qui ne tient pas sans entretien (p. 5).
 
 ### D'où vient l'écart
 
-Une contre-étude du 07/12/2026 a rebâti dans Rayflect leur bureau ancien, hypothèse par hypothèse. Elle n'est pas rejouée :
-sa construction (leurs parois, la météo de La Rochelle) n'est pas dans le dépôt, et ses chiffres datent de l'ancienne
-règle, qui ouvrait les fenêtres jusqu'à 3 °C de plus dehors que dedans (`fenetres_ouvertes_sous_climatisation = true`).
-Seuls son premier chiffre et les 2 réglages rejoués plus haut le sont. Le froid évité, en kWh par m² du
-dernier étage, passe de nos chiffres aux leurs :
+Une contre-étude a rebâti dans Rayflect leur bureau ancien, hypothèse par hypothèse. Elle date du 07/12/2026 et elle
+est rejouée le 13/12/2026 avec le calcul d'aujourd'hui : ponts thermiques comptés, plancher entre les 2 niveaux qui
+conduit, fenêtres fermées quand il fait plus chaud dehors que la consigne de froid de l'heure. Sa construction (leurs
+parois, la météo de La Rochelle) est écrite par [verification/toit_frais_cstb.py](../../verification/toit_frais_cstb.py),
+qui la rejoue (verification/toit_frais/LISEZMOI.md). Le froid évité, en kWh par m² de toit, passe de nos chiffres
+aux leurs :
 
-- l'exemple tel qu'il est calculé : 9,06 (9,05 le 07/12/2026) ;
-- absorption 0,6 → 0,1 au lieu de 0,7 → 0,2 : 8,47 ;
-- toit à U = 0,5 au lieu de 0,70 : 6,86 ;
-- échange du toit avec le dehors à 25 W/m².K, une convention : 3,08 ;
-- froid en occupation seule (26 °C, 30 °C hors occupation) et chauffage réduit à 16 °C hors occupation : 1,51 ;
-- leur bâtiment entier (R+1, leurs parois), à Bordeaux : 1,92 ;
-- le même sur la météo de La Rochelle (zone H2b) : 0,65 ;
+- l'exemple tel qu'il est calculé : 7,07 ;
+- absorption 0,6 → 0,1 au lieu de 0,7 → 0,2 : 6,84 ;
+- toit à U = 0,5 au lieu de 0,70 : 5,28 ;
+- échange du toit avec le dehors à 25 W/m².K, une convention : 2,37 ;
+- froid en occupation seule (26 °C, 30 °C hors occupation) et chauffage réduit à 16 °C hors occupation : 1,12 ;
+- leur bâtiment entier (R+1, leurs parois, 770 m² de toit), à Bordeaux : 1,64 ;
+- le même sur la météo de La Rochelle (zone H2b) : 0,54 ;
 - le rapport : environ 1,6.
 
-Le chauffage en plus de leur bâtiment rebâti vaut 1,7 kWh/m² dans Rayflect, environ 1,2 dans le rapport.
+Le chauffage en plus de leur bâtiment rebâti vaut 1,25 kWh/m² à Bordeaux et 1,15 à La Rochelle dans Rayflect, environ
+1,2 dans le rapport.
 
 L'échange de 25 W/m².K pèse le plus. Dans Rayflect, il vient du vent sur le toit : le terrain « City », pris par
-défaut, ramène le vent de la météo à 0,38 fois sa valeur, soit 0,9 m/s l'été à Bordeaux. C'est pourquoi la loi
-h = 4 + 4 v (`convection_exterieure = "iso_6946"`) ne change presque rien : le toit neuf évite encore 45 % du froid du
-bâtiment au lieu de 47 % (rejoué le 10/12/2026). Avec un échange de 25 W/m².K, le froid évité tombe de 9,05 à 3,97 kWh/m² (du 07/12/2026).
+défaut, ramène le vent de la météo à 0,38 fois sa valeur, soit 0,9 m/s l'été à Bordeaux. La loi h = 4 + 4 v
+(`convection_exterieure = "iso_6946"`) pèse bien moins : le toit neuf évite encore 37 % du froid du bâtiment au lieu
+de 39 % (2 123 kWh au lieu de 2 543). Avec un échange de 25 W/m².K, le froid évité tombe de 7,07 à 3,16 kWh/m².
 
 Ce qui est une inférence : que le CSTB prenne 25 W/m².K pour le froid vient de la méthode Th-BCE (§5.17), sur laquelle
 repose COMETH. Aucune phrase du rapport ne le dit. Ce qui reste ouvert : leur météo H2b, que nous n'avons pas. La
-Rochelle n'en est qu'une approche, d'où la fourchette de 0,65 à 1,92 autour de leur 1,6. Aucun défaut n'a été trouvé
+Rochelle n'en est qu'une approche, d'où la fourchette de 0,54 à 1,64 autour de leur 1,6. Aucun défaut n'a été trouvé
 dans le modèle du toit : les 2 séries de chiffres sont justes, chacune avec ses conventions.
 
 ## Ce qui reste à vérifier

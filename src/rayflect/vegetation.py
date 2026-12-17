@@ -26,8 +26,12 @@ grimpante monte le long du mur à la vitesse de la sienne (voir GRIMPANTES) et n
 qu'elle n'est pas arrivée en haut. Le calcul reste celui d'UNE année, la plante figée à cet âge : comparer
 plusieurs âges, c'est jouer plusieurs scénarios.
 
-Pour les arbres, les pergolas et les grimpantes, seule l'ombre est modélisée, pas la fraîcheur par évaporation. Le
-mur végétalisé, lui, compte l'eau que ses modules évaporent (rayflect.evaporation).
+DERRIÈRE UNE GRIMPANTE, LE MUR VOIT LES FEUILLES, PAS LE CIEL (voir « Le mur derrière une plante grimpante », plus
+bas) : sans cela, la vigne nue de l'hiver cachait le ciel froid comme en été, et son coût d'hiver était trop bas.
+
+LA FRAÎCHEUR PAR ÉVAPORATION des arbres, des pergolas et des grimpantes n'est pas comptée ; sa borne, calculée, est
+écrite plus bas (« La fraîcheur des plantes ») et dite au compte rendu. Le mur végétalisé, lui, compte l'eau que ses
+modules évaporent (rayflect.evaporation).
 
 À SAVOIR : la méthode rapide de calcul des ombres d'EnergyPlus (par la carte graphique) traite tout masque
 comme opaque. Avec de la végétation, `environnement.regler_le_calcul_des_ombres` garde la méthode géométrique.
@@ -271,12 +275,36 @@ def dire(plante) -> List[str]:
             dit.append(f"{fiche.nom} : la courbe de croissance s'arrête à {fiche.age_connu_ans:g} ans ; au-delà, "
                        f"l'arbre garde la taille de cet âge")
         return dit
-    if isinstance(plante, Grimpante) and plante.age_ans is not None:
-        montee = GRIMPANTES.get(plante.feuillage.nom)
-        source = f" ({montee.source})" if montee else ""
-        return [f"{plante.feuillage.nom} à {plante.age_ans:g} an(s) : le mur est couvert jusqu'à "
-                f"{plante.hauteur_couverte_m:g} m du sol{source}"]
+    if isinstance(plante, Grimpante):
+        dit = []
+        if plante.age_ans is not None:
+            montee = GRIMPANTES.get(plante.feuillage.nom)
+            source = f" ({montee.source})" if montee else ""
+            dit.append(f"{plante.feuillage.nom} à {plante.age_ans:g} an(s) : le mur est couvert jusqu'à "
+                       f"{plante.hauteur_couverte_m:g} m du sol{source}")
+        dit.append("plante grimpante : le mur voit ses feuilles, à la température de l'air (la convention d'EnergyPlus "
+                   "pour tout masque), et le ciel par les trous du feuillage, "
+                   f"jour par jour (l'hiver, par les branches nues) ; à {plante.ecart_au_mur_m * 100:g} cm du mur, le "
+                   f"feuillage fait aussi aux baies l'ombre d'un tableau")
+        return dit
     return []
+
+
+def dire_la_fraicheur(elements) -> List[str]:
+    """Une ligne par sorte de plante du scénario : la fraîcheur par évaporation, non comptée, et sa borne."""
+    sortes = {type(e) for e in elements}
+    dit = []
+    if sortes & {Arbre, Pergola}:
+        dit.append(BORNE_DE_L_AIR)
+    if Grimpante in sortes:
+        dit.append(BORNE_DES_FEUILLES)
+    return dit
+
+
+def dire_l_hiver(elements) -> List[str]:
+    """Une ligne si une plante du scénario perd ses feuilles : son ciel diffus d'hiver, caché comme en été."""
+    caducs = [e for e in elements if isinstance(e, (Arbre, Pergola, Grimpante)) and not e.feuillage.persistant]
+    return [HIVER_DERRIERE_LES_PLANTES] if caducs else []
 
 
 def alignement(depart: Tuple[float, float], arrivee: Tuple[float, float], espacement_m: float = 8.0,
@@ -396,12 +424,19 @@ def poser(modele, plante, niveau_le_plus_bas_seulement: bool = False) -> int:
             elif isinstance(plante, Grimpante):
                 normale = face.normal
                 decalage = Vector3D(normale.x, normale.y, normale.z) * plante.ecart_au_mur_m
-                mur_plein = face.punched_geometry.move(decalage)
-                morceaux = mur_plein.split_through_holes() if mur_plein.has_holes else [mur_plein]
+                # Le mur percé de ses baies, en morceaux convexes (EnergyPlus refuse un masque qui ne l'est pas), sans
+                # trou ni recouvrement : voir geometrie.convexes. Un morceau convexe coupé à l'horizontale le reste.
+                morceaux = geometrie.convexes(face.punched_geometry.move(decalage))
                 if plante.hauteur_couverte_m is not None:
                     morceaux = _sous(morceaux, z_bas + plante.hauteur_couverte_m)
-                # Un mur coupé autour de ses baies donne des morceaux en U : EnergyPlus veut des masques convexes.
-                morceaux = [convexe for morceau in morceaux for convexe in geometrie.convexes(morceau)]
+                # Le mur voit le feuillage, pas le ciel : noté ici, écrit par texte_des_murs_vegetaux.
+                if morceaux and not (face.user_data or {}).get("mur_vegetal"):
+                    face.user_data = {**(face.user_data or {}), "grimpante": {
+                        "feuillage": [plante.feuillage.indice_foliaire, plante.feuillage.indice_de_bois,
+                                      plante.feuillage.persistant, list(plante.feuillage.debut_des_feuilles),
+                                      list(plante.feuillage.fin_des_feuilles), plante.feuillage.jours_de_feuillaison,
+                                      plante.feuillage.jours_de_chute],
+                        "couvert": min(1.0, sum(m.area for m in morceaux) / max(face.punched_geometry.area, 1e-9))}}
                 for k, morceau in enumerate(morceaux):
                     ombre = Shade(f"{face.identifier}_grimpante_{k}", morceau, is_detached=True)
                     ombre.properties.energy.transmittance_schedule = planning
@@ -495,8 +530,7 @@ def poser_le_mur_vegetal(modele, mur: MurVegetal) -> List[str]:
                 continue
             normale = face.normal
             plein = face.punched_geometry.move(Vector3D(normale.x, normale.y, normale.z) * mur.ecart_au_mur_m)
-            morceaux = plein.split_through_holes() if plein.has_holes else [plein]
-            for k, morceau in enumerate(convexe for m in morceaux for convexe in geometrie.convexes(m)):
+            for k, morceau in enumerate(geometrie.convexes(plein)):
                 modele.add_shade(Shade(f"{face.identifier}_mur_vegetal_{k}", morceau, is_detached=True))
             couverte += face.punched_geometry.area
             face.user_data = {**(face.user_data or {}), "mur_vegetal": True, "kc": mur.coefficient, "arrose": mur.arrose}
@@ -544,9 +578,7 @@ def texte_des_murs_vegetaux(modele, epw, dossier) -> str:
     elle est écrite telle quelle, avec « No » au champ « Adjust Schedule for Daylight Savings », pour qu'EnergyPlus ne
     la décale pas à l'heure d'été (rayflect.horloge)."""
     par_facade = _modules_par_facade(modele, epw)
-    if not par_facade:
-        return ""
-    texte, calendriers = "", {}
+    texte, calendriers = _texte_des_grimpantes(modele, epw, dossier), {}
     for n, (cle, (temperatures, _eau)) in enumerate(par_facade.items()):
         fichier = Path(dossier) / f"modules_{n}.csv"
         fichier.write_text("\n".join(f"{t:.2f}" for t in temperatures) + "\n", encoding="ascii")
@@ -563,6 +595,88 @@ def texte_des_murs_vegetaux(modele, epw, dossier) -> str:
         texte += (f"\nSurfaceProperty:SurroundingSurfaces,\n  dos_des_modules_{k}, 0.0, , 0.0, , dos_des_modules, 1.0, "
                   f"{calendrier_};\n"
                   f"\nSurfaceProperty:LocalEnvironment,\n  modules_devant_{k}, {face.identifier}, , dos_des_modules_{k}, , ;\n")
+        k += 1
+    return texte
+
+
+# LE MUR DERRIÈRE UNE PLANTE GRIMPANTE NE VOIT PAS LE CIEL. Mesuré le 17/12/2026 (bureau de 2 niveaux à Bordeaux,
+# vigne vierge, EnergyPlus 25.2), en tirant de chaque heure de nuit le facteur de vue du ciel qu'EnergyPlus a pris :
+#   - mur nu : 0,354, soit 0,5 × √0,5, la part du ciel d'un mur vertical [S : EnergyPlus, Engineering Reference,
+#     « Sky Radiance Model » : le reste va à l'air et au sol, à la température de l'air] ;
+#   - derrière la grimpante, calcul des ombres par défaut (SimpleSkyDiffuseModeling) : de 0,05 à 0,09, LE MÊME
+#     L'HIVER ET L'ÉTÉ. La part de ciel cachée par un masque est calculée une seule fois, avec le feuillage d'été ; la
+#     vigne nue de l'hiver (transparence 0,53) cachait donc le ciel comme en pleines feuilles, et le mur perdait moins
+#     de chaleur vers le ciel froid qu'il ne le fait : le coût d'hiver de la grimpante était trop bas ;
+#   - avec DetailedSkyDiffuseModeling : 0,354 toute l'année, le masque ne cache plus rien du ciel : pire l'été.
+# LE MODÈLE : chaque mur couvert voit, au lieu du ciel, un « feuillage » (SurfaceProperty:SurroundingSurfaces, ciel à
+# 0, sol gardé à 0,5) dont la température mêle, jour par jour, le ciel vu par les trous et les feuilles :
+#     T⁴ = τ (β T_ciel⁴ + (1 − β) T_air⁴) + (1 − τ) T_air⁴      β = √0,5 pour un mur vertical (EnergyPlus)
+#     τ = 1 − c (1 − transparence du jour)     c : la part du mur plein couverte (la plante qui monte encore)
+# Les feuilles sont à la température de l'air, la convention qu'EnergyPlus prend pour tout masque : voir « La fraîcheur
+# des plantes » pour ce qu'en disent les mesures.
+# Avec ce modèle, le mur couvert garde 0,183 l'hiver et 0,014 l'été dans les 2 calculs des ombres [M].
+#
+# LE SOLEIL DIFFUS D'HIVER DERRIÈRE UNE PLANTE NUE N'EST PAS CORRIGÉ (grimpante, pergola, arbre caduc). Le calcul par
+# défaut cache la part isotrope du ciel diffus avec le feuillage d'été, toute l'année ; le soleil direct suit la
+# transparence du jour. Mesuré le 17/12/2026 (même bureau, ombres tous les 30 jours, novembre à mars, ciel diffus
+# incident en kWh/m² de mur, nord / est / sud / ouest) :
+#   - sans plante : 33,1 / 45,9 / 70,2 / 46,3 ; vigne vierge adulte, calcul par défaut : 5,7 / 11,3 / 28,1 / 11,5 ;
+#     calcul détaillé (DetailedSkyDiffuseModeling) : 18,9 / 25,2 / 40,8 / 25,4, soit 0,55 à 0,58 du mur nu, ce que donne
+#     la transparence du bois nu, 0,53, sur la part couverte [M] ; le soleil direct est le même dans les 2 calculs [M] ;
+#   - le besoin de chauffage est donc surestimé : de 940 kWh sur 23 200 avec la grimpante adulte, 365 sur 21 500 avec
+#     celle de 2 ans, 480 sur 22 100 avec la pergola, 690 sur 22 900 avec un tilleul adulte à 6 m de la façade sud [M] ;
+#     le confort d'été n'est pas touché, le soleil d'été étant le même dans les 2 calculs [M] ;
+#   - méthode : calcul détaillé, chaque surface remise par SurfaceProperty:LocalEnvironment au facteur de vue du ciel
+#     du calcul par défaut (écart restant 0,004 au plus), écart du besoin des zones rapporté au besoin de l'étude [M, D].
+# LE CALCUL DÉTAILLÉ NE CORRIGE PAS : dès qu'un masque change de transparence, EnergyPlus y rend à toutes les surfaces
+# le ciel entier en infrarouge, mesuré le 17/12/2026 : voisins 0,32 à 0,344 → 0,354, mur derrière le tilleul 0,141 →
+# 0,354, toit sous le tilleul 0,78 → 1, baies près de la grimpante 0,30 → 0,354, mur derrière la pergola 0,276 → 0,354.
+# Le chauffage y monte alors de 990 kWh avec le tilleul au lieu de baisser, et l'écart dû aux voisins annule la
+# correction de la grimpante de 2 ans. Sans masque variable, les 2 calculs donnent les mêmes chiffres (tel quel,
+# casquette, voisins : mesuré). La voie propre, non faite : le calcul détaillé, et chaque surface remise à son ciel.
+HIVER_DERRIERE_LES_PLANTES = (
+    "l'hiver, la part du ciel diffus cachée par une plante nue est celle de ses feuilles d'été (EnergyPlus, calcul des "
+    "ombres par défaut) : le besoin de chauffage est surestimé, de 2 à 4 % mesuré sur un bureau à Bordeaux (365 à 940 "
+    "kWh sur 21 500 à 23 200) ; le confort d'été n'est pas touché [M]")
+GRIMPANTE = "rayflect_feuillage"
+
+
+def ciel_derriere_la_grimpante(epw, donnees: dict, inclinaison_deg: float = 90.0) -> List[float]:
+    """La température, heure par heure en °C, de ce que voit un mur couvert d'une grimpante au lieu du ciel."""
+    indice, bois, persistant, debut, fin, feuillaison, chute = donnees["feuillage"]
+    feuillage = Feuillage("grimpante", indice, bois, persistant, tuple(debut), tuple(fin), feuillaison, chute)
+    jours = feuillage.transparences_de_l_annee()
+    c = donnees["couvert"]
+    air = epw.dry_bulb_temperature.values
+    infrarouge = epw.horizontal_infrared_radiation_intensity.values
+    beta = math.sqrt(0.5 * (1.0 + math.cos(math.radians(inclinaison_deg))))
+    sigma, rendu = 5.67e-8, []
+    for h, (a, ir) in enumerate(zip(air, infrarouge)):
+        tau = 1.0 - c * (1.0 - jours[min(h // 24, 364)])
+        ciel4 = max(ir, 0.0) / sigma
+        t4 = tau * (beta * ciel4 + (1.0 - beta) * (a + 273.15) ** 4) + (1.0 - tau) * (a + 273.15) ** 4
+        rendu.append(t4 ** 0.25 - 273.15)
+    return rendu
+
+
+def _texte_des_grimpantes(modele, epw, dossier) -> str:
+    texte, fichiers, k = "", {}, 0
+    for face in modele.faces:
+        donnees = (face.user_data or {}).get("grimpante")
+        if not donnees or (face.user_data or {}).get("mur_vegetal"):
+            continue
+        cle = (repr(donnees["feuillage"]), round(donnees["couvert"], 3), round(face.tilt))
+        if cle not in fichiers:
+            n = len(fichiers)
+            fichier = Path(dossier) / f"grimpante_{n}.csv"
+            fichier.write_text("\n".join(f"{v:.2f}" for v in ciel_derriere_la_grimpante(epw, donnees, face.tilt))
+                               + "\n", encoding="ascii")
+            fichiers[cle] = f"{GRIMPANTE}_{n}"
+            texte += f"\nSchedule:File,\n  {fichiers[cle]}, , {fichier.name}, 1, 0, 8760, Comma, No, 60, No;\n"
+        sol = (1.0 - math.cos(math.radians(face.tilt))) / 2.0
+        texte += (f"\nSurfaceProperty:SurroundingSurfaces,\n  feuillage_{k}, 0.0, , {sol:.4f}, , feuillage, {1.0 - sol:.4f}, "
+                  f"{fichiers[cle]};\n"
+                  f"\nSurfaceProperty:LocalEnvironment,\n  grimpante_devant_{k}, {face.identifier}, , feuillage_{k}, , ;\n")
         k += 1
     return texte
 
@@ -641,3 +755,38 @@ GRIMPANTES.update({
     # 0,8 à 2 m par an : le milieu est retenu [C]. La glycine monte plus haut et plus vite ; non distinguée.
     VIGNE_OU_GLYCINE.nom: Montee(1.3, 10.0, "8 à 10 m, BUND 2024, en 5 à 10 ans, RHS ; vitesse déduite"),
 })
+
+
+# LA FRAÎCHEUR DES PLANTES : NON COMPTÉE, BORNÉE (17/12/2026). Une plante rafraîchit par 2 voies : ses feuilles, plus
+# fraîches que l'air, rayonneraient moins vers la façade ; l'air sous elle, plus frais, entrerait par les baies.
+#
+# 1. LES FEUILLES. EnergyPlus les met à la température de l'air. Mesuré au soleil, elles sont PLUS CHAUDES : feuillage
+#    d'un laurier-cerise en pots devant un mur de briques, au sud, à 27,6 °C pour 24,1 °C d'air, 693 W/m² de soleil,
+#    sans vent ; le mur derrière à 24,0 °C, le mur nu à 33,9 °C [S : Cameron, Taylor et Emmett, « What's 'cool' in the
+#    world of green façades? », Building and Environment 73, 2014, §3.1, version acceptée,
+#    eprints.whiterose.ac.uk/id/eprint/88895]. Une grimpante transpire 0,7 à 1,3 L par
+#    m² de mur et par jour (vigne vierge, Berlin, août et septembre) [C : Hoelscher et al. 2016 et 2018, cités par
+#    Hoffmann et al. 2023, §1]. Le bilan des modules du mur végétal (rayflect.evaporation, coefficient 1,21 d'une façade
+#    de grimpantes [S : Hoffmann et al. 2023, §4.3]) appliqué aux feuilles donne à Bordeaux 3,2 à 4,4 L par m² et par
+#    jour l'été, 3 à 4 fois trop, et des feuilles à l'air + 0,1 K au soleil sur le mur sud au lieu de + 3,5 K : il n'est
+#    pas retenu. Même ainsi, il ne gagne que 8 °C.h sur 273 à l'étage du bureau de 2 niveaux de Bordeaux (mesuré le
+#    17/12/2026), une borne haute : la mesure dit des feuilles plus chaudes que l'air, donc l'effet est de l'autre signe
+#    au soleil. Pergola et arbre : le vitrage voit le feuillage sous un facteur de vue de 0,5 au plus ; 1 K de
+#    feuillage plus frais vaut moins de 2,5 W par m² de vitrage, moins de 1 % du soleil que la pergola arrête [D].
+# 2. L'AIR. Sous un couvert dense ou haut, l'air de jour est plus frais de 0,8 à 1,1 °C que sous un couvert clair ou
+#    bas, et la nuit plus chaud de 0,1 à 0,3 °C [S : Wujeska-Klause et Pfautsch, « The Best Urban Trees for Daytime
+#    Cooling Leave Nights Slightly Warmer », Forests 11(9), 945, 2020, §2.2 à 2.4, CC BY 4.0, mesuré à 2,5 à 3,5 m] ;
+#    ombre et évaporation mêlées. LA BORNE : tout l'air autour du bâtiment abaissé de 1,1 K de 10 h à 19 h, de mai à
+#    septembre, point de rosée gardé, sur le même bureau (mesuré le 17/12/2026, ombres tous les 10 jours) : à l'étage
+#    511 → 378 °C.h, au rez-de-chaussée 299 → 207, chauffage inchangé. Ce n'est PAS négligeable si le bâtiment entier
+#    baigne dans cet air ; mais c'est un effet de rue ou de quartier (l'air qui entre vient de la rue, la mesure est
+#    sous le couvert, à 2,5 à 3,5 m), que la météo d'une station ne porte pas et qu'un arbre ou une pergola posés devant
+#    une façade ne suffisent pas à donner : il n'est pas compté. Pour le jouer, une météo de rue (`[lieu] meteo`).
+BORNE_DES_FEUILLES = ("plante grimpante : la fraîcheur par évaporation n'est pas comptée ; ses feuilles sont prises à "
+                      "la température de l'air, alors qu'au soleil elles sont mesurées plus chaudes (+3,5 K, Cameron et "
+                      "al. 2014) ; borne haute de l'évaporation, 8 °C.h sur 273 à l'étage d'un bureau de Bordeaux "
+                      "(rayflect.vegetation)")
+BORNE_DE_L_AIR = ("arbres et pergola : la fraîcheur par évaporation n'est pas comptée, seule l'ombre l'est ; borne "
+                  "haute de l'air plus frais : tout le bâtiment dans un air de 1,1 K plus frais le jour, de mai à "
+                  "septembre, fait 511 → 378 °C.h à l'étage d'un bureau de Bordeaux ; un effet de rue, hors du calcul "
+                  "du bâtiment (rayflect.vegetation)")

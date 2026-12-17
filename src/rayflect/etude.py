@@ -106,14 +106,19 @@ Le sol, le vent sur les parois et la météo se règlent aussi :
     climat = "futur"                        # type (le défaut), une année réelle (2022), ete_le_plus_chaud
                                             # (depuis 2000), futur (une année ordinaire de 2040-2049) ou
                                             # futur_chaud (l'été le plus chaud, décalé vers 2040-2049) ;
+                                            # type_mesuree : 12 mois réels de 2010-2024 à la station Météo-France
+                                            # la plus proche, choisis selon EN ISO 15927-4, la température à la
+                                            # station la plus proche par défaut (rayflect.io.annee_type_mesuree) ;
                                             # une liste les compare : ["type", "futur", "futur_chaud"]
     source_de_l_annee_reelle = "station"    # avec climat = 2022 : open_meteo (le défaut, gratuit
                                             # pour un usage non commercial seulement) ou station (mesurée par la
                                             # station Météo-France la plus proche, complétée par NASA POWER ;
                                             # rayflect.io.annee_mesuree) ; les autres climats restent sur Open-Meteo
-    temperature_a_la_station_la_plus_proche = true  # avec la source station : la température de l'air à la station
-                                            # la plus proche qui la mesure (souvent celle du centre-ville, sans
-                                            # rayonnement), le reste à la station complète ; faux par défaut
+    temperature_a_la_station_la_plus_proche = false  # avec la source station ou type_mesuree, vrai par défaut : la
+                                            # température de
+                                            # l'air à la station la plus proche qui la mesure (souvent celle du
+                                            # centre-ville, sans rayonnement), le reste à la station complète ;
+                                            # faux : tout à la station complète (souvent l'aéroport)
     heure_des_horaires = "legale"           # l'heure des occupants : legale (le défaut, heure d'été comprise) ou
                                             # normale (celle de la météo toute l'année) ; la météo et le soleil
                                             # restent à l'heure normale (rayflect.horloge)
@@ -148,8 +153,17 @@ aucun taux, aucune dérive n'est supposé, et sans [scenario.cout] rien n'est re
     # et dans [energie], pour la valeur actuelle nette, par exemple : taux_d_actualisation = 0.04 et
     # derive_du_prix_de_l_energie = 0.02 (fractions par an, à choisir soi-même)
 
-Des coûts de référence publiés (ADEME, prix de 2018 ou de 2022, non actualisés) se demandent mesure par mesure, avec
-la quantité que l'étude donne ; le retour sort alors en fourchette (rayflect.couts_de_reference) :
+La question se retourne sans aucun coût : jusqu'à quel prix un scénario se rembourse-t-il en N ans, face au premier ?
+Le prix maximal sort pour chaque scénario, gain net par an × N, et actualisé avec taux et dérive (rayflect.rentabilite) ;
+il ne compte que l'énergie, pas le confort :
+
+    [energie]
+    retour_vise_ans = 20                    # plus de 0 et 100 au plus ; [scenario.cout] peut alors ne donner que
+                                            # entretien_eur_an, qui baisse ce prix
+
+Des coûts de référence publiés (ADEME, CSTB, Plante & Cité ; non actualisés, année dite ou « non dit »)
+se demandent mesure par mesure, avec la quantité que l'étude donne ; le retour sort alors en fourchette
+(rayflect.couts_de_reference) :
 
     [scenario.cout]
     prix_de_reference = { isolation_murs_par_l_exterieur_m2 = 420, fenetres = 24 }
@@ -347,6 +361,17 @@ de 8 760 heures ; plusieurs se posent dans un scénario, avec ou sans `apport_ho
     heures = [19, 21]                       # à l'heure des occupants ; [22, 6] passe minuit
     # et : jours (tous, ouvres, week_end), mois = [6, 8], niveau, part_radiative
 
+Un ventilateur de plafond (rayflect.ventilateur_de_plafond) ne refroidit pas l'air : sa chaleur entre dans le calcul,
+et les degrés-heures « avec l'air en mouvement » relèvent le seuil d'inconfort de ses heures de marche (NF EN 16798-1 :
+1,2 K dès 0,6 m/s d'air au poste), à côté des degrés-heures sans lui, qui restent ceux de la température opérative.
+Son électricité entre dans la dépense du scénario avec une table [energie] :
+
+    [[scenario.element]]
+    type = "ventilateur_de_plafond"
+    puissance_w = 40                        # à donner : électrique, par appareil
+    vitesse_d_air_m_s = 0.9                 # au poste ; 0,6 par défaut [H]
+    # et : nombre (1 par 15 m² couverts sinon), part_couverte, temperature_de_marche_c (25), heures, mois, niveau
+
 Une série mesurée heure par heure se lit toujours de la même façon : `fichier` (relatif au fichier d'étude, une ligne
 d'en-tête puis 8 760 lignes) et `colonne`. La ligne k est l'heure qui finit à k heures, en heure normale, comme la
 météo ; l'horodatage du fichier n'est pas lu (rayflect.apports). Ainsi un apport (`apport_horaire`), la température
@@ -391,6 +416,20 @@ climatisation, les degrés-heures évités) et le chauffage en plus, le net en k
 dit « à savoir » quand le net est négatif ou proche de 0. La puissance de chauffage n'en change pas : le jour de base se
 joue sans soleil (exemples/toit_frais).
 
+Une toiture végétalisée extensive (rayflect.toiture_vegetalisee, Material:RoofVegetation d'EnergyPlus) : un substrat de
+sédums posé SUR tous les toits, l'isolant gardé. Un seul par scénario ; refusée avec `toit` ou `photovoltaique`, et sur
+un toit de plus de 10° de pente. Le compte rendu la lit comme un toit frais, et dit la charge saturée à faire vérifier.
+
+    [[scenario.element]]
+    type = "toiture_vegetalisee"
+    eau = "seche"                           # seche (borne basse), pluie (avec pluie_mm_par_mois) ou arrosee (borne
+                                            # haute : avril à octobre, arrosage_mm_par_jour, 5 par défaut)
+    # pluie_mm_par_mois = [86.9, 66.9, 63.3, 75.6, 71.1, 70.4, 48.6, 56.7, 81.2, 83.3, 114.5, 106.4]
+    #                                       # les normales du lieu (ici Bordeaux-Mérignac 1991-2020, Météo-France) :
+    #                                       # les fichiers météo de Rayflect ne portent pas la pluie
+    # et : epaisseur_m (0,10), indice_foliaire (2,5), hauteur_m (0,10), resistance_stomatique_min_s_m (300),
+    # conductivite_seche_w_mk (0,20), masse_volumique_seche_kg_m3 (750), teneur_saturation (0,45), teneur_initiale...
+
 Chaque scénario photovoltaïque rend, heure par heure, sa production après l'onduleur, la consommation électrique que
 le calcul connaît (les équipements de l'usage ; le chauffage et la climatisation électriques avec [energie] ; les
 appareils déclarés `electrique = true`), le consommé sur place = min(production, consommation), le surplus et l'acheté,
@@ -433,6 +472,18 @@ Un mur Trombe (rayflect.trombe) et un champ de sondes géothermiques (rayflect.s
     rangees = [2, 3]                        # 6 sondes en grille
     profondeur_m = 100                      # et : entraxe_m, conductivite_du_sol_w_m_k, cop_chauffage, froid, annees
 
+Une serre accolée, non chauffée (rayflect.serre) : les baies et le mur de la façade couverte donnent sur elle. Sa
+surface n'entre pas dans les m² chauffés ; ses températures et son bilan d'énergie sortent à part, jamais dans les
+heures chaudes des pièces. Refusée avec un autre élément sur sa façade, une façade mitoyenne, une maquette IFC :
+
+    [[scenario.element]]
+    type = "serre"
+    orientation = "S"                       # et : profondeur_m (2), niveaux ([0]), vitrage (double ou simple),
+    ouverture_c = 26.0                      # toute l'année ; mois_d_ouverture pour la restreindre ; et : toit
+    store_d_ete = true                      # (vitre ou opaque), part_opaque_du_toit, sol (lourd ou leger),
+                                            # infiltration_vol_h (0,5) ; echange = "prechauffage" : l'air de la
+                                            # serre entre l'hiver quand elle est plus chaude (borne haute)
+
 Et suivre une plantation au fil des ans : un scénario par âge, à partir du même dessin.
 
     [[scenario]]
@@ -443,6 +494,11 @@ Et suivre une plantation au fil des ans : un scénario par âge, à partir du m�
     est_m = 6.0
     nord_m = -8.0
     essence = "tilleul"                     # voir vegetation.ESSENCES ; la taille suit alors l'âge
+
+Une plante grimpante (`grimpante`) ombre les murs pleins, et le mur voit son feuillage au lieu du ciel ; la
+fraîcheur par évaporation des arbres, des pergolas et des grimpantes n'est pas comptée, sa borne est dite au compte
+rendu (rayflect.vegetation). L'hiver, le ciel diffus derrière une plante nue reste caché comme en été : le besoin de
+chauffage est surestimé de 2 à 4 %, mesuré et dit au compte rendu.
 
 La puissance à installer est rendue avec chaque scénario. Le chauffage se dimensionne au jour de base :
 
@@ -477,6 +533,7 @@ from rayflect import autoconsommation
 from rayflect import apports  # noqa: F401    importé pour déclarer le type « apport_horaire »
 from rayflect import consignes_horaires  # noqa: F401    importé pour déclarer le type « consigne_horaire »
 from rayflect import appareils             # déclare le type « appareil » ; ses appareils électriques consomment
+from rayflect import ventilateur_de_plafond as ventilateurs   # déclare le type « ventilateur_de_plafond »
 from rayflect import canicule as canicules
 from rayflect import fermetures  # noqa: F401    déclare les types « fermeture » et « store_toile »
 from rayflect import capteur_solaire_a_air as capteurs
@@ -494,10 +551,12 @@ from rayflect import trajectoire
 from rayflect.io import climats
 from rayflect.config import calendrier as calendrier_scolaire
 from rayflect import rentabilite
+from rayflect import serre as serres
 from rayflect import sondes
 from rayflect import systemes
 from rayflect import temperatures_horaires
 from rayflect import toit_frais
+from rayflect import toiture_vegetalisee as tveg
 from rayflect import trombe
 from rayflect import ponts_thermiques as ponts
 from rayflect import protections_solaires as ps, puissance, variantes, vegetation, ventilation
@@ -520,7 +579,7 @@ TYPES = {
     "photovoltaique": ps.PhotovoltaiqueEnToiture, "arbre": vegetation.Arbre, "pergola": vegetation.Pergola,
     "grimpante": vegetation.Grimpante, "mur_vegetal": vegetation.MurVegetal, "facade": variantes.Facade,
     "ouvrants": aeration.Ouvrants, "ventilation": ventilation.Mecanique,
-    "capteur_solaire_a_air": capteurs.CapteurSolaireAAir,
+    "capteur_solaire_a_air": capteurs.CapteurSolaireAAir, "toiture_vegetalisee": tveg.ToitureVegetalisee,
 }
 _VEGETAL = (vegetation.Arbre, vegetation.Pergola, vegetation.Grimpante)
 
@@ -592,7 +651,7 @@ class Etude:
     propositions: Dict[str, Any] = field(default_factory=dict)  # [propositions]
     climat: Any = "type"                                    # voir rayflect.io.climats ; une liste : calculer_par_climat
     source_de_l_annee_reelle: str = climats.SOURCE_PAR_DEFAUT  # open_meteo ou station (rayflect.io.annee_mesuree)
-    temperature_a_la_station_la_plus_proche: bool = False   # avec la source station seulement (annee_mesuree)
+    temperature_a_la_station_la_plus_proche: bool = True    # sans effet hors de la source station (annee_mesuree)
     reglages_d_usage: Dict[str, Any] = field(default_factory=dict)
     # Les ombres se recalculent chaque jour. Entouré de nombreux masques, le calcul s'allonge beaucoup : on peut
     # alors l'espacer, au prix d'une ombre moins juste (voir rayflect.moteur).
@@ -916,7 +975,9 @@ def element(fiche: Dict[str, Any], dossier: Optional[Path] = None):
         if "niveaux" in fiche or "baies" in fiche:
             # Une protection posée par niveau ou par baie (rayflect.protections_solaires.visees).
             niveaux, baies = ps.controler_la_portee(fiche.get("niveaux"), fiche.get("baies"))
-            pose = dataclasses.replace(pose, niveaux=niveaux, baies=baies)
+            champs = {f.name for f in dataclasses.fields(classe)}
+            pose = dataclasses.replace(pose, **{cle: valeur for cle, valeur in (("niveaux", niveaux), ("baies", baies))
+                                                if cle in champs})
         return pose
     except (TypeError, ValueError) as erreur:
         raise EtudeInvalide(f"« {nom} » : {erreur}") from erreur
@@ -924,7 +985,11 @@ def element(fiche: Dict[str, Any], dossier: Optional[Path] = None):
 
 UNE_FOIS_PAR_SCENARIO = (aeration.Ouvrants, ventilation.Mecanique)       # posés à part, avant les autres éléments
 # Ceux-là se posent avec les autres, mais un seul par scénario : un second écrirait les mêmes noms dans le fichier.
-UN_SEUL_PAR_SCENARIO = UNE_FOIS_PAR_SCENARIO + (trombe.MurTrombe, sondes.Sondes, capteurs.CapteurSolaireAAir)
+UN_SEUL_PAR_SCENARIO = UNE_FOIS_PAR_SCENARIO + (trombe.MurTrombe, sondes.Sondes, capteurs.CapteurSolaireAAir,
+                                                tveg.ToitureVegetalisee, serres.Serre)
+# La toiture végétalisée recouvre le toit : un revêtement `toit` dessous n'aurait plus d'effet, et des panneaux au-dessus
+# (leur ombre sur les plantes, la fraîcheur qu'elles leur donnent) ne sont pas traités par le modèle d'EnergyPlus.
+PAS_AVEC_LA_TOITURE_VEGETALISEE = {ps.Toit: "toit", ps.PhotovoltaiqueEnToiture: "photovoltaique"}
 
 
 def lire(chemin, texte: Optional[str] = None) -> Etude:
@@ -1008,7 +1073,8 @@ def lire(chemin, texte: Optional[str] = None) -> Etude:
     climat = ou.get("climat", "type")
     for un in climat if isinstance(climat, list) else [climat]:
         if not climats.nom_valide(un):
-            raise EtudeInvalide(f"[lieu] climat = {un!r} : type, ete_le_plus_chaud, futur, futur_chaud, ou une année (2022)")
+            raise EtudeInvalide(f"[lieu] climat = {un!r} : type, type_mesuree, ete_le_plus_chaud, futur, futur_chaud, "
+                                "ou une année (2022)")
     if isinstance(climat, list) and not climat:
         raise EtudeInvalide("[lieu] climat : une liste vide")
     # Lu ici et non dans Etude : calculer_par_climat rejoue l'étude climat par climat, "type" compris.
@@ -1017,18 +1083,26 @@ def lire(chemin, texte: Optional[str] = None) -> Etude:
             climats.est_une_annee(un) for un in (climat if isinstance(climat, list) else [climat])):
         raise EtudeInvalide(f"[lieu] source_de_l_annee_reelle = \"{source}\" : sans année réelle dans [lieu] climat "
                             f"(par exemple 2022), elle ne change rien ; à retirer, ou à garder avec une année")
-    proche = ou.get("temperature_a_la_station_la_plus_proche", False)
+    # L'année type mesurée vient toujours de Météo-France : la clé de source ne la concerne pas, celle de la
+    # température si, vraie par défaut comme avec une année mesurée.
+    mesuree = source == "station" or "type_mesuree" in (climat if isinstance(climat, list) else [climat])
+    proche = ou.get("temperature_a_la_station_la_plus_proche", mesuree)    # par défaut avec une station mesurée
     if not isinstance(proche, bool):
         raise EtudeInvalide("[lieu] temperature_a_la_station_la_plus_proche : vrai ou faux")
-    if proche and source != "station":
+    if proche and not mesuree:
         raise EtudeInvalide("[lieu] temperature_a_la_station_la_plus_proche = true ne vaut qu'avec "
-                            "source_de_l_annee_reelle = \"station\" (une année mesurée par Météo-France) ; à retirer, "
-                            "ou à garder avec cette source")
+                            "source_de_l_annee_reelle = \"station\" (une année mesurée par Météo-France) ou climat = "
+                            "\"type_mesuree\" ; à retirer, ou à garder avec l'une des 2")
     scenarios = []
     for fiche in donnees.get("scenario", []):
         if "nom" not in fiche:
             raise EtudeInvalide("un scénario n'a pas de nom")
-        scenarios += _scenarios(fiche, parois, chemin.parent)
+        scenarios += _scenarios(fiche, parois, chemin.parent,
+                                entretien_seul=energie is not None and energie.retour_vise_ans is not None)
+    if str(donnees.get("maquette", "")).lower().endswith(".ifc") and any(
+            isinstance(e, serres.Serre) for s in scenarios for e in s.elements):
+        raise EtudeInvalide("serre : une maquette IFC n'est pas traitée (façades et baies à vérifier) ; décrire le "
+                            "bâtiment par ses chiffres ([batiment])")
     return Etude(
         maquette=(chemin.parent / donnees["maquette"]).resolve() if "maquette" in donnees else None,
         batiment=dict(donnees.get("batiment", {})), reglages_d_usage=dict(donnees.get("usage_regle", {})),
@@ -1087,7 +1161,8 @@ def consigne_lue(donnee, usage: Optional[str] = None) -> Tuple[float, List[str]]
     return valeur, dit
 
 
-def _scenarios(fiche: Dict[str, Any], parois_de_l_etude: hyp.Parois, dossier: Optional[Path] = None) -> List[Scenario]:
+def _scenarios(fiche: Dict[str, Any], parois_de_l_etude: hyp.Parois, dossier: Optional[Path] = None,
+               entretien_seul: bool = False) -> List[Scenario]:
     """Le ou les scénarios d'une fiche : un seul, ou un par âge quand elle porte `annees`."""
     inconnues = sorted(set(fiche) - {"nom", "element", "parois", "annees", "carbone_kg", "carbone", "chauffage_c",
                                      "cout"})
@@ -1099,6 +1174,18 @@ def _scenarios(fiche: Dict[str, Any], parois_de_l_etude: hyp.Parois, dossier: Op
             en_clair = next(n for n, c in types_connus().items() if c is classe)
             raise EtudeInvalide(f"scénario « {nom} » : un seul élément « {en_clair} » par scénario, il vaut pour "
                                 f"tout le bâtiment")
+    if any(isinstance(e, tveg.ToitureVegetalisee) for e in elements):
+        for classe, en_clair in PAS_AVEC_LA_TOITURE_VEGETALISEE.items():
+            if any(isinstance(e, classe) for e in elements):
+                raise EtudeInvalide(
+                    f"scénario « {nom} » : « toiture_vegetalisee » et « {en_clair} » ensemble : "
+                    + ("le revêtement serait sous le substrat, sans effet" if classe is ps.Toit else
+                       "des panneaux au-dessus des plantes ne sont pas traités par le modèle d'EnergyPlus"))
+    for pose in elements:
+        if isinstance(pose, serres.Serre):
+            refus = serres.conflits(pose, elements, types_connus())
+            if refus:
+                raise EtudeInvalide(f"scénario « {nom} », serre : " + " ; ".join(refus))
     changees = dict(fiche.get("parois", {}))
     try:
         dataclasses.replace(parois_de_l_etude, **changees)
@@ -1118,7 +1205,7 @@ def _scenarios(fiche: Dict[str, Any], parois_de_l_etude: hyp.Parois, dossier: Op
     cout = None
     if "cout" in fiche:
         try:
-            cout = rentabilite.lire_cout(fiche["cout"])
+            cout = rentabilite.lire_cout(fiche["cout"], entretien_seul)
         except rentabilite.CoutInvalide as erreur:
             raise EtudeInvalide(f"scénario « {nom} », [scenario.cout] : {erreur}") from erreur
     consigne = fiche.get("chauffage_c")
@@ -1237,6 +1324,8 @@ surventilation = false
 # [energie]
 # chauffage = "gaz"                     # gaz, gaz_ancien, fioul, propane, bois, electrique, pac, reseau_de_chaleur
 # prix_chauffage_eur_kwh = 0.11         # sinon : prix moyen d'Eurostat pour l'électricité et le gaz
+# retour_vise_ans = 20                  # le prix maximal de chaque scénario pour se rembourser en 20 ans, par
+                                        # l'énergie seule ; aucun coût supposé (rayflect.rentabilite)
 # Ou une installation décrite, rendement calculé heure par heure ou par la 3CL-DPE 2021 (rayflect.systemes) :
 # chauffage = "pac_air_eau"             # pac_air_air, chaudiere_gaz_condensation, effet_joule, sous_station...
 # [energie.installation]
@@ -1270,8 +1359,9 @@ nom = "sans"
 nom = "casquettes"
 [[scenario.element]]
 type = "casquette"
-profondeur_m = 0.8
+profondeur_m = 0.8                  # jouée telle quelle ; "regle" : calculée baie par baie (baies au sud seulement)
 orientations = ["SE", "S", "SO"]
+# au_dessus_m = 0.3                 # l'écart entre le haut de la baie et la casquette ; 0 par défaut
 
 [[scenario]]
 nom = "BSO pilotés"
@@ -1303,6 +1393,15 @@ pilotage = "chaleur"                # chaleur, soleil, toujours ou occupants
 # [[scenario.element]]
 # type = "ventilation"
 # surventilation_vol_h = 4.0            # et : double_flux = true
+#
+# Un ventilateur de plafond : il ne refroidit pas l'air, il relève le seuil d'inconfort (rayflect.ventilateur_de_plafond).
+# [[scenario]]
+# nom = "ventilateurs de plafond"
+# [[scenario.element]]
+# type = "ventilateur_de_plafond"
+# puissance_w = 40                      # à donner : électrique, par appareil, à la vitesse réglée
+# vitesse_d_air_m_s = 0.6               # au poste, de 0.6 à 2 ; et : nombre, part_couverte, temperature_de_marche_c,
+#                                       # heures, mois, niveau
 
 # Un mur Trombe : l'allège des façades sud devient un mur sombre derrière une vitre.
 # [[scenario]]
@@ -1310,6 +1409,14 @@ pilotage = "chaleur"                # chaleur, soleil, toujours ou occupants
 # [[scenario.element]]
 # type = "mur_trombe"
 # tablette_m = 0.4                      # une saillie au-dessus de la vitre, contre le soleil d'été
+#
+# Une serre accolée au sud, non chauffée, ouverte au-dessus de 26 °C toute l'année (rayflect.serre).
+# [[scenario]]
+# nom = "serre"
+# [[scenario.element]]
+# type = "serre"
+# profondeur_m = 2.0
+# ouverture_c = 26.0                    # et : mois_d_ouverture, niveaux, vitrage, toit, sol, store_d_ete, echange
 #
 # Des sondes géothermiques posées sur les besoins du scénario : la température de l'eau, suivie 10 ans.
 # [[scenario]]
@@ -1330,6 +1437,13 @@ pilotage = "chaleur"                # chaleur, soleil, toujours ou occupants
 # systeme = "bacs"                      # bacs ou panneaux, pour l'évaporation ; ou kc d'un système mesuré
 # arrose = true                         # arrosé d'avril à octobre ; false : aucune évaporation
 
+# Une toiture végétalisée extensive : un substrat de sédums de 10 cm sur le toit (rayflect.toiture_vegetalisee).
+# [[scenario]]
+# nom = "toiture végétalisée"
+# [[scenario.element]]
+# type = "toiture_vegetalisee"
+# eau = "arrosee"                       # seche (sans eau, par défaut), pluie (pluie_mm_par_mois à donner) ou arrosee
+
 # Une plantation suivie dans le temps : un calcul par âge, compté depuis la plantation. Le compte rendu la suit âge par
 # âge (rayflect.trajectoire) : sa taille, l'ombre qu'elle fait en janvier et en juillet, ce qu'elle change. Une 2e
 # plantation de tilleul_lent donne l'autre bord de la pousse.
@@ -1341,6 +1455,13 @@ pilotage = "chaleur"                # chaleur, soleil, toujours ou occupants
 # est_m = 6.0                           # position du tronc, en mètres depuis l'origine de la maquette
 # nord_m = -8.0
 # essence = "tilleul"                   # tilleul, tilleul_lent, robinier ou platane
+#
+# Une plante grimpante devant les murs pleins : son ombre, et le mur qui voit ses feuilles au lieu du ciel.
+# [[scenario]]
+# nom = "vigne vierge"
+# [[scenario.element]]
+# type = "grimpante"
+# age_ans = 2                           # la plante monte encore ; sans âge, le mur est couvert jusqu'en haut
 '''
 
 
@@ -1534,6 +1655,9 @@ class _Lu:
     # Avec une installation décrite dans [energie] : chauffage et froid de l'année heure par heure, jour de base par
     # pièce et par niveau (rayflect.systemes).
     horaire_systeme: Dict[str, Any] = dataclasses.field(default_factory=dict)
+    # Avec un ventilateur de plafond (rayflect.ventilateur_de_plafond) : son résumé, et son électricité heure par heure.
+    ventilateur: Dict[str, Any] = dataclasses.field(default_factory=dict)
+    ventilateur_horaire: List[float] = dataclasses.field(default_factory=list)
 
 
 def _cadrer(etude: Etude, sortie, dire: Callable[[str], None],
@@ -1681,11 +1805,13 @@ def _construire(cadre: _Cadre, scenario: Scenario, contexte: Dict[str, Any]):
         environnement.regler_le_calcul_des_ombres(reglages)
         if cadre.feuillage_quelque_part:
             reglages.shadow_calculation.calculation_method = "PolygonClipping"
-    # Un mur Trombe demande de suivre le soleil jusqu'au mur. Dès qu'un scénario en porte un, tous sont calculés
+    # Un mur Trombe ou une serre demande de suivre le soleil jusqu'au mur. Dès qu'un scénario en porte un, tous sont calculés
     # ainsi : sinon l'écart entre 2 répartitions du soleil se lirait comme un effet du mur.
-    if any(isinstance(e, trombe.MurTrombe) for s in etude.scenarios for e in s.elements):
+    if any(isinstance(e, (trombe.MurTrombe, serres.Serre)) for s in etude.scenarios for e in s.elements):
         trombe.suivre_le_soleil_dedans(reglages)
-    contexte.update(dossier=dossier, rendu=rendu, scenario=scenario.nom, reglages=reglages)
+    # La latitude, pour la règle des casquettes ; leurs poses, notées pour une seule ligne par scénario.
+    contexte.update(dossier=dossier, rendu=rendu, scenario=scenario.nom, reglages=reglages,
+                    latitude=getattr(cadre.lieu, "latitude", None), casquettes_posees=[])
     ajouts, etendus = [], []
     # Les variantes de conception d'abord : les parois, l'aération et les protections se règlent sur les baies.
     dit = []
@@ -1823,7 +1949,7 @@ def _construire(cadre: _Cadre, scenario: Scenario, contexte: Dict[str, Any]):
     if arbres:
         mesures.append(carbone_construit.Mesure("arbre", float(len(arbres)), "arbres"))
         modele.add_shades(vegetation.masques(arbres, rendu.z_du_sol_m))
-    for pose in scenario.elements:
+    for pose in dans_l_ordre_de_pose(scenario.elements):
         if isinstance(pose, (variantes.Facade, vegetation.Arbre) + UNE_FOIS_PAR_SCENARIO):
             continue
         etendu = extensions.trouver(pose)
@@ -1840,6 +1966,18 @@ def _construire(cadre: _Cadre, scenario: Scenario, contexte: Dict[str, Any]):
             etendus.append((etendu, pose))
         elif isinstance(pose, vegetation.MurVegetal):
             dit += vegetation.poser_le_mur_vegetal(modele, pose)
+        elif isinstance(pose, tveg.ToitureVegetalisee):
+            try:
+                texte_de_l_eau, a_dire = tveg.poser(modele, pose)
+            except ValueError as erreur:
+                raise EtudeInvalide(f"scénario « {scenario.nom} », toiture_vegetalisee : {erreur}") from erreur
+            ajouts.append(texte_de_l_eau)
+            dit += a_dire
+            if (scenario.parois or {}).get("absorption_du_toit") is not None:
+                dit.append("toiture végétalisée : absorption_du_toit est sans effet, le toit est sous le substrat")
+            aire = sum(f.area - sum(b.area for b in f.apertures) for f in ps.toits(modele))
+            mesures.append(carbone_construit.Mesure(type_, aire, "m² de toit"))
+            continue
         elif isinstance(pose, _VEGETAL):
             vegetation.poser(modele, pose)
         elif isinstance(pose, capteurs.CapteurSolaireAAir):
@@ -1863,12 +2001,19 @@ def _construire(cadre: _Cadre, scenario: Scenario, contexte: Dict[str, Any]):
                 dit.append(_dire_les_panneaux(pose, poses, _aire_des_ombres(modele) - ombres))
         if not isinstance(pose, ps.PhotovoltaiqueEnToiture):
             mesures.append(_mesurer(type_, modele, ombres, baies))
+    dit += ps.dire_les_casquettes(contexte.pop("casquettes_posees", []))
     lumiere.poser_les_capteurs(modele)
     if cadre.carte is not None:
         contexte["voisins"] = environnement.entourer(
             modele, rendu.emprise_m, cadre.lieu.latitude, cadre.lieu.longitude, z_du_sol_m=rendu.z_du_sol_m,
             carte=cadre.carte)
     return modele, rendu, reglages, ajouts, dit, etendus
+
+
+def dans_l_ordre_de_pose(elements: Sequence[Any]) -> List[Any]:
+    """Les éléments dans l'ordre du fichier, la serre en dernier : posée avant, son toit et ses côtés vitrés
+    recevraient le toit clair, les sédums ou les stores destinés au bâtiment."""
+    return sorted(elements, key=lambda e: isinstance(e, serres.Serre))
 
 
 NOM_DE_DOSSIER_MAX = 60
@@ -2026,6 +2171,7 @@ def _ecrire(cadre: _Cadre, scenario: Scenario, contexte: Dict[str, Any]) -> _Pre
     idf.write_text(texte, encoding="utf-8")
     aire_equipee = sum(p.floor_area for p in modele.rooms if p.properties.energy.electric_equipment is not None)
     dit += [ligne for pose in scenario.elements if isinstance(pose, _VEGETAL) for ligne in vegetation.dire(pose)]
+    dit += vegetation.dire_la_fraicheur(scenario.elements) + vegetation.dire_l_hiver(scenario.elements)
     # Les zones non chauffées ne comptent ni dans les heures chaudes ni dans la lumière : personne n'y travaille.
     noms = {identifiant.upper(): etiquette for identifiant, etiquette in rendu.etiquettes.items()
             if identifiant not in rendu.non_chauffees}
@@ -2108,8 +2254,8 @@ def _lire(cadre: _Cadre, pret: _Pret, sql, contexte: Dict[str, Any]) -> _Lu:
         lu.instants_capteur = list(soleil[0].datetimes)
     for serie in resultats.data_collections_by_output_name(T_RESSENTIE):
         zone = str(serie.header.metadata.get("Zone", "?")).upper()
-        if zone.startswith(trombe.PREFIXE.upper()) or zone not in pret.noms:
-            continue                        # la lame d'un mur Trombe, une zone non chauffée : pas des pièces
+        if zone.startswith((trombe.PREFIXE.upper(), serres.PREFIXE.upper())) or zone not in pret.noms:
+            continue                        # la lame d'un mur Trombe, une serre, une zone non chauffée : pas des pièces
         lu.temperatures[zone] = list(serie.values)
         lu.instants = list(serie.datetimes)
         en_occupation = [t for t, o in zip(serie.values, cadre.occupe) if o]
@@ -2133,6 +2279,9 @@ def _lire(cadre: _Cadre, pret: _Pret, sql, contexte: Dict[str, Any]) -> _Lu:
         seuils = confort.seuils(list(cadre.epw.dry_bulb_temperature.values), froid_c, habitation, legales)
         for zone, valeurs in lu.temperatures.items():
             lu.confort_d_ete[pret.noms[zone]] = confort.indicateurs(valeurs, seuils, cadre.occupe, habitation, legales)
+    du_ventilateur = contexte.get(ventilateurs.CLE_DU_CONTEXTE, {}).get(scenario.nom)
+    if du_ventilateur is not None:
+        _lire_le_ventilateur(cadre, lu, pret, resultats, du_ventilateur)
     try:
         lu.chaleur = bilan_de_chaleur.lire(sql, pret.noms, trombe.PREFIXE)
     except ValueError as erreur:
@@ -2147,6 +2296,35 @@ def _lire(cadre: _Cadre, pret: _Pret, sql, contexte: Dict[str, Any]) -> _Lu:
         except ValueError as erreur:
             raise EtudeInvalide(f"scénario « {scenario.nom} », {etendu.nom} : {erreur}") from erreur
     return lu
+
+
+def _lire_le_ventilateur(cadre: _Cadre, lu: _Lu, pret: _Pret, resultats, du_ventilateur: dict) -> None:
+    """Le ventilateur de plafond d'un scénario : sa marche lue heure par heure, son électricité, et, sans
+    climatisation, les degrés-heures avec l'air en mouvement à côté de ceux sans (rayflect.ventilateur_de_plafond).
+    La température opérative n'est pas touchée : seul le seuil d'inconfort des heures en marche est relevé."""
+    try:
+        marche = ventilateurs.lire_la_marche(resultats, du_ventilateur)
+    except ValueError as erreur:
+        raise EtudeInvalide(f"scénario « {pret.scenario.nom} » : {erreur}") from erreur
+    habitation = hyp.USAGES[cadre.etude.usage].habitation
+    lu.ventilateur = ventilateurs.resumer(du_ventilateur, marche, cadre.etude.climatisation, habitation)
+    lu.ventilateur_horaire = ventilateurs.electricite_horaire(marche, du_ventilateur["watts"])
+    if lu.horaire_pv:                       # l'autoconsommation la compte avec les appareils électriques
+        lu.horaire_pv["ventilateur"] = lu.ventilateur_horaire
+    if cadre.etude.climatisation:
+        return
+    froid_c = cadre.choix.les_consignes()[1]
+    legales = cadre.horloge.heures_legales() if cadre.horloge is not None and cadre.horloge.ete else None
+    seuils = confort.seuils(list(cadre.epw.dry_bulb_temperature.values), froid_c, habitation, legales)
+    vitesse = du_ventilateur["pose"].vitesse_d_air_m_s
+    for zone, parts in marche.items():
+        if zone not in lu.temperatures or zone not in lu.air:
+            continue
+        operative = lu.temperatures[zone]
+        releves = ventilateurs.seuils_releves(seuils, parts, operative, lu.air[zone], vitesse)
+        avec = confort.indicateurs(operative, releves, cadre.occupe, habitation, legales)
+        sans = lu.confort_d_ete[pret.noms[zone]]
+        sans["air_en_mouvement"] = ventilateurs.melanger(avec, sans, du_ventilateur["part"])
 
 
 def _somme_horaire(series) -> List[float]:
@@ -2197,7 +2375,7 @@ def calculer(etude: Etude, sortie, dire: Callable[[str], None] = print,
     except moteur.CalculFautif as erreur:
         raise EtudeInvalide(str(erreur)) from erreur
     contexte: Dict[str, Any] = {"epw": cadre.epw, "usage": etude.usage, "chemin_epw": cadre.chemin_epw, "dire": dire,
-                                "horloge": cadre.horloge}
+                                "horloge": cadre.horloge, "occupe": cadre.occupe}
     prets: Dict[str, _Pret] = {}
     lus: Dict[str, _Lu] = {}
     durees: Dict[str, float] = {}
@@ -2339,6 +2517,9 @@ def _assembler(cadre: _Cadre, version, ensemble: int, prets: Dict[str, _Pret], l
         comment = energies.justification(etude.energie, prix, etude.climatisation,
                                          du_systeme["dits"] if du_systeme else None)
         a_demander += [ligne[len("À DEMANDER : "):] for ligne in comment if ligne.startswith("À DEMANDER : ")]
+    ventilos = {nom: lus[nom].ventilateur for nom in ordre if lus[nom].ventilateur}
+    if ventilos and etude.energie is not None:
+        prix = _compter_les_ventilateurs(etude, ventilos, comptes, prix, a_demander)
     pieces = sorted(set(chaud) | set(clair))
     fichiers_horaires = {nom: _ecrire_les_temperatures(cadre, prets[nom], lus[nom]) for nom in ordre}
     photovoltaique, a_dire_du_pv = _photovoltaique(cadre, prets, lus, ordre, prix)
@@ -2396,6 +2577,8 @@ def _assembler(cadre: _Cadre, version, ensemble: int, prets: Dict[str, _Pret], l
         bilan["photovoltaique"] = photovoltaique
     if capteurs_a_air:
         bilan["capteur_solaire_a_air"] = capteurs_a_air
+    if ventilos:
+        bilan["ventilateur_de_plafond"] = ventilos
     if du_systeme:
         bilan["systemes"] = du_systeme["resultats"]
     retours = rentabilite.calculer(
@@ -2406,6 +2589,14 @@ def _assembler(cadre: _Cadre, version, ensemble: int, prets: Dict[str, _Pret], l
         bilan.get("systemes"), bilan["carbone"], etude.usage)
     if retours:
         bilan["rentabilite"] = retours
+    plafonds = rentabilite.prix_maximal(
+        {s.nom: s.cout for s in etude.scenarios}, ordre, {nom: c.get("euros") for nom, c in comptes.items()},
+        photovoltaique, capteurs_a_air,
+        etude.energie.taux_d_actualisation if etude.energie is not None else None,
+        etude.energie.derive_du_prix_de_l_energie if etude.energie is not None else None,
+        etude.energie.retour_vise_ans if etude.energie is not None else None)
+    if plafonds:
+        bilan["prix_maximal"] = plafonds
     des_extensions = {nom: lus[nom].des_extensions for nom in ordre if lus[nom].des_extensions}
     if des_extensions:
         bilan["extensions"] = des_extensions
@@ -2454,6 +2645,11 @@ def postes_electriques(cadre: _Cadre, pret: _Pret, horaire: Dict[str, List[float
         postes["appareils"] = serie
         comptes.append("appareils déclarés électriques : " + ", ".join(
             f"« {a.nom} » {a.puissance_w:g} W" for a in electriques) + " [D], à leurs heures de marche")
+    if horaire.get("ventilateur"):          # le ventilateur de plafond, à ses heures de marche lues dans le calcul
+        serie = postes.get("appareils", [0.0] * horloges.HEURES_DE_L_ANNEE)
+        postes["appareils"] = [a + v for a, v in zip(serie, horaire["ventilateur"])]
+        comptes.append("ventilateur de plafond : son électricité à ses heures de marche, lue dans le calcul, avec les "
+                       "appareils")
     if any(isinstance(e, appareils.Appareil) and not e.electrique for e in scenario.elements):
         non_comptes.append("les appareils non déclarés électriques (electrique = true pour les compter)")
     en_plus = sum(e.consommation_en_plus_kw for e in scenario.elements if isinstance(e, ps.PhotovoltaiqueEnToiture))
@@ -2461,6 +2657,39 @@ def postes_electriques(cadre: _Cadre, pret: _Pret, horaire: Dict[str, List[float
         postes["en_plus"] = [en_plus] * horloges.HEURES_DE_L_ANNEE
         comptes.append(f"consommation en plus : {en_plus:g} kW toute l'année, donnée [D]")
     return postes, comptes, non_comptes
+
+
+def _compter_les_ventilateurs(etude: Etude, ventilos: Dict[str, dict], comptes: Dict[str, dict], prix: dict,
+                              a_demander: List[str]) -> dict:
+    """L'électricité des ventilateurs de plafond, en euros et en CO2, ajoutée à la dépense et au CO2 de leur scénario :
+    le délai de retour et le prix maximal la comptent en moins. Rend les prix, celui de l'électricité compris."""
+    if prix.get("electricite") is None:
+        plus = max(1.0, max(v["electricite_kwh"] for v in ventilos.values()))
+        prix = {**prix, **energies.prix_de_l_etude(etude.energie, {"electricite": plus}, menage=etude.usage == "logement")}
+        if prix.get("electricite") is None:
+            a_demander.append("le prix du kWh d'électricité, pour les ventilateurs de plafond")
+    du_kwh = prix.get("electricite")
+    facteur = etude.energie.facteur_electricite_kgco2_kwh
+    if facteur is None and etude.energie.pays == energies.PAYS_DES_FACTEURS:
+        facteur = energies.FACTEURS_KGCO2_KWH["electricite_refroidissement"]      # [H] il tourne aux heures chaudes
+    for nom, un in ventilos.items():
+        kwh = un["electricite_kwh"]
+        un["euros"] = round(kwh * du_kwh.eur_kwh) if du_kwh is not None else None
+        un["kgco2"] = round(kwh * facteur) if facteur is not None else None
+        if du_kwh is not None:
+            un["dits"].append(f"prix du kWh d'électricité : {du_kwh.eur_kwh:.4g} €, {du_kwh.origine}")
+        if facteur is not None:
+            un["dits"].append(f"CO2 de son électricité : {facteur:g} kg par kWh, "
+                              + ("donné" if etude.energie.facteur_electricite_kgco2_kwh is not None else
+                                 f"celui du refroidissement, {energies.SOURCE_DES_FACTEURS} [H : il tourne aux heures "
+                                 f"chaudes]"))
+        compte = comptes.get(nom)
+        if compte is None:
+            continue
+        compte["ventilateur_de_plafond_kwh"] = kwh
+        compte["euros"] = None if compte["euros"] is None or un["euros"] is None else compte["euros"] + un["euros"]
+        compte["kgco2"] = None if compte["kgco2"] is None or un["kgco2"] is None else compte["kgco2"] + un["kgco2"]
+    return prix
 
 
 def _photovoltaique(cadre: _Cadre, prets: Dict[str, _Pret], lus: Dict[str, _Lu], ordre: Sequence[str],
@@ -2679,7 +2908,8 @@ def calculer_par_climat(etude: Etude, sortie, climats_: Optional[Sequence[Any]] 
     rendus: Dict[str, dict] = {}
     for un in liste:
         if not climats.nom_valide(un):
-            raise EtudeInvalide(f"climat « {un} » : type, ete_le_plus_chaud, futur, futur_chaud, ou une année (2022)")
+            raise EtudeInvalide(f"climat « {un} » : type, type_mesuree, ete_le_plus_chaud, futur, futur_chaud, "
+                                "ou une année (2022)")
         dire(f"climat : {un}")
         rendus[str(un)] = calculer(dataclasses.replace(etude, climat=un), Path(sortie) / f"climat_{un}", dire, suivre)
     (Path(sortie)).mkdir(parents=True, exist_ok=True)
@@ -2805,6 +3035,18 @@ def _dire_le_confort(confort_d_ete: Optional[dict], colonnes) -> List[str]:
         if au_dessus:
             lignes.append(f"  - au-dessus du seuil bas de {confort.SEUIL_BAS_DH} °C.h dans au moins une pièce : "
                           + ", ".join(f"« {c} »" for c in colonnes if c in au_dessus))
+        if any("air_en_mouvement" in v for ligne in pieces.values() for v in ligne.values()):
+            # Le ventilateur de plafond : à côté, jamais à la place ; la température des pièces reste celle du calcul.
+            def air(cle):
+                return lambda v: "" if v is None or "air_en_mouvement" not in v else str(v["air_en_mouvement"][cle])
+
+            lignes += _tableau("Avec l'air en mouvement des ventilateurs de plafond, degrés-heures, °C.h par an : le "
+                               "seuil relevé aux heures de marche, la température des pièces ne baisse pas", pieces,
+                               colonnes, air("dh"))
+            lignes += _tableau("Avec l'air en mouvement, heures d'occupation au-dessus du seuil relevé + 2 °C", pieces,
+                               colonnes, air("heures_plus_2"))
+            lignes.append("  - vide : pas de ventilateur dans ce scénario. Les tableaux du dessus restent ceux de la "
+                          "température opérative, chaleur du moteur comprise (rayflect.ventilateur_de_plafond)")
     elif not confort_d_ete["comment"]:
         return []
     if not pieces:
@@ -2871,6 +3113,9 @@ def presenter(bilan: dict) -> str:
                    ligne(f"chauffage ({achete}), kWh", "chauffage_kwh")]
         if bilan.get("froid_kwh"):
             lignes.append(ligne("climatisation (électricité), kWh", "climatisation_kwh"))
+        if any("ventilateur_de_plafond_kwh" in bilan["energie"][c] for c in colonnes):
+            lignes.append(f"{'ventilateurs de plafond, kWh':<32}" + "".join(
+                f"{bilan['energie'][c].get('ventilateur_de_plafond_kwh', 0):>15}" for c in colonnes))
         lignes += [ligne("émissions, kg de CO2", "kgco2"), ligne("dépense, euros", "euros")]
         lignes += [f"  - {c}" for c in bilan.get("energie_comment", [])]
     if bilan.get("puissance"):
@@ -2880,7 +3125,7 @@ def presenter(bilan: dict) -> str:
     lignes += bilan_de_chaleur.dire(bilan.get("bilan_de_chaleur", {}), colonnes)
     lignes += toit_frais.dire(bilan.get("toit_frais", {}))
     lignes += carbone_construit.dire(bilan.get("carbone", {}), colonnes)
-    lignes += rentabilite.dire(bilan.get("rentabilite"), noms)
+    lignes += rentabilite.dire(bilan.get("rentabilite"), noms, bilan.get("prix_maximal"))
     if bilan.get("trajectoires"):
         reference = colonnes[0]
         lignes += trajectoire.dire(bilan["trajectoires"], {
@@ -2888,11 +3133,18 @@ def presenter(bilan: dict) -> str:
             "heures_au_dessus_de_26": trajectoire._pire(bilan["heures_au_dessus_de_26"], reference, lambda v: v),
             "chauffage_kwh": bilan["chauffage_kwh"].get(reference),
             "autonomie_300_lux": trajectoire._pire(bilan["autonomie_300_lux"], reference, lambda v: v, plus_haut=False)})
+    for nom, un in bilan.get("ventilateur_de_plafond", {}).items():
+        lignes += ["", f"Ventilateur de plafond, « {nom} »"] + [f"  - {d}" for d in un["dits"]]
+        if un.get("euros") is not None:
+            lignes.append(f"  - électricité : {un['electricite_kwh']} kWh, {un['euros']} euros par an, comptés dans la "
+                          f"dépense du scénario")
     for nom, lues in bilan.get("extensions", {}).items():
         for champ in lues.get(sondes.NOM, []):
             lignes += ["", f"Sondes géothermiques, « {nom} »"] + [f"  {ligne}" for ligne in sondes.dire(champ)]
         for mur in lues.get(trombe.NOM, []):
             lignes += ["", f"Mur Trombe, « {nom} »"] + [f"  {ligne}" for ligne in trombe.dire(mur)]
+        for une in lues.get(serres.NOM, []):
+            lignes += ["", f"Serre, « {nom} »"] + [f"  {ligne}" for ligne in serres.dire(une)]
     if bilan["production_pv_kwh"]:
         lignes.append(f"{'production PV, kWh par an':<32}"
                       + "".join(f"{bilan['production_pv_kwh'].get(c, ''):>15}" for c in colonnes))

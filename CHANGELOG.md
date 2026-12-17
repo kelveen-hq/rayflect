@@ -4,8 +4,98 @@ Les versions de Rayflect, de la plus récente à la plus ancienne. Le texte comp
 version GitHub, liée en titre. Pour retrouver les chiffres d'une étude faite avec une version précédente, citer et
 installer cette version.
 
-## Non publié
+## [0.6.2](../../releases/tag/v0.6.2), 17/12/2026
 
+**Des chiffres changent dans 2 cas.** Une étude sous une année réelle mesurée (`source_de_l_annee_reelle = "station"`)
+prend désormais la température de la station la plus proche ; `temperature_a_la_station_la_plus_proche = false` rend les
+anciens. Une étude avec une plante grimpante compte plus de chauffage qu'avant : c'est une correction, sans retour.
+Les autres études rendent les mêmes chiffres.
+
+- Documentation : `exemples/photovoltaique` rejoué le 17/12/2026. La production et la part consommée sur place ne changent
+  pas ; degrés-heures à l'étage, tel quel 511 (avant : 780), sous la nappe 399 (544), sous les rangées serrées 311 (382).
+  `exemples/demonstration` rejoué aussi : la figure sort identique.
+- Nouvel exemple : `exemples/comparer_les_dispositifs`, 16 dispositifs et 10 combinaisons sur le bureau du guide, avec et
+  sans climatisation, classés par l'inconfort, le chauffage et le prix maximal ; le classement rejoué sur 6 autres cas.
+- Nouveau, en option : `[lieu] climat = "type_mesuree"` (rayflect.io.annee_type_mesuree), une année type de 12 mois
+  réels mesurés par Météo-France de 2010 à 2024, choisis à la station complète la plus proche par la statistique de
+  Finkelstein-Schafer (EN ISO 15927-4 d'après ses résumés, texte non lu), avec la température de la station proche
+  quand elle a mesuré le mois, sinon la station complète plus l'écart moyen ; raccords lissés sur 8 h ; refusée sans
+  station complète de 10 années entières. Sur 6 villes, écart absolu moyen à la moyenne des années mesurées
+  (degrés-heures > 26 °C, nuits > 20 °C, DJU) de 16 % contre 42 % pour PVGIS ; encore 7 à 18 % de degrés-heures en
+  moins dans 4 villes, 66 % de trop à Nantes. Bureau de `docs/INSTALLATION.md` à Bordeaux : de 26 à 35 % d'inconfort et
+  de 27 à 32 % de froid en plus, 13 % de chauffage en moins que sous PVGIS. `temperature_a_la_station_la_plus_proche`
+  vaut aussi pour elle. Aucun défaut ne change. Vérification : `verification/annee_type_mesuree.py`.
+- **Correction, des chiffres existants changent : la plante grimpante (`grimpante`).** Derrière elle, le mur voyait
+  le ciel comme si la vigne était en pleines feuilles toute l'année : EnergyPlus calcule une seule fois la part de
+  ciel cachée par un masque, avec le feuillage d'été (mesuré le 17/12/2026 : facteur de vue du ciel de 0,05 à 0,09
+  l'hiver comme l'été, 0,354 pour un mur nu). Le mur voit désormais, au lieu du ciel, le feuillage à la température
+  de l'air et le ciel par ses trous, jour par jour (SurfaceProperty:SurroundingSurfaces) : 0,18 l'hiver par les
+  branches nues, 0,01 l'été. Bureau de 2 niveaux à Bordeaux, l'étage : grimpante adulte, 263 → 273 °C.h, chauffage
+  22 155 → 23 199 kWh (+1 596 → +2 640 face à « tel quel ») ; grimpante à 2 ans, 437 → 441 °C.h, 21 148 → 21 532 kWh.
+- **Correction : les masques découpés autour des baies (grimpante, mur végétalisé).** La coupe d'un mur à travers ses
+  baies rendait parfois un morceau qui repassait par un même point, non convexe et posé sur un autre ; EnergyPlus le
+  refusait (« casting surfaces [...] non-convex »), selon l'ordre des sommets du mur (le logement de 3 niveaux au sud
+  échouait, le même à l'ouest passait). `geometrie.convexes` découpe désormais la face percée elle-même en bandes :
+  morceaux convexes, baies dégagées, sans trou ni recouvrement, même aire. Les autres masques (balcon, panneaux,
+  tablette du mur Trombe, toits de voisins) sont des faces sans baie et ne passaient pas par cette coupe.
+- La fraîcheur par évaporation des arbres, des pergolas et des grimpantes reste non comptée ; sa borne, calculée
+  depuis des mesures lues, est écrite dans `vegetation` et dite au compte rendu. Feuilles : mesurées plus chaudes
+  que l'air au soleil, l'évaporation d'une grimpante gagne au plus 8 °C.h sur 273 (bureau de Bordeaux, l'étage).
+  Air : 1,1 K plus frais le jour sous un couvert dense (mesure lue) ferait 511 → 378 °C.h si tout le bâtiment y
+  baignait ; c'est un effet de rue, hors du calcul du bâtiment, qui se joue par une météo de rue.
+- Le soleil diffus d'hiver derrière une plante nue (grimpante, pergola, arbre caduc) reste caché comme en été par le
+  calcul des ombres par défaut d'EnergyPlus : mesuré, le besoin de chauffage est surestimé de 2 à 4 % (bureau de
+  Bordeaux : 940 kWh avec la grimpante adulte, 365 à 2 ans, 480 avec la pergola, 690 avec un tilleul), le confort
+  d'été n'est pas touché. Non corrigé, écrit dans `vegetation` et dit au compte rendu : le calcul détaillé
+  d'EnergyPlus rend le ciel entier en infrarouge à toutes les surfaces dès qu'un masque varie. Aucun chiffre ne change.
+
+- Nouveau, en option : l'élément `ventilateur_de_plafond` (rayflect.ventilateur_de_plafond). Il ne refroidit pas
+  l'air : sa chaleur entre dans le calcul, aux heures où il tourne (marche automatique sur la température opérative,
+  dès 25 °C par défaut, jamais au-dessus de 35 °C d'air), et son électricité dans la dépense du scénario avec une
+  table [energie]. Les degrés-heures « avec l'air en mouvement » (clé `air_en_mouvement`, pièce par pièce) relèvent
+  le seuil d'inconfort de ses heures de marche selon la vitesse d'air au poste, 1,2 K dès 0,6 m/s, 1,8 dès 0,9, 2,2
+  dès 1,2 (NF EN 16798-1, lue par sa transcription pythermalcomfort ; mêmes paliers dans ASHRAE 55). `dh`, les
+  classements, la fourchette, les propositions et le prix maximal restent sur la température opérative. Le
+  format de `resultats.json` gagne des clés facultatives (nouvelle empreinte, même version). Aucun chiffre ne change
+  pour une étude sans ventilateur.
+- Nouveau : 6 coûts de référence **à une seule valeur** (jamais des quartiles), relus le 16/12/2026 : un mur végétalisé
+  (700 € HT/m², Plante & Cité, 2013, enquête de 2012 ; l'entretien lu, environ 60 € HT/m² par an, est dit et n'est pas
+  ajouté), une toiture végétalisée extensive (60 €/m²) et un arbre planté (1 000 €), ADEME 2021, espace urbain public, et
+  le toit clair en 3 gammes (20, 25 et 35 € HT/m², durées de vie de 5, 8 et 20 ans, CSTB 2024) : des prix de fournisseur
+  repris par un rapport public, pas des prix de chantier. L'année des prix et les taxes que la source ne dit pas
+  sont rendues « non dit par la source », jamais supposées. Casquette, brise-soleil orientable, store, volet roulant et
+  serre restent refusés (recherche refaite le 16/12/2026) ; les prix américains, le ventilateur (fourniture sans pose),
+  la pergola (espace public) et le mur Trombe ne sont pas repris. Aucun prix existant ne change.
+- **Le format de `resultats.json` change** : `prix_de_reference[].annee_des_prix` peut être `null` (année non dite par la
+  source) au lieu d'un entier ; même version de format, nouvelle empreinte du schéma (0f56cb1638b47942). Un lecteur qui
+  suppose un entier doit accepter `null`.
+- Vérification, sans option nouvelle : `verification/ilot_de_chaleur/ilot_dans_l_annee_type.py` mesure ce que vaudrait
+  l'écart moyen centre moins aéroport (Météo-France, 2020 à 2024) ajouté à l'année type de PVGIS. Il n'est pas ajouté :
+  l'année type, tirée d'ERA5, n'est ni l'aéroport ni la ville (plus chaude que l'aéroport la nuit dans 4 villes sur 6,
+  plus fraîche l'après-midi dans 5), la correction compte 2 fois la nuit dans 3 villes sur 5 et rapproche l'année type
+  du centre dans 11 cas sur 19 seulement (0 sur 4 à Marseille). Détail : `verification/ilot_de_chaleur/LISEZMOI.md`,
+  partie 8. Aucun code ne change dans `src/`.
+- Nouvel élément `toiture_vegetalisee` (`rayflect.toiture_vegetalisee`) : une toiture extensive à sédums, substrat de
+  10 cm posé sur le toit existant (isolant gardé), par le modèle d'EnergyPlus Material:RoofVegetation (Sailor 2008).
+  Réglages sourcés ou marqués [H]. L'eau est explicite : `eau = "seche"` (le défaut, borne basse : les fichiers météo de
+  Rayflect ne portent pas la pluie, EnergyPlus n'en compte aucune), `"pluie"` avec `pluie_mm_par_mois` (les normales du
+  lieu, en bruine), `"arrosee"` (avril à octobre, borne haute). Le compte rendu dit la charge saturée (120 kg/m² sans
+  drainage) comme une alerte à faire vérifier, et ce qui n'est pas compté (fraîcheur du quartier, eau retenue). Refusée
+  sur un toit de plus de 10°, avec `toit` ou `photovoltaique`, et 2 fois dans un scénario. Le bilan du toit frais
+  (`toit_frais`) la lit face au même scénario sans elle. Sur le bureau de docs/INSTALLATION.md §4, le 16/12/2026 :
+  froid 6 466 → 5 911 (sèche) à 5 486 kWh (arrosée), chauffage −1 644 à −2 383 kWh ; le toit clair vieilli fait
+  4 607 kWh de froid et +1 843 de chauffage ([verification/toiture_vegetalisee](verification/toiture_vegetalisee/LISEZMOI.md)).
+  Aucun chiffre ne change pour une étude existante.
+- Nouvel élément `serre` : une serre ou une véranda non chauffée accolée à une façade d'un bâtiment décrit par ses
+  chiffres (orientation, profondeur, niveaux couverts, vitrage simple ou double, toit vitré ou plein, sol lourd ou léger,
+  fuites, ouverture au-dessus d'un seuil toute l'année ou les mois donnés, store d'été ou part opaque du toit,
+  préchauffage de l'air en option). Le compte rendu dit les heures au-dessus de 40 °C d'une serre sans ouverture, et
+  celles où la serre s'ouvre dehors pendant qu'elle préchauffe les pièces.
+  C'est une zone d'EnergyPlus de plus, hors des m² chauffés ; les baies et le mur couverts donnent sur elle. Ses
+  degrés-heures sortent à part, avec son bilan (soleil entré = vitrage + air + parois et sol + cédé au logement +
+  écart, de 1 à 7 % sur les études essayées). Refusée : mur mitoyen, façade sans pièce, décrochement, mur Trombe,
+  casquette, BSO ou autre élément sur la même façade, maquette IFC. Le cas 960 de l'ASHRAE 140 écrit par l'élément
+  rend le calcul écrit à la main à 0,00 %. Aucun défaut ne change pour une étude existante.
 - Documentation : `exemples/demonstration` ne demande plus rien à Open-Meteo, dont l'usage gratuit est réservé au non
   commercial. Elle joue l'année type, puis 2022 mesurée par Météo-France à l'aéroport de Mérignac, et une 2e étude,
   `etude_en_ville.toml`, prend la température à Bordeaux-Paulin. Rejouée le 16/12/2026 : 566 / 324 / 290 °C.h sous
@@ -13,6 +103,62 @@ installer cette version.
   en ville. Le classement des scénarios est le même. Le climat de 2040 à 2049 quitte la figure, la notice dit comment
   le jouer. Le README ne dit plus « bureaux réels à Bordeaux » : la maquette est celle d'un bâtiment
   d'Aix-la-Chapelle. Aucun code ne change dans `src/`.
+- **Changement de défaut** : avec `source_de_l_annee_reelle = "station"`, la température de l'air vient par défaut de la
+  station Météo-France la plus proche qui la mesure, souvent celle du centre-ville, le reste de la station complète.
+  Une étude déjà écrite avec cette source change de résultats ; `[lieu] temperature_a_la_station_la_plus_proche = false`
+  rend les anciens. À Bordeaux en 2022 : 17 % de froid en plus, 7 % de chauffage en moins. Une station de centre peut être
+  dans un parc : à Strasbourg et à Marseille, elle donne 16 et 25 % de degrés-heures de moins que l'aéroport (2020 à
+  2024). Le compte rendu dit la station et comment revenir. L'année type et Open-Meteo ne changent pas.
+- Documentation : `exemples/comportements` rejoué le 16/12/2026, ponts thermiques comptés et plancher entre niveaux qui
+  conduit. Étage, tel quel : 511 °C.h (avant : 780) ; nuits ouvertes toutes 321 (avant : 398) ; ne jamais ouvrir 1374
+  (avant : 2611), soit 2,7 fois le tel quel et non plus plus de 3 fois ; oscillo-battants 797 (avant : 1436) ; sous
+  l'été le plus chaud, tel quel 1507 (avant : 2178). Fourchette (« jamais » ; « toujours »), tel quel : 784 [1374 ; 511]
+  (avant : 1204 [2197 ; 739]). Les nuits ouvertes ne devancent plus la casquette que de peu au point mesuré (473
+  contre 493). La section de la loi de Rijal n'est pas rejouée : ses chiffres, datés du 10/12/2026, restent à part.
+  `ponts_thermiques = false` et `planchers_adiabatiques = true` redonneraient ceux du 07/12 (non rejoué).
+
+- Nouveau, en option : le prix maximal. `[energie] retour_vise_ans = 20` (plus de 0 et 100 au plus, aucun défaut)
+  retourne la question du retour sans supposer aucun coût : pour chaque scénario autre que la référence, avec ou sans
+  `[scenario.cout]`, jusqu'à quel prix il se rembourse en N ans. Prix maximal = gain net par an × N, retour simple,
+  sans actualisation ni dérive [D], le gain net étant la dépense d'énergie évitée moins l'entretien en plus (compté
+  nul s'il n'est pas donné, et c'est dit). Avec `taux_d_actualisation` et `derive_du_prix_de_l_energie`, s'y ajoute
+  le prix maximal actualisé, l'investissement qui rend la valeur actuelle nette nulle sur N ans. Un gain net nul ou
+  négatif ne donne aucun prix. Le compte rendu rappelle que ce prix ne compte que l'énergie, pas le confort : un
+  dispositif d'été dans un bâtiment non climatisé n'évite presque aucune dépense. Avec la clé seulement,
+  `[scenario.cout]` peut ne donner que `entretien_eur_an`. Sans la clé, rien ne change.
+- **Le format de `resultats.json` gagne une clé facultative**, `prix_maximal` : même version de format, nouvelle
+  empreinte du schéma (0f56cb1638b47942).
+- Documentation : le guide d'installation (français et anglais) et `docs/NIVEAU_DE_DETAIL.md` sont rejoués le 16/12/2026
+  avec le calcul de la 0.6.0. Froid à toute heure : 6 463, 4 567, 3 625 et 2 854 kWh (avant : 6 988, 5 185, 3 705 et
+  2 913) ; chauffage tel quel : 19 120 kWh (avant : 19 461). Le classement des 4 scénarios ne change pas.
+  `planchers_adiabatiques = true` redonne les anciens chiffres au kWh près : l'écart vient du plancher entre 2 niveaux.
+  Aucun code ne change.
+- Documentation : `exemples/systemes`, sur le même bâtiment, rejoué le 16/12/2026. Chauffage acheté tel quel 7 965 kWh
+  (avant : 8 107), climatisation 1 140 kWh (avant : 1 223), puissance de PAC requise 90,38 kW (avant : 90,36) ; isoler
+  les murs évite 675 € par an (avant : 648), retour simple 88,9 ans (avant : 92,6), toujours au-delà des 30 ans.
+- Casquette : un repère pour choisir sa profondeur, sans jamais la corriger. La règle de l'ombre à midi au solstice
+  d'été, plein sud, profondeur = (hauteur de la baie + écart au-dessus) / tan(90° - latitude + 23,44°) [D], donne
+  0,55 m à Bordeaux pour une baie de 1,40 m. Une casquette posée sur une baie au sud (secteur S) qui la dépasse de
+  plus de 25 % [H] le fait dire au compte rendu et à `resultats.json` (`changements`), une ligne par scénario ; la
+  profondeur donnée est jouée telle quelle. La règle n'est pas un optimum : sur un bureau à Bordeaux, le bilan
+  chauffage + froid d'EnergyPlus est presque plat de 0,40 à 1 m. `profondeur_m = "regle"` la calcule baie par baie
+  (baies au sud, latitude du lieu au nord du tropique) et le compte rendu dit les profondeurs retenues ; un autre
+  texte, une profondeur nulle ou négative sont refusés. Nouveau paramètre `au_dessus_m` (0 par défaut) : la casquette
+  posée plus haut que la baie ; à 0, le fichier d'EnergyPlus est celui d'avant. Le défaut de 0,8 m ne change pas.
+- Documentation : les 2 dernières sections de la notice de `exemples/toit_frais` sont rejouées le 13/12/2026 avec le
+  calcul de la 0.6.0, et les 3 hypothèses de tête de notice avec elles. Sous des panneaux photovoltaïques, le toit
+  blanc évite 142 et 145 °C.h à l'étage au lieu de 277 sur le toit nu (avant : 267 et 274 au lieu de 541) ; le bilan
+  de la face extérieure du toit en hiver ne change pas. Face au rapport du CSTB, le froid évité par m² de toit passe
+  de 9,06 à 7,07 kWh, et le bureau ancien du rapport rebâti dans Rayflect de 1,92 à 1,64 kWh/m² à Bordeaux (0,65 à
+  0,54 sur la météo de La Rochelle), pour environ 1,6 dans le rapport. Avec `planchers_adiabatiques = true` et
+  `ponts_thermiques = false`, les chiffres d'avant se retrouvent (9,05 kWh/m² au banc, le tableau des panneaux à
+  l'unité près). Aucun code ne change.
+- Vérification : les 2 contre-études du toit frais entrent dans le dépôt et se rejouent
+  (`verification/toit_frais_cstb.py`, `verification/toit_frais_panneaux.py`, notice `verification/toit_frais/LISEZMOI.md`).
+  Le bureau ancien du rapport du CSTB y est écrit valeur par valeur, source ou hypothèse dite ; aucune météo ni aucun
+  résultat n'est dans le dépôt. Mesuré en les rangeant : le banc, les ombres gardées chaque jour, redonne l'exemple à
+  1 kWh près (l'écart de 1 % sur le chauffage venait des ombres tous les 30 jours) ; avec l'ancien calcul,
+  `convection_exterieure = "iso_6946"` redonne les 45 % écrits le 10/12/2026.
 
 ## [0.6.1](../../releases/tag/v0.6.1), 13/12/2026
 

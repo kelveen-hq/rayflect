@@ -1,0 +1,128 @@
+usage = "bureau"
+periode = "1975_1988"
+ombres_tous_les_n_jours = 1
+
+[lieu]
+latitude = 44.841
+longitude = -0.570
+
+[batiment]
+longueur_m = 30.0
+largeur_m = 12.0
+niveaux = 2
+hauteur_d_etage_m = 3.0
+vitrage_m2 = { S = 60.0, N = 40.0 }
+
+[energie]
+chauffage = "gaz"                   # rendements [H] et prix Eurostat : voir le compte rendu
+
+[[scenario]]
+nom = "tel quel"
+
+[[scenario]]
+nom = "casquette + nuits"
+[[scenario.element]]
+type = "casquette"
+profondeur_m = "regle"
+orientations = ["S"]
+[[scenario.element]]
+type = "ouvrants"
+heures = [18, 8]
+aussi_en_occupation = true
+
+[[scenario]]
+nom = "BSO + nuits"
+[[scenario.element]]
+type = "bso"
+pilotage = "chaleur"
+orientations = ["S"]
+[[scenario.element]]
+type = "ouvrants"
+heures = [18, 8]
+aussi_en_occupation = true
+
+[[scenario]]
+nom = "pergola + nuits"
+[[scenario.element]]
+type = "pergola"
+orientations = ["S"]
+[[scenario.element]]
+type = "ouvrants"
+heures = [18, 8]
+aussi_en_occupation = true
+
+[[scenario]]
+nom = "BSO + toit clair + nuits"
+[[scenario.element]]
+type = "bso"
+pilotage = "chaleur"
+orientations = ["S"]
+[[scenario.element]]
+type = "toit"
+etat = "vieilli"
+[[scenario.element]]
+type = "ouvrants"
+heures = [18, 8]
+aussi_en_occupation = true
+
+[[scenario]]
+nom = "murs + nuits"
+[scenario.parois]
+isolation_des_murs = "exterieure"
+isolant_des_murs_cm = 14.0
+[[scenario.element]]
+type = "ouvrants"
+heures = [18, 8]
+aussi_en_occupation = true
+
+[[scenario]]
+nom = "murs + BSO"
+[scenario.parois]
+isolation_des_murs = "exterieure"
+isolant_des_murs_cm = 14.0
+[[scenario.element]]
+type = "bso"
+pilotage = "chaleur"
+orientations = ["S"]
+
+[[scenario]]
+nom = "murs + toit isolé + BSO"
+[scenario.parois]
+isolation_des_murs = "exterieure"
+isolant_des_murs_cm = 14.0
+isolant_du_toit_cm = 20.0
+[[scenario.element]]
+type = "bso"
+pilotage = "chaleur"
+orientations = ["S"]
+
+[[scenario]]
+nom = "murs + toit isolé + BSO + nuits"
+[scenario.parois]
+isolation_des_murs = "exterieure"
+isolant_des_murs_cm = 14.0
+isolant_du_toit_cm = 20.0
+[[scenario.element]]
+type = "bso"
+pilotage = "chaleur"
+orientations = ["S"]
+[[scenario.element]]
+type = "ouvrants"
+heures = [18, 8]
+aussi_en_occupation = true
+
+[[scenario]]
+nom = "murs + toit isolé + casquette + nuits"
+[scenario.parois]
+isolation_des_murs = "exterieure"
+isolant_des_murs_cm = 14.0
+isolant_du_toit_cm = 20.0
+[[scenario.element]]
+type = "casquette"
+profondeur_m = "regle"
+orientations = ["S"]
+[[scenario.element]]
+type = "ouvrants"
+heures = [18, 8]
+aussi_en_occupation = true
+

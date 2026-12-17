@@ -421,11 +421,12 @@ def futur_chaud(latitude: float, longitude: float, chemin_type: Path, dossier: P
         f"ce que le climat gagne d'ici là"] + chaud.remarques[:1] + dits, annee)
 
 
-CLIMATS = ("type", "ete_le_plus_chaud", "futur", "futur_chaud")
+# "type_mesuree" : 12 mois mesurés par Météo-France, choisis selon EN ISO 15927-4 (rayflect.io.annee_type_mesuree).
+CLIMATS = ("type", "ete_le_plus_chaud", "futur", "futur_chaud", "type_mesuree")
 
 
 def nom_valide(climat) -> bool:
-    """`climat` : "type", "ete_le_plus_chaud", "futur", "futur_chaud", ou une année entière."""
+    """`climat` : "type", "ete_le_plus_chaud", "futur", "futur_chaud", "type_mesuree", ou une année entière."""
     if isinstance(climat, bool):
         return False
     if isinstance(climat, int):
@@ -453,6 +454,13 @@ def preparer(climat, latitude: float, longitude: float, chemin_type: Path, dossi
     d'Open-Meteo quelle que soit la source, et le disent."""
     if source not in SOURCES:
         raise ClimatIndisponible(f"source « {source} » : {' ou '.join(SOURCES)}")
+    if climat == "type_mesuree":
+        from rayflect.io import annee_type_mesuree
+        try:
+            return annee_type_mesuree.annee_type_mesuree(latitude, longitude, chemin_type, dossier, departement,
+                                                         altitude_m, temperature_a_la_plus_proche)
+        except annee_type_mesuree.TypeIndisponible as erreur:
+            raise ClimatIndisponible(f"année type mesurée : {erreur}") from erreur
     if source == "station" and est_une_annee(climat):
         from rayflect.io import annee_mesuree
         try:
@@ -479,4 +487,5 @@ def _preparer(climat, latitude: float, longitude: float, chemin_type: Path, doss
         return futur_chaud(latitude, longitude, chemin_type, dossier)
     if isinstance(climat, int) or (isinstance(climat, str) and climat.isdigit()):
         return annee_reelle(latitude, longitude, int(climat), chemin_type, dossier)
-    raise ClimatIndisponible(f"climat « {climat} » : type, ete_le_plus_chaud, futur, futur_chaud, ou une année (2022)")
+    raise ClimatIndisponible(f"climat « {climat} » : type, type_mesuree, ete_le_plus_chaud, futur, futur_chaud, "
+                             "ou une année (2022)")

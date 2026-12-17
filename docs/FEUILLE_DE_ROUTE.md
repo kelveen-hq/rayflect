@@ -73,8 +73,10 @@ Des outils libres voisins sont parus récemment. Ce qu'on en retient pour Rayfle
 - Variantes de conception : un scénario change le vitrage d'une façade (baies agrandies, bandeau, tout vitré,
   mur plein) ou les parois, et se compare à la maquette.
 - Toiture : toit frais (absorption solaire, émissivité, état neuf, vieilli 3 ans ou entretenu ; froid évité, chauffage
-  en plus et net de l'année, `toit_frais`, exemple `exemples/toit_frais` ; manquent la toiture végétalisée et une
-  mesure de ce que rend un nettoyage), photovoltaïque (nappe à plat, rangées inclinées, est-ouest ; production après l'onduleur
+  en plus et net de l'année, `toit_frais`, exemple `exemples/toit_frais` ; manque une mesure de ce que rend un
+  nettoyage), toiture végétalisée extensive (`toiture_vegetalisee`, fait le 16/12/2026 : modèle d'EnergyPlus, sans
+  eau, sous la pluie donnée ou arrosée ; manquent une mesure ouverte sous climat océanique et la conductivité qui suit
+  l'eau), photovoltaïque (nappe à plat, rangées inclinées, est-ouest ; production après l'onduleur
   heure par heure, part consommée sur place et surplus, sans batterie : `autoconsommation`, exemple
   `exemples/photovoltaique`). Manquent : la batterie, l'éclairage et les ventilateurs dans la consommation, un tarif
   de rachat lu dans un texte officiel.
@@ -87,6 +89,8 @@ Des outils libres voisins sont parus récemment. Ce qu'on en retient pour Rayfle
 - Ventilation naturelle : un scénario dit quelles fenêtres s'ouvrent, à quelles heures, et si la pièce est
   traversante. Le débit vient du vent et du tirage, ouvrant par ouvrant.
 - Mur Trombe à lame fermée, en allège, avec tablette ou ouverture d'été ; rejoué contre une cellule mesurée.
+- Serre accolée non chauffée (`serre`) : façade couverte, ouverture au-dessus d'un seuil, store d'été, air de la serre en borne haute ;
+  rejouée sur le cas 960 de la norme ANSI/ASHRAE 140.
 - Sondes géothermiques : un champ posé sur les besoins d'un scénario, la température de l'eau suivie sur
   plusieurs années.
 - Environnement : bâtiments voisins de la BD TOPO de l'IGN, calage de la maquette sur la carte.
@@ -142,7 +146,16 @@ L'humidité relative, le soleil et le vent sont déformés comme la température
 plus chaud depuis 2000 vers 2040-2049 : une canicule réelle dans le climat qui vient.
 
 **Ce qui reste.** L'API climatique s'arrête au 1er janvier 2050 : rien pour 2070 ou 2100. L'îlot de chaleur urbain
-n'est pas compté : une réanalyse de 11 km voit la campagne autour de la ville autant que la ville. Les données
+n'est pas compté : une réanalyse de 11 km voit la campagne autour de la ville autant que la ville. Ajouter à l'année
+type l'écart moyen mesuré centre moins aéroport a été essayé le 16/12/2026 et n'est pas retenu : l'année type n'est pas
+l'aéroport (plus chaude la nuit dans 4 villes sur 6, plus fraîche l'après-midi dans 5), la correction compte 2 fois la
+nuit dans 3 villes sur 5 et n'améliore l'écart au centre que dans 11 cas sur 19 ([M] :
+`verification/ilot_de_chaleur/LISEZMOI.md`, partie 8). Piste ouverte : recaler l'année type sur la station proche par
+l'écart station moins ERA5 de la même source, heure par heure (non essayé). Depuis le 17/12/2026, en option,
+`climat = "type_mesuree"` fait une année type de 12 mois mesurés par Météo-France de 2010 à 2024 (EN ISO 15927-4, d'après
+ses résumés), température de la station proche : écart moyen à la moyenne des années de 16 % contre 42 % pour PVGIS
+sur 6 villes ([M] : `verification/annee_type_mesuree.py`) ; elle sous-estime encore les degrés-heures dans 4 villes sur
+6. Reste : le texte de la norme à lire ; les départements sans station complète de 10 ans. Les données
 d'Open-Meteo sont gratuites pour un usage non commercial seulement, et limitées en volume par heure.
 
 **L'heure des occupants (fait le 29/11/2026, `horloge`).** La météo et le soleil sont à l'heure normale ; les
@@ -319,12 +332,28 @@ Ce qui manque, avec le moyen connu :
 | Vitrage à contrôle solaire, film, vitrage électrochrome | Changement de vitrage, fixe ou piloté |
 | Résille, tôle perforée, moucharabieh | Masque à transparence constante, ou store à lames fines |
 | Double peau | Zone tampon vitrée devant la façade |
-| Toiture végétalisée | EnergyPlus a un modèle de toiture plantée, avec évaporation |
+| Toiture végétalisée | Fait le 16/12/2026 (`toiture_vegetalisee`), Material:RoofVegetation d'EnergyPlus |
 | Ombrière de parking, auvent détaché | Masque détaché, avec ou sans photovoltaïque |
 
 ## Branche 5 : ce que la physique ne couvre pas encore
 
-- La fraîcheur que donne la végétation par évaporation. Seule l'ombre est calculée.
+- La fraîcheur que donne la végétation par évaporation : bornée le 17/12/2026, non comptée (`vegetation`, « La
+  fraîcheur des plantes »). Feuilles : mesurées plus chaudes que l'air au soleil ; l'évaporation d'une grimpante, même
+  3 à 4 fois trop forte, gagne 8 °C.h sur 273. Air : 1,1 K plus frais le jour autour de tout le bâtiment ferait
+  511 → 378 °C.h ; un effet de rue, hors du calcul du bâtiment.
+  Reste : une mesure ouverte de la vigne vierge l'hiver (le mur derrière les branches nues).
+- Le soleil diffus d'hiver derrière une plante nue (grimpante, pergola, arbre caduc) : caché comme en été par le calcul
+  des ombres par défaut d'EnergyPlus. Mesuré le 17/12/2026, non corrigé : le besoin de chauffage est surestimé de 2 à
+  4 % (365 à 940 kWh sur un bureau à Bordeaux), le confort d'été n'est pas touché ; dit au compte rendu. Le calcul
+  détaillé (DetailedSkyDiffuseModeling) ne corrige pas seul : il rend le ciel entier en infrarouge à toutes les
+  surfaces dès qu'un masque varie (voisins, toit et mur sous l'arbre, baies). Voie propre : le calcul détaillé, et
+  chaque surface remise à son facteur de vue du ciel par SurfaceProperty:LocalEnvironment, ce que rayflect devrait
+  alors calculer lui-même.
+- Le ventilateur de plafond (fait le 16/12/2026, `ventilateur_de_plafond`) : relèvement de NF EN 16798-1, lue par sa
+  transcription ouverte. Restent : la relation vitesse-relèvement de la Th-BCE 2020 (§8.32), dont le texte officiel
+  n'a pas pu être ouvert ; sa marche à hystérésis et à 60 % du débit ; une marche par les occupants, faute d'une part
+  mesurée de ceux qui l'allument ; la vitesse au poste tirée du débit de l'appareil ; une place dans la palette des
+  propositions, qui demande d'y lire les degrés-heures avec l'air en mouvement.
 - L'indice foliaire selon l'âge : il garde sa valeur d'adulte. La seule mesure trouvée dit qu'il double chez
   le tilleul entre moins de 20 ans et 60 à 80 ans, et ne bouge pas chez le platane ; un jeune tilleul fait donc
   une ombre moins dense que celle calculée.
@@ -389,8 +418,8 @@ l'électricité et du gaz viennent d'Eurostat. Reste à faire :
   §4). `fenetres_ouvertes_sous_climatisation = true` rend l'ancienne règle. Les études sans climatisation ne changent
   pas d'un octet. La température du dehors d'une pointe est celle qu'EnergyPlus a jouée sur l'heure (rayflect.puissance),
   plus celle du début de l'heure : 28,5 °C au lieu de 27,7 °C sur l'ancienne pointe de la nuit ouverte.
-  Rejouées le 13/12/2026 : les contre-études de exemples/toit_frais (2 lectures, climat, isolation, émissivité) ; reste
-  celle du CSTB, calculée le 07/12/2026.
+  Rejouées le 13/12/2026 : les contre-études de exemples/toit_frais (2 lectures, climat, isolation, émissivité,
+  panneaux photovoltaïques, CSTB).
 - Ce qui reste supposé, et pourquoi :
   - la 3CL est écrite pour le logement : rien de publié ne donne de valeurs par défaut pour le tertiaire existant ;
   - la colonne des chauffages « autres » que l'effet Joule, la colonne « immeuble » de la perméabilité, une

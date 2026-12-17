@@ -8,6 +8,12 @@ et refroidie à 27 °C ; devant elle, au sud, une serre lourde de 8 x 2 x 2,7 m 
 sans chauffage ni froid. Entre les 2, un mur de béton de 20 cm. Aucun échange d'air entre les 2 pièces,
 0,5 vol/h d'infiltration dans chacune.
 
+PAR L'ÉLÉMENT `serre` (rayflect.serre). `local_par_l_element` ne décrit que la pièce arrière, son mur sud en béton
+sur le dehors ; la serre est écrite par `rayflect.serre.batir`, réglée comme le cas : les parois lourdes du cas pour
+la façade et les côtés (sans vitrage sur les côtés), le toit du cas, le plancher lourd sur l'air sans soleil ni vent,
+puis les 2 baies de 3 × 2 m du cas à la place de la baie centrée que l'élément pose. Les 2 montages doivent rendre le
+même calcul ; leur écart est rendu.
+
 LA RÉPARTITION DU SOLEIL COMPTE ICI. Le cas se joue avec le soleil réparti sur les parois qu'il touche
 (`FullInteriorAndExterior`). Avec `FullExterior`, tout le soleil entré tombe sur le sol : `calculer` le permet,
 pour mesurer ce que ce réglage coûte dans une serre.
@@ -16,7 +22,7 @@ Sources : celles de `bestest.py`. [S2] tables B8-1 à B8-5 (5 programmes rendent
 results/historical/OpenStudio_3_11_0.csv, résultats d'EnergyPlus 25.2.0, relus à leur source le 18/11/2026.
 
 Usage :
-    python verification/bestest_serre.py [dossier_de_sortie]
+    python verification/bestest_serre.py [dossier_de_sortie]     # les 2 montages, et le soleil au sol
 """
 
 from __future__ import annotations
@@ -97,13 +103,57 @@ def local() -> Model:
     return Model("bestest_960", rooms=[serre, arriere])
 
 
-def calculer(sortie: Path, repartition: str = "FullInteriorAndExterior") -> dict:
+def local_par_l_element() -> Model:
+    """Le cas 960, la serre écrite par rayflect.serre.batir (voir l'en-tête)."""
+    from rayflect import serre as serres
+
+    mur_leger, toit, plancher_leger = bestest.parois("legere")
+    mur_lourd, _toit, plancher_lourd = bestest.parois("lourde")
+    isolant = plancher_lourd.materials[0].duplicate()
+    isolant.identifier = "isolant_plancher_lourd"
+    plancher_lourd = OpaqueConstruction("plancher_lourd", [isolant, plancher_lourd.materials[1]])
+    commun = OpaqueConstruction("mur_commun", [bestest._couche("beton_commun", *MUR_COMMUN, "Smooth")])
+    arriere = Room.from_box("arriere", bestest.L, bestest.P, bestest.H, origin=Point3D(0, PROFONDEUR_DE_LA_SERRE_M, 0))
+    for face in arriere.faces:
+        if face.type.name == "Floor":
+            face.boundary_condition = Outdoors(sun_exposure=False, wind_exposure=False)
+            face.properties.energy.construction = plancher_leger
+        elif face.type.name == "RoofCeiling":
+            face.properties.energy.construction = toit
+        else:
+            face.properties.energy.construction = commun if round(face.azimuth) == 180 else mur_leger
+    modele = Model("bestest_960_element", rooms=[arriere])
+    facade = serres.facade_couverte(modele, "S", (0,), {"arriere": 0})
+    verre = bestest.vitrage()
+    reglees = serres.Parois(vitrage_facade=verre, vitrage_toit=None, ossature=mur_lourd, toit=toit,
+                            sol=plancher_lourd, part_vitree_facade=0.5, part_vitree_cotes=0.0, part_vitree_toit=0.0,
+                            mur_facade=mur_lourd)
+    serre = serres.batir(modele, facade, PROFONDEUR_DE_LA_SERRE_M, reglees, sol_au_niveau_du_terrain=False, nom="serre")
+    devant = next(f for f in serre.faces if f.identifier == "serre_devant_0")
+    devant.remove_apertures()
+    for _cle, nom, rectangle in bestest.baies("sud"):
+        baie = Aperture(nom, rectangle.move(Vector3D(0, 0, REMONTEE_DES_BAIES_M)))
+        baie.properties.energy.construction = verre
+        devant.add_aperture(baie)
+    toujours = ScheduleRuleset.from_constant_value("toujours", 1.0, limites.fractional)
+    du_cas_600 = bestest.local("600").rooms[0].properties.energy
+    energie = arriere.properties.energy
+    energie.electric_equipment = du_cas_600.electric_equipment
+    energie.setpoint = du_cas_600.setpoint
+    energie.hvac = du_cas_600.hvac
+    for piece in (serre, arriere):
+        piece.properties.energy.infiltration = Infiltration(f"infiltration_{piece.identifier}", 0.0001, toujours)
+        piece.properties.energy.absolute_infiltration_ach(bestest.INFILTRATION_VOL_H)
+    return modele
+
+
+def calculer(sortie: Path, repartition: str = "FullInteriorAndExterior", par_l_element: bool = False) -> dict:
     meteo = bestest.reference.meteo_de_denver()
     reglages = bestest.parametres(EPW(str(meteo)))
     reglages.shadow_calculation.solar_distribution = repartition
     reglages.output.add_output(TEMPERATURE)
-    modele = local()
-    dossier = Path(sortie) / f"960_{repartition}"
+    modele = local_par_l_element() if par_l_element else local()
+    dossier = Path(sortie) / f"960_{repartition}{'_element' if par_l_element else ''}"
     dossier.mkdir(parents=True, exist_ok=True)
     idf = dossier / "in.idf"
     idf.write_text(reglages.to_idf() + "\n\n" + modele.to.idf(modele), encoding="utf-8")
@@ -130,11 +180,14 @@ def calculer(sortie: Path, repartition: str = "FullInteriorAndExterior") -> dict
 def main(argv: list[str]) -> int:
     sortie = Path(argv[1]).resolve() if len(argv) > 1 else Path("verification/sorties").resolve()
     rendu = {repartition: calculer(sortie, repartition) for repartition in ("FullInteriorAndExterior", "FullExterior")}
+    rendu["element"] = calculer(sortie, "FullInteriorAndExterior", par_l_element=True)
     for cle, (mini, maxi, eplus) in REFERENCES.items():
-        valeur = rendu["FullInteriorAndExterior"][cle]
+        valeur, element = rendu["FullInteriorAndExterior"][cle], rendu["element"][cle]
         print(f"960 {cle:24s} {valeur:8.3f}   plage {mini:8.3f} à {maxi:8.3f}  "
               f"{'dans' if mini <= valeur <= maxi else 'HORS'}   EnergyPlus de référence {eplus:8.3f}  "
-              f"écart {100 * (valeur / eplus - 1):+.2f} %   soleil au sol : {rendu['FullExterior'][cle]:8.3f}")
+              f"écart {100 * (valeur / eplus - 1):+.2f} %   soleil au sol : {rendu['FullExterior'][cle]:8.3f}   "
+              f"par l'élément serre : {element:8.3f} ({'dans' if mini <= element <= maxi else 'HORS'}, "
+              f"{100 * (element / valeur - 1):+.2f} %)")
     (sortie / "bestest_serre.json").write_text(json.dumps(rendu, indent=2), encoding="utf-8")
     return 0
 

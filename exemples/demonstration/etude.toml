@@ -20,6 +20,7 @@ longitude = -0.570
 # (l'aéroport, à Mérignac), complétée par NASA POWER. La même année en ville : etude_en_ville.toml.
 climat = ["type", 2022]
 source_de_l_annee_reelle = "station"
+temperature_a_la_station_la_plus_proche = false  # tout à l'aéroport : la ville est dans l'autre étude
 
 [[scenario]]
 nom = "tel quel"

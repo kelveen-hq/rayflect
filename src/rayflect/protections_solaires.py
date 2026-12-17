@@ -18,6 +18,15 @@ Protections mobiles devant la vitre : BSO, avec 4 pilotages.
 
 Limite du moteur : EnergyPlus ne déplace pas une géométrie pendant le calcul. Une protection à 2 positions
 est donc décrite 2 fois, chaque jeu de lames n'existant que pendant sa saison.
+
+LA PROFONDEUR D'UNE CASQUETTE reste celle qu'on donne : elle est jouée telle quelle, jamais corrigée ni refusée au nom
+d'une règle. Pour la choisir, un repère géométrique [D] : la règle de l'ombre à midi au solstice d'été, plein sud,
+profondeur = (hauteur de la baie + au_dessus_m) / tan(90° - latitude + 23,44°), qui met la vitre entière à l'ombre ce
+jour-là à cette heure. Bordeaux (44,84° N), baie de 1,40 m : 0,55 m. Ce n'est pas un optimum : sur un bureau à
+Bordeaux, EnergyPlus donne un bilan chauffage + froid presque plat de 0,40 à 1 m. Une casquette posée sur une baie
+au sud (secteur S) qui dépasse la règle de plus de SEUIL_AU_DELA_DE_LA_REGLE le fait dire au compte rendu, une ligne
+par scénario. `profondeur_m = "regle"` la calcule baie par baie (baies au sud seulement, latitude du lieu connue).
+`au_dessus_m` : la casquette posée plus haut que le linteau ; à 0, la géométrie est celle de Honeybee (overhang).
 """
 
 from __future__ import annotations
@@ -35,6 +44,7 @@ from honeybee_energy.schedule.ruleset import ScheduleRuleset
 import honeybee_energy.lib.scheduletypelimits as limites
 from ladybug.dt import Date
 from ladybug_geometry.geometry2d import Vector2D
+from ladybug_geometry.geometry3d import Vector3D
 
 from rayflect.ponts_thermiques import PLANCHER_INTERMEDIAIRE
 
@@ -49,14 +59,133 @@ def secteur(azimut_deg: float) -> str:
     return SECTEURS[int(((azimut_deg + 22.5) % 360.0) // 45.0)]
 
 
+REGLE = "regle"                         # profondeur_m = "regle" : la règle de l'ombre au solstice, baie par baie
+DECLINAISON_AU_SOLSTICE_DEG = 23.44     # [D] la hauteur du soleil au solstice d'été passe le tropique de ces 23,44°
+SEUIL_AU_DELA_DE_LA_REGLE = 0.25        # [H] au-delà de 25 % de plus que la règle, le compte rendu le dit
+
+
 @dataclass(frozen=True)
 class Casquette:
-    """Un débord horizontal au-dessus de la baie."""
-    profondeur_m: float = 0.8           # [H] environ la moitié de la hauteur d'une baie courante
+    """Un débord horizontal au-dessus de la baie.
+
+    `profondeur_m` : en mètres, jouée telle quelle ; ou "regle", calculée baie par baie (voir le haut du module).
+    `au_dessus_m` : l'écart vertical entre le haut de la baie et la casquette ; 0, elle part du linteau."""
+    profondeur_m: Union[float, str] = 0.8         # [H] environ la moitié de la hauteur d'une baie courante
     inclinaison_deg: float = 0.0        # positif : la casquette penche vers le bas
     orientations: Optional[Tuple[str, ...]] = SUD
     niveaux: Optional[Tuple[int, ...]] = None     # les rangs des niveaux visés ; tous par défaut
     baies: Optional[Tuple[str, ...]] = None       # les noms des baies données visées ([[batiment.baie]])
+    au_dessus_m: float = 0.0                      # [D] à donner : 0, la casquette part du haut de la baie
+
+    def __post_init__(self) -> None:
+        p = self.profondeur_m
+        if isinstance(p, str):
+            if p != REGLE:
+                raise ValueError(f"profondeur_m : « {p} » ; une profondeur en mètres (0.6 par exemple), ou \"{REGLE}\" "
+                                 f"pour la règle de l'ombre à midi au solstice d'été")
+        elif isinstance(p, bool) or not isinstance(p, (int, float)) or not p > 0:
+            raise ValueError(f"profondeur_m : {p!r} ; une profondeur en mètres, plus de 0 (0.6 par exemple), ou "
+                             f"\"{REGLE}\"")
+        a = self.au_dessus_m
+        if isinstance(a, bool) or not isinstance(a, (int, float)) or not a >= 0:
+            raise ValueError(f"au_dessus_m : {a!r} ; l'écart en mètres entre le haut de la baie et la casquette, 0 ou "
+                             f"plus")
+
+
+def hauteur_du_soleil_au_solstice(latitude_deg: float) -> float:
+    """La hauteur du soleil à midi solaire au solstice d'été, en degrés [D]."""
+    return 90.0 - latitude_deg + DECLINAISON_AU_SOLSTICE_DEG
+
+
+def profondeur_selon_la_regle(hauteur_de_baie_m: float, latitude_deg: float, au_dessus_m: float = 0.0) -> float:
+    """La profondeur qui met la vitre entière à l'ombre à midi solaire au solstice d'été, plein sud [D].
+
+    Une règle de pouce géométrique, pas un optimum. Lève ValueError hors de l'hémisphère nord au nord du tropique."""
+    if latitude_deg is None:
+        raise ValueError("la latitude du lieu n'est pas connue")
+    if not DECLINAISON_AU_SOLSTICE_DEG < latitude_deg < 90.0:
+        raise ValueError(f"latitude {latitude_deg:g}° : la règle vaut dans l'hémisphère nord, au nord du tropique "
+                         f"({DECLINAISON_AU_SOLSTICE_DEG:g}°)")
+    return (hauteur_de_baie_m + au_dessus_m) / math.tan(math.radians(hauteur_du_soleil_au_solstice(latitude_deg)))
+
+
+def hauteur_de_baie(baie) -> float:
+    """La hauteur d'une baie, du bas au haut de sa vitre (m)."""
+    hauteurs = [p.z for p in baie.geometry.vertices]
+    return max(hauteurs) - min(hauteurs)
+
+
+def _poser_les_casquettes(baies, protection: Casquette, contexte: Optional[dict]) -> None:
+    """Pose la casquette sur chaque baie, et note pour le compte rendu ce que la règle en dit (voir dire_les_casquettes).
+
+    La profondeur donnée est jouée telle quelle. À `au_dessus_m` = 0, la géométrie est celle de Honeybee (overhang),
+    inchangée ; au-dessus, la même, montée à la verticale : Honeybee n'a pas de décalage vertical pour un débord."""
+    latitude = (contexte or {}).get("latitude")
+    selon_la_regle = protection.profondeur_m == REGLE
+    if selon_la_regle:
+        a_donner = "donner la profondeur en mètres à la place, profondeur_m = 0.6 par exemple"
+        pas_au_sud = [(b.user_data or {}).get("baie") or b.identifier for b in baies if secteur(b.azimuth) != "S"]
+        if pas_au_sud:
+            raise ValueError(f"casquette, profondeur_m = \"{REGLE}\" : « {pas_au_sud[0]} » n'est pas au sud (secteur S) ; "
+                             f"la règle ne vaut que plein sud : viser les baies au sud (orientations = [\"S\"]) ou "
+                             f"{a_donner}")
+        try:
+            profondeur_selon_la_regle(1.0, latitude)
+        except ValueError as erreur:
+            raise ValueError(f"casquette, profondeur_m = \"{REGLE}\" : {erreur} ; {a_donner}") from None
+    notes = contexte.setdefault("casquettes_posees", []) if contexte is not None else []
+    for baie in baies:
+        hauteur = hauteur_de_baie(baie)
+        regle = None
+        if secteur(baie.azimuth) == "S" and latitude is not None:
+            try:
+                regle = profondeur_selon_la_regle(hauteur, latitude, protection.au_dessus_m)
+            except ValueError:
+                regle = None            # hors de la zone de la règle : rien à en dire
+        # Selon la règle, la profondeur jouée est arrondie au centimètre : celle que le compte rendu dit.
+        profondeur = round(regle, 2) if selon_la_regle else protection.profondeur_m
+        ombres = baie.overhang(profondeur, protection.inclinaison_deg)
+        if protection.au_dessus_m:
+            for ombre in ombres or []:
+                ombre.move(Vector3D(0.0, 0.0, protection.au_dessus_m))
+        notes.append({"profondeur_m": profondeur, "selon_la_regle": selon_la_regle, "regle_m": regle,
+                      "hauteur_m": round(hauteur, 2), "au_dessus_m": protection.au_dessus_m, "latitude": latitude})
+
+
+def _m(valeur: float) -> str:
+    return f"{round(valeur, 2):g} m"
+
+
+def dire_les_casquettes(notes: List[dict]) -> List[str]:
+    """Ce que le compte rendu dit des casquettes d'un scénario, d'après les notes de leur pose : au plus 2 lignes, la
+    profondeur retenue selon la règle, et le signalement des casquettes au sud qui la dépassent de plus de 25 %."""
+    lignes = []
+
+    def baies_de(note: dict) -> str:
+        return f"baies de {_m(note['hauteur_m'])}" + (
+            f", casquette {_m(note['au_dessus_m'])} au-dessus" if note["au_dessus_m"] else "")
+
+    retenues = {(n["profondeur_m"], baies_de(n)): n for n in notes if n["selon_la_regle"]}
+    if retenues:
+        latitude = next(iter(retenues.values()))["latitude"]
+        lignes.append(
+            "casquette selon la règle de l'ombre à midi au solstice d'été, plein sud : "
+            + " ; ".join(f"{_m(p)} ({b})" for p, b in sorted(retenues))
+            + f", latitude {latitude:.2f}° [D] ; un repère géométrique, pas un optimum")
+    au_dela = [n for n in notes if not n["selon_la_regle"] and n["regle_m"] is not None
+               and n["profondeur_m"] > (1.0 + SEUIL_AU_DELA_DE_LA_REGLE) * n["regle_m"]]
+    if au_dela:
+        jouees = " et ".join(_m(p) for p in sorted({n["profondeur_m"] for n in au_dela}))
+        regles = sorted({(round(n["regle_m"], 2), baies_de(n)) for n in au_dela})
+        debut = (f"casquette au sud de {jouees}, jouée telle quelle : elle dépasse" if " et " not in jouees
+                 else f"casquettes au sud de {jouees}, jouées telles quelles : elles dépassent")
+        lignes.append(
+            f"{debut} de plus de {SEUIL_AU_DELA_DE_LA_REGLE * 100:g} % la règle de l'ombre à midi au solstice d'été, "
+            f"qui donne " + " ; ".join(f"{_m(r)} ({b})" for r, b in regles)
+            + f", latitude {au_dela[0]['latitude']:.2f}° [D]. Au-delà de la règle, l'ombre gagnée l'été compte de moins "
+              "en moins et le soleil perdu en mi-saison fait monter le chauffage. La règle est un repère, pas un "
+              "optimum : essayer plusieurs profondeurs dans des scénarios")
+    return lignes
 
 
 @dataclass(frozen=True)
@@ -250,7 +379,10 @@ def _une_seule_devant_la_vitre(baies) -> None:
 
 
 def poser(modele, protection, contexte: Optional[dict] = None) -> int:
-    """Pose la protection sur les baies des orientations qu'elle vise. Rend le nombre de baies équipées."""
+    """Pose la protection sur les baies des orientations qu'elle vise. Rend le nombre de baies équipées.
+
+    Une casquette lit contexte["latitude"] pour sa règle, et note sa pose dans contexte["casquettes_posees"], que
+    dire_les_casquettes met en clair une fois le scénario posé."""
     if isinstance(protection, (Balcon, Toit, PhotovoltaiqueEnToiture)):
         return _poser_sur_l_enveloppe(modele, protection, contexte)
     if not isinstance(protection, (Casquette, Joues, LamesHorizontales, LamesVerticales, LamesSaisonnieres,
@@ -271,8 +403,7 @@ def poser(modele, protection, contexte: Optional[dict] = None) -> int:
                          f"joues ou des lames fixes se posent devant une baie de façade. Devant un châssis de toit : "
                          f"bso, lames_pilotees, fermeture ou store_toile")
     if isinstance(protection, Casquette):
-        for baie in baies:
-            baie.overhang(protection.profondeur_m, protection.inclinaison_deg)
+        _poser_les_casquettes(baies, protection, contexte)
     elif isinstance(protection, Joues):
         for baie in baies:
             baie.left_fin(protection.profondeur_m)

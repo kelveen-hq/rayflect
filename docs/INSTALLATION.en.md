@@ -163,35 +163,41 @@ scenarios, depending on the machine). For the "during occupancy only" column, al
 When air-conditioned (`climatisation = true`), the study holds 26 °C at every hour, nights and weekends included, and
 the report says so. The regulatory calculation only cools during occupancy: `[usage_regle] froid_reduit_c = "re2020"`
 raises the setpoint to 30 °C outside occupancy (Th-BCE 2020 method, p. 24). On this study, with shading calculated every
-day, calculated on 10/12/2026 with EnergyPlus 25.2, thermal bridges counted (the default), the cooling need in kWh per
+day, calculated on 16/12/2026 with EnergyPlus 25.2, thermal bridges counted (the default), the cooling need in kWh per
 year:
 
 | Scenario | Cooling at every hour | Cooling during occupancy only | Cooling peak, kW |
 |---|---:|---:|---:|
-| tel quel | 6 988 | 4 459 (−36 %) | 26.4 → 28.8 |
-| casquettes | 5 185 | 3 405 (−34 %) | 24.1 → 25.8 |
-| nuit ouverte | 3 705 | 3 048 (−18 %) | 25.1 → 25.8 |
-| les 2 | 2 913 | 2 458 (−16 %) | 22.9 → 23.5 |
+| tel quel | 6 463 | 4 205 (−35 %) | 26.9 → 28.9 |
+| casquettes | 4 567 | 3 195 (−30 %) | 24.1 → 25.4 |
+| nuit ouverte | 3 625 | 3 015 (−17 %) | 25.2 → 25.9 |
+| les 2 | 2 854 | 2 477 (−13 %) | 22.8 → 23.4 |
 
-Heating is the same in both columns (19 461 kWh as is; 48.6 kW on the base day); the overhangs raise it to 21 513 kWh,
-because they take the sun away in winter. The study as written above (shading every 30 days, no air conditioning) gives
-a slightly different heating: 20 875 kWh as is, 48.9 kW on the base day. The cooling peak rises: a building that has heated
-at night keeps its heat. As is, it falls on 19/7 at 15:00, with 38.3 °C outside.
+Heating is the same in both columns (19 120 kWh as is; 48.6 kW on the base day); the overhangs raise it to 21 272 kWh,
+because they take sun away from November to April. A 1 m overhang is deep for a 1.40 m window: the report says so and
+plays it as given. With 0.55 m, the same study returns 5 057 kWh of cooling at every hour and 20 357 kWh of heating.
+The study as written above (shading every 30 days, no air conditioning) gives a slightly different heating: 20 591 kWh
+as is, 49.0 kW on the base day. The cooling peak rises when cooling runs during occupancy only: a building that has
+heated up at night keeps its heat. As is, it falls on 19/7 at 15:00, with 38.3 °C outside.
+
+The figures published here up to version 0.6.1 (6 988 kWh of cooling and 19 461 of heating as is) dated from before
+0.6.0, when the floor between 2 heated storeys started conducting heat; `planchers_adiabatiques = true` returns them to
+the kWh.
 
 The thermal bridges (166 W/K, 12 % of the losses through the envelope, ψ values of the 3CL taken from dwellings [H])
-raise heating by 19 % and the power on the base day by 9 %; cooling moves by −1 to +5 %. With
-`ponts_thermiques = false`, the same study returns the figures from before 10/12/2026: cooling at every hour 6 886,
-5 066, 3 540 and 2 766 kWh, during occupancy only 4 494, 3 405, 2 974 and 2 390 kWh, heating 16 338 kWh and 44.7 kW on
-the base day as is.
+raise heating by 19 % and the power on the base day by 9 %; cooling rises by 1 to 5 %. With
+`ponts_thermiques = false`, the same study returns: cooling at every hour 6 249, 4 339, 3 454 and 2 709 kWh, during
+occupancy only 4 170, 3 137, 2 939 and 2 409 kWh, heating 16 002 kWh and 44.7 kW on the base day as is.
 
 When air-conditioned, the study keeps the windows closed as long as it is hotter outside than the cooling setpoint of
 the hour: they only let in air cooler than what the air conditioning holds (rayflect.aeration). Before 09/12/2026, they
 opened according to the RE2020 rule alone, up to 3 °C warmer outside than inside [S], with the air conditioning running.
-On this study, without thermal bridges, at every hour, the old rule gave 7 335, 5 515, 5 338 and 4 422 kWh of cooling,
-and a peak of 71.4 kW for the open night (on 13/9 at 11:00): 12.8 m³/s of air at 28.5 °C came in through cross-ventilated
-openings, which the air conditioning cooled and dried. The hours with both windows open and cooling called for go from
-340 to 231 as is, from 452 to 232 for the open night: some remain, when the outside air, cooler than 26 °C, is not enough
-to hold the setpoint. `fenetres_ouvertes_sous_climatisation = true` brings back the old rule.
+On this study, without thermal bridges, at every hour, the old rule gives 6 698, 4 787, 5 312 and 4 496 kWh of cooling,
+and a peak of 71.2 kW for the open night (on 13/9 at 11:00). In detail, counted on 09/12/2026 with the old floor: 12.8
+m³/s of air at 28.5 °C came in through cross-ventilated openings, which the air conditioning cooled and dried. The hours
+with both windows open and cooling called for go from 340 to 231 as is, from 452 to 232 for the open night: some remain,
+when the outside air, cooler than 26 °C, is not enough to hold the setpoint. `fenetres_ouvertes_sous_climatisation =
+true` brings back the old rule.
 
 ## 5. With a real model
 

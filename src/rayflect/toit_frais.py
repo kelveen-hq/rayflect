@@ -1,8 +1,9 @@
 """Le toit frais sur l'année : ce qu'un revêtement de toit gagne l'été, ce qu'il coûte l'hiver, et le net.
 
 Un toit clair renvoie le soleil : moins de chaleur sous le toit l'été, et aussi moins l'hiver, quand ce soleil aidait le
-chauffage. Le compte rendu met les 2 côte à côte, pour chaque scénario qui change le toit (un élément `toit`, ou
-`absorption_du_toit` dans `[scenario.parois]`), face à SA RÉFÉRENCE : le scénario qui a tout pareil sauf le toit (les
+chauffage. Le compte rendu met les 2 côte à côte, pour chaque scénario qui change le toit (un élément `toit` ou
+`toiture_vegetalisee`, ou `absorption_du_toit` dans `[scenario.parois]`), face à SA RÉFÉRENCE : le scénario qui a
+tout pareil sauf le toit (les
 mêmes éléments, les mêmes parois, la même consigne), s'il y en a un ; sinon le premier scénario de l'étude. Ainsi
 « isolé, toit clair » se lit face à « isolé », et « panneaux, toit clair » face à « panneaux » :
 
@@ -34,17 +35,21 @@ PROCHE_DE_ZERO = 0.10           # [H] un net de moins de 10 % du froid évité s
 
 
 def change_le_toit(scenario) -> bool:
-    """Le scénario change-t-il le revêtement du toit ?"""
-    from rayflect import protections_solaires as ps
-
-    return (any(isinstance(e, ps.Toit) for e in scenario.elements)
+    """Le scénario change-t-il le dessus du toit (revêtement, toiture végétalisée) ?"""
+    return (any(isinstance(e, _du_toit()) for e in scenario.elements)
             or (scenario.parois or {}).get("absorption_du_toit") is not None)
 
 
-def _sans_le_toit(scenario) -> tuple:
+def _du_toit() -> tuple:
+    """Les éléments qui changent le dessus du toit."""
     from rayflect import protections_solaires as ps
+    from rayflect.toiture_vegetalisee import ToitureVegetalisee
 
-    return ([e for e in scenario.elements if not isinstance(e, ps.Toit)],
+    return (ps.Toit, ToitureVegetalisee)
+
+
+def _sans_le_toit(scenario) -> tuple:
+    return ([e for e in scenario.elements if not isinstance(e, _du_toit())],
             {k: v for k, v in (scenario.parois or {}).items() if k != "absorption_du_toit"},
             getattr(scenario, "chauffage_c", None))
 

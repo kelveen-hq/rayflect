@@ -21,8 +21,26 @@ Ce qui sort, face à la référence :
   - à côté : le retour carbone (rayflect.carbone) et, si l'installation est décrite (rayflect.systemes), l'écart de
     puissance de générateur requise en kW, jamais converti en euros (aucun prix de machine n'est supposé).
 
+LE PRIX MAXIMAL, SEULEMENT SI L'ÉTUDE DONNE LE RETOUR VISÉ : la question retournée, « jusqu'à quel prix ce scénario
+se rembourse-t-il en N ans ? », sans supposer aucun coût :
+
+    [energie]
+    retour_vise_ans = 20            # N, un nombre d'années, plus de 0 et 100 au plus ; aucun défaut
+
+Pour chaque scénario autre que la référence, avec ou sans [scenario.cout] :
+  - le prix maximal = gain net par an × N, retour simple, sans actualisation ni dérive [D] ; le gain net est la
+    dépense évitée moins l'entretien en plus, compté nul s'il n'est pas donné (et c'est dit) : un entretien baisse
+    ce prix. [scenario.cout] peut alors ne donner que l'entretien (entretien_eur_an sans investissement_eur) ;
+  - avec taux_d_actualisation et derive_du_prix_de_l_energie, le prix maximal actualisé : l'investissement I qui rend
+    nulle la VAN ci-dessus sur N ans, soit la somme sur t de 1 à N de (E × (1 + d)^(t - 1) - M) / (1 + r)^t [D] ;
+    une durée non entière compte ses années entières ;
+  - un gain net nul ou négatif ne donne aucun prix, jamais un prix négatif. Le prix ne compte que l'énergie, pas le
+    confort : un dispositif d'été dans un bâtiment non climatisé n'évite presque aucune dépense, et son prix maximal
+    est bas ou nul même s'il est utile.
+
 DES COÛTS DE RÉFÉRENCE, SEULEMENT SI L'ÉTUDE LES DEMANDE (rayflect.couts_de_reference) : quelques prix publiés par
-l'ADEME, mesure par mesure, chacun avec sa fourchette, sa page, l'année de ses prix et son périmètre. L'étude nomme la
+l'ADEME, le CSTB ou Plante & Cité, mesure par mesure, chacun avec sa nature (quartiles, ou valeur seule), sa page, l'année
+de ses prix (ou « non dit par la source ») et son périmètre. L'étude nomme la
 mesure et donne sa quantité, dans l'unité de la mesure ; investissement_eur, s'il est donné, s'y ajoute (ce que la
 référence ne couvre pas) :
 
@@ -34,14 +52,14 @@ Le retour sort alors en fourchette : bas avec le quartile bas des prix, médian,
 dépense d'énergie évitée est la même aux 3 bornes. Les prix ne sont pas actualisés (aucune des études ne donne de
 coefficient) et le compte rendu le dit, avec la source, l'année des prix, les taxes et le périmètre. Une référence
 relevée sur des logements, demandée pour un autre usage, est acceptée et dite empruntée [H]. Une mesure sans source
-publique (une protection solaire, le toit frais, la végétation, le triple vitrage) est refusée : son coût se donne.
+publique (une protection solaire, une serre, le triple vitrage) est refusée : son coût se donne.
 """
 
 from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from rayflect import couts_de_reference as references
 
@@ -59,6 +77,7 @@ class Cout:
     entretien_eur_an: Optional[float] = None
     duree_de_vie_ans: Optional[float] = None
     prix_de_reference: Tuple[Tuple[str, float], ...] = ()  # (clé de rayflect.couts_de_reference, quantité), demandés
+    investissement_donne: bool = True       # faux : l'entretien seul, lu pour le prix maximal (retour_vise_ans)
 
     def montants(self) -> Dict[str, float]:
         """L'investissement aux 3 bornes : celui donné, plus les coûts de référence demandés."""
@@ -76,8 +95,9 @@ def _nombre(fiche: dict, cle: str, strictement_positif: bool = False) -> Optiona
     return float(valeur)
 
 
-def lire_cout(fiche: Any) -> Cout:
-    """La table [scenario.cout] ; une clé inconnue est refusée, l'investissement est obligatoire."""
+def lire_cout(fiche: Any, entretien_seul: bool = False) -> Cout:
+    """La table [scenario.cout] ; une clé inconnue est refusée, l'investissement est obligatoire, sauf avec
+    `entretien_seul` ([energie] retour_vise_ans donné) : l'entretien seul se lit alors, pour le prix maximal."""
     if not isinstance(fiche, dict):
         raise CoutInvalide("[scenario.cout] est une table : investissement_eur = ..., entretien_eur_an = ..., "
                            "duree_de_vie_ans = ...")
@@ -86,11 +106,16 @@ def lire_cout(fiche: Any) -> Cout:
         raise CoutInvalide(f"clés inconnues : {', '.join(inconnues)} ; connues : {', '.join(CLES_DU_COUT)}")
     demandes = _prix_de_reference(fiche.get("prix_de_reference"))
     investissement = _nombre(fiche, "investissement_eur")
+    entretien = _nombre(fiche, "entretien_eur_an")
+    duree = _nombre(fiche, "duree_de_vie_ans", True)
     if investissement is None and not demandes:
+        if entretien_seul and entretien is not None:
+            return Cout(0.0, entretien, duree, (), investissement_donne=False)
         raise CoutInvalide("investissement_eur manque : le coût de la mesure posée, en euros (0 si elle ne coûte rien) ; "
-                           "ou prix_de_reference = { mesure = quantité } pour un coût de référence publié")
-    return Cout(investissement or 0.0, _nombre(fiche, "entretien_eur_an"), _nombre(fiche, "duree_de_vie_ans", True),
-                demandes)
+                           "ou prix_de_reference = { mesure = quantité } pour un coût de référence publié"
+                           + (" ; l'entretien seul ne se lit qu'avec [energie] retour_vise_ans, pour le prix maximal"
+                              if entretien is not None else ""))
+    return Cout(investissement or 0.0, entretien, duree, demandes)
 
 
 def _prix_de_reference(table: Any) -> Tuple[Tuple[str, float], ...]:
@@ -135,6 +160,27 @@ def depense_par_an(euros_achetes: Optional[float], photovoltaique: Optional[dict
     return depense
 
 
+A_DEMANDER = ("À DEMANDER : la dépense d'énergie manque (table [energie] et prix du kWh) ; sans elle, ni dépense évitée, "
+              "ni délai")
+
+
+def _depenses(noms: Sequence[str], euros: Dict[str, Optional[float]], photovoltaique: Dict[str, dict],
+              capteurs: Dict[str, dict]) -> Dict[str, Optional[float]]:
+    return {nom: depense_par_an(euros.get(nom), photovoltaique.get(nom), capteurs.get(nom)) for nom in noms}
+
+
+def _evitee(depenses: Dict[str, Optional[float]], reference: str, nom: str) -> Optional[float]:
+    """La dépense d'énergie évitée par an face à la référence ; None si l'une des 2 manque."""
+    if depenses[reference] is None or depenses[nom] is None:
+        return None
+    return depenses[reference] - depenses[nom]
+
+
+def _entretien_en_plus(cout: Optional[Cout], cout_ref: Cout) -> float:
+    """L'entretien du scénario moins celui de la référence ; non donné, compté nul."""
+    return ((cout.entretien_eur_an if cout is not None else None) or 0.0) - (cout_ref.entretien_eur_an or 0.0)
+
+
 def retour_simple(investissement_eur: float, gain_net_eur_an: Optional[float]) -> Optional[float]:
     """Les années pour rembourser l'investissement en plus, sans actualisation ; None sans gain."""
     if gain_net_eur_an is None or gain_net_eur_an <= 0:
@@ -161,16 +207,14 @@ def calculer(couts: Dict[str, Optional[Cout]], ordre: Sequence[str], euros: Dict
 
     Avec des coûts de référence demandés (prix_de_reference), le retour s'y donne aussi en fourchette."""
     reference = ordre[0]
-    chiffres = [nom for nom in ordre[1:] if couts.get(nom) is not None]
+    chiffres = [nom for nom in ordre[1:] if couts.get(nom) is not None and couts[nom].investissement_donne]
     if not chiffres:
         return None
     dits: List[str] = []
     cout_ref = couts.get(reference) or Cout(0.0)
-    depenses = {nom: depense_par_an(euros.get(nom), photovoltaique.get(nom), capteurs.get(nom))
-                for nom in [reference] + chiffres}
+    depenses = _depenses([reference] + chiffres, euros, photovoltaique, capteurs)
     if any(euros.get(nom) is None for nom in [reference] + chiffres):
-        dits.append("À DEMANDER : la dépense d'énergie manque (table [energie] et prix du kWh) ; sans elle, ni dépense "
-                    "évitée, ni délai")
+        dits.append(A_DEMANDER)
     if couts.get(reference) is not None:
         dits.append(f"« {reference} » porte un coût : les autres scénarios se comptent en plus ou en moins de lui")
     sans_entretien = [nom for nom in chiffres if couts[nom].entretien_eur_an is None]
@@ -198,9 +242,8 @@ def calculer(couts: Dict[str, Optional[Cout]], ordre: Sequence[str], euros: Dict
     for nom in chiffres:
         cout = couts[nom]
         investissement = cout.investissement_eur - cout_ref.investissement_eur
-        entretien = (cout.entretien_eur_an or 0.0) - (cout_ref.entretien_eur_an or 0.0)
-        evitee = (depenses[reference] - depenses[nom]
-                  if depenses[reference] is not None and depenses[nom] is not None else None)
+        entretien = _entretien_en_plus(cout, cout_ref)
+        evitee = _evitee(depenses, reference, nom)
         gain = evitee - entretien if evitee is not None else None
         delai = retour_simple(investissement, gain)
         if gain is None:
@@ -261,6 +304,75 @@ def calculer(couts: Dict[str, Optional[Cout]], ordre: Sequence[str], euros: Dict
             "scenarios": rendu, "hypotheses": dits}
 
 
+AUCUN_PRIX = "aucun prix : pas d'économie nette"
+CONFORT = ("le prix maximal ne compte que la dépense d'énergie, pas le confort : un dispositif d'été dans un bâtiment "
+           "non climatisé n'évite presque aucune dépense, son prix maximal est bas ou nul même s'il est utile ; son effet "
+           "se lit dans le confort d'été, plus haut")
+
+
+def prix_maximal(couts: Dict[str, Optional[Cout]], ordre: Sequence[str], euros: Dict[str, Optional[float]],
+                 photovoltaique: Dict[str, dict], capteurs: Dict[str, dict], taux: Optional[float],
+                 derive: Optional[float], retour_vise_ans: Optional[float]) -> Optional[dict]:
+    """Jusqu'à quel prix chaque scénario, face au premier, se rembourse en `retour_vise_ans` ; None sans retour visé.
+
+    Avec ou sans [scenario.cout] : prix maximal = gain net par an × N [D] ; actualisé (VAN nulle sur N ans) avec taux
+    et dérive. Un gain net nul ou négatif ne donne aucun prix."""
+    if retour_vise_ans is None or len(ordre) < 2:
+        return None
+    n = float(retour_vise_ans)
+    reference, autres = ordre[0], list(ordre[1:])
+    cout_ref = couts.get(reference) or Cout(0.0)
+    depenses = _depenses([reference] + autres, euros, photovoltaique, capteurs)
+    actualise = taux is not None and derive is not None
+    rendu: Dict[str, dict] = {}
+    for nom in autres:
+        cout = couts.get(nom)
+        entretien = _entretien_en_plus(cout, cout_ref)
+        evitee = _evitee(depenses, reference, nom)
+        gain = evitee - entretien if evitee is not None else None
+        prix = actualise_ = remarque = None
+        if gain is None:
+            remarque = "aucun prix : dépense d'énergie inconnue"
+        elif gain <= 0:
+            remarque = AUCUN_PRIX
+        else:
+            prix = round(gain * n)
+            if actualise and n >= 1:
+                valeur = valeur_actuelle_nette(0.0, evitee, entretien, n, taux, derive)
+                if valeur > 0:
+                    actualise_ = round(valeur)
+                else:
+                    remarque = "aucun prix actualisé : pas d'économie nette une fois actualisée"
+        rendu[nom] = {"depense_evitee_eur_an": round(evitee) if evitee is not None else None,
+                      "entretien_en_plus_eur_an": round(entretien),
+                      "entretien_donne": cout is not None and cout.entretien_eur_an is not None,
+                      "gain_net_eur_an": round(gain) if gain is not None else None,
+                      "prix_maximal_eur": prix, "prix_maximal_actualise_eur": actualise_, "remarque": remarque}
+    dits: List[str] = []
+    if any(euros.get(nom) is None for nom in [reference] + autres):
+        dits.append(A_DEMANDER)
+    dits.append(f"prix maximal : ce qu'un scénario peut coûter de plus que « {reference} » pour se rembourser en {n:g} ans "
+                f"([energie] retour_vise_ans, donné) ; gain net par an × {n:g}, retour simple, sans actualisation ni "
+                f"dérive [D] ; gain net = dépense d'énergie évitée - entretien en plus ; aucun coût n'est supposé")
+    sans_entretien = [nom for nom in autres if not rendu[nom]["entretien_donne"]]
+    if sans_entretien:
+        dits.append("prix maximal, entretien non donné, compté nul : " + ", ".join(f"« {s} »" for s in sans_entretien)
+                    + " ([scenario.cout] entretien_eur_an) ; un entretien en plus baisse ce prix")
+    if cout_ref.entretien_eur_an:
+        dits.append(f"l'entretien de « {reference} » se retranche de celui des autres scénarios")
+    if actualise:
+        dits.append(f"prix maximal actualisé : l'investissement qui rend nulle la valeur actuelle nette sur {n:g} ans, "
+                    f"taux d'actualisation {taux:g}, dérive du prix de l'énergie {derive:g} par an, donnés ; l'entretien "
+                    f"sans dérive, ni valeur résiduelle, ni remplacement, ni aide [D]"
+                    + (f" ; une durée non entière compte ses années entières ({int(n)})" if n != int(n) else ""))
+    else:
+        dits.append("prix maximal actualisé non calculé : Rayflect ne suppose ni taux ni dérive ; donner dans [energie] "
+                    "taux_d_actualisation et derive_du_prix_de_l_energie")
+    dits.append(CONFORT)
+    return {"reference": reference, "retour_vise_ans": n, "taux_d_actualisation": taux,
+            "derive_du_prix_de_l_energie": derive, "scenarios": rendu, "hypotheses": dits}
+
+
 def _demande(cle: str, quantite: float, usage: Optional[str]) -> dict:
     """Un coût de référence demandé, tel que resultats.json le rend : la mesure, sa quantité, son prix, sa source."""
     ref = references.REFERENCES[cle]
@@ -281,21 +393,28 @@ def _dits_des_references(demandes: List[Tuple[str, float]], usage: Optional[str]
         ref = references.REFERENCES[cle]
         if cle not in vues:
             vues.append(cle)
-            prix = (f"{ref.median:g} € par {ref.unite}, une seule valeur" if ref.une_seule_valeur else
+            prix = (f"{ref.median:g} € par {ref.unite}, une seule valeur"
+                    + (f" ({ref.lecture})" if ref.lecture else "") if ref.une_seule_valeur else
                     f"{ref.bas:g} / {ref.median:g} / {ref.haut:g} € par {ref.unite} (quartile bas, médiane, quartile haut)")
             mots = [m for m in (references.emprunt(ref, usage),) if m]
-            dits.append(f"coût de référence « {ref.mesure} » : {prix} {ref.marque} ; prix de {ref.annee_des_prix}, "
-                        f"{ref.taxes} ; périmètre : {ref.perimetre} ; {ref.source}, {ref.ou}"
+            dits.append(f"coût de référence « {ref.mesure} » : {prix} {ref.marque} ; "
+                        + (f"prix de {ref.annee_des_prix}" if ref.annee_des_prix is not None
+                           else "année des prix non dite par la source")
+                        + f", {ref.taxes} ; périmètre : {ref.perimetre} ; {ref.source}, {ref.ou}"
                         + "".join(f" ; {m}" for m in mots))
         dehors = references.hors_classe(ref, quantite)
         if dehors:
             dits.append(f"« {ref.mesure} » : {dehors}")
-    annees = sorted({references.REFERENCES[c].annee_des_prix for c in vues})
-    dits.append(f"prix de référence NON ACTUALISÉS : ceux de {' et de '.join(str(a) for a in annees)}, face aux prix de "
+    annees = sorted({references.REFERENCES[c].annee_des_prix for c in vues} - {None})
+    sans_annee = [references.REFERENCES[c].mesure for c in vues if references.REFERENCES[c].annee_des_prix is None]
+    dits.append(f"prix de référence NON ACTUALISÉS : ceux de {' et de '.join(str(a) for a in annees) or 'aucune année dite'}"
+                + (f" ; année non dite par la source pour {', '.join(sans_annee)}, jamais supposée" if sans_annee else "")
+                + ", face aux prix de "
                 "l'énergie de l'étude (rayflect.energie : leur date et leurs taxes sont dites plus haut) ; aucune "
                 "des études citées ne donne de coefficient pour les porter à une autre année, et Rayflect n'en suppose "
                 "aucun ; ce sont des citations, pas un devis")
-    taxes = {references.REFERENCES[c].taxes.split()[0] for c in vues}
+    taxes = {references.REFERENCES[c].taxes.split()[0] if references.REFERENCES[c].taxes.startswith(("HT", "TTC"))
+             else "taxes non dites" for c in vues}
     donnes = any(c is not None and c.investissement_eur > 0 for c in couts)
     if len(taxes) > 1 or donnes:
         dits.append("taxes mêlées : " + ", ".join(sorted(taxes)) + (" et investissement_eur donné (taxes non dites)"
@@ -307,23 +426,38 @@ def _dits_des_references(demandes: List[Tuple[str, float]], usage: Optional[str]
     return dits
 
 
-def dire(rendu: Optional[dict], en_tetes: Dict[str, str]) -> List[str]:
-    """Le compte rendu : le retour en euros et le retour carbone côte à côte, un scénario par colonne."""
-    if not rendu:
+def dire(rendu: Optional[dict], en_tetes: Dict[str, str], prix: Optional[dict] = None) -> List[str]:
+    """Le compte rendu : le retour en euros et le retour carbone côte à côte, un scénario par colonne ; avec le
+    prix maximal (`prix_maximal`), ses lignes dans le même tableau, chaque scénario autre que la référence en colonne."""
+    if not rendu and not prix:
         return []
-    noms = list(rendu["scenarios"])
-    par = rendu["scenarios"]
+    par = rendu["scenarios"] if rendu else {}
+    plafonds = prix["scenarios"] if prix else {}
+    noms = list(plafonds) if prix else list(par)
+
+    def valeur(n: str, cle: str):
+        v = (par.get(n) or {}).get(cle)
+        return (plafonds.get(n) or {}).get(cle) if v is None else v
 
     def ligne(titre: str, cle: str) -> str:
-        valeurs = [par[n].get(cle) for n in noms]
+        valeurs = [valeur(n, cle) for n in noms]
         return f"{titre:<40}" + "".join(f"{'' if v is None else v:>15}" for v in valeurs)
 
-    fourchettes = any(par[n].get("fourchette") for n in noms)
+    if not rendu:
+        lignes = ["", f"Prix maximal pour un retour en {prix['retour_vise_ans']:g} ans, face à « {prix['reference']} » "
+                      "(aucun coût donné par l'étude)",
+                  f"{'':<40}" + "".join(f"{en_tetes.get(n, n):>15}" for n in noms),
+                  ligne("entretien en plus, € par an", "entretien_en_plus_eur_an"),
+                  ligne("dépense d'énergie évitée, € par an", "depense_evitee_eur_an"),
+                  ligne("gain net, € par an", "gain_net_eur_an")]
+        return lignes + _dire_le_prix(prix, noms, ligne, [])
+
+    fourchettes = any((par.get(n) or {}).get("fourchette") for n in noms)
 
     def bornes(titre: str, cle: str) -> str:
         valeurs = []
         for n in noms:
-            f = (par[n].get("fourchette") or {}).get(cle)
+            f = ((par.get(n) or {}).get("fourchette") or {}).get(cle)
             valeurs.append("" if not f or f["bas"] is None and f["haut"] is None else
                            f"{'' if f['bas'] is None else f['bas']} à {'' if f['haut'] is None else f['haut']}")
         return f"{titre:<40}" + "".join(f"{v:>15}" for v in valeurs)
@@ -341,16 +475,38 @@ def dire(rendu: Optional[dict], en_tetes: Dict[str, str]) -> List[str]:
         lignes[4:4] = [bornes("  fourchette, bas à haut, €", "investissement_eur")]
         lignes.insert(lignes.index(ligne("retour simple, ans", "retour_simple_ans")) + 1,
                       bornes("  fourchette, bas à haut, ans", "retour_simple_ans"))
-    if any(par[n].get("valeur_actuelle_nette_eur") is not None for n in noms):
+    if any(valeur(n, "valeur_actuelle_nette_eur") is not None for n in noms):
         lignes += [ligne("durée de vie, ans", "duree_de_vie_ans"),
                    ligne("valeur actuelle nette, €", "valeur_actuelle_nette_eur")]
         if fourchettes:
             lignes.append(bornes("  fourchette, bas à haut, €", "valeur_actuelle_nette_eur"))
-    if any(par[n].get("ecart_puissance_requise_kw") for n in noms):
+    if any(valeur(n, "ecart_puissance_requise_kw") for n in noms):
         lignes.append(ligne("puissance de générateur requise, écart kW", "ecart_puissance_requise_kw"))
+    if prix:
+        return lignes + _dire_le_prix(prix, noms, ligne, [(n, par[n]) for n in noms if n in par],
+                                      rendu["hypotheses"])
     for n in noms:
         if par[n].get("remarque"):
             sans = "pas de retour simple : " if par[n].get("retour_simple_ans") is None else ""
             lignes.append(f"  - « {n} » : {sans}{par[n]['remarque']}")
     lignes += [f"  - {d}" for d in rendu["hypotheses"]]
+    return lignes
+
+
+def _dire_le_prix(prix: dict, noms: List[str], ligne: Callable[[str, str], str], retours: List[Tuple[str, dict]],
+                  dits_du_retour: Sequence[str] = ()) -> List[str]:
+    """Les lignes du prix maximal dans le tableau du retour, puis les remarques du retour et du prix, puis leurs
+    hypothèses, sans redire ce que le retour a déjà dit."""
+    n = prix["retour_vise_ans"]
+    lignes = [ligne(f"prix maximal en {n:g} ans, simple, €", "prix_maximal_eur")]
+    if prix["taux_d_actualisation"] is not None and prix["derive_du_prix_de_l_energie"] is not None:
+        lignes.append(ligne(f"prix maximal en {n:g} ans, actualisé, €", "prix_maximal_actualise_eur"))
+    for nom, retour in retours:
+        if retour.get("remarque"):
+            sans = "pas de retour simple : " if retour.get("retour_simple_ans") is None else ""
+            lignes.append(f"  - « {nom} » : {sans}{retour['remarque']}")
+    lignes += [f"  - « {nom} » : {prix['scenarios'][nom]['remarque']}" for nom in noms
+               if prix["scenarios"][nom]["remarque"]]
+    lignes += [f"  - {d}" for d in dits_du_retour]
+    lignes += [f"  - {d}" for d in prix["hypotheses"] if d not in dits_du_retour]
     return lignes

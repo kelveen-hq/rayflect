@@ -29,21 +29,19 @@ près de 8 pour l'est-ouest et ses 26 pans. Chaque scénario photovoltaïque éc
 
 ## Ce qu'elle rend
 
-Les chiffres de cet exemple datent d'avant le 10/12/2026, quand Rayflect ne comptait pas les ponts thermiques ; ils ne
-sont pas rejoués. Pour les retrouver, écrire `ponts_thermiques = false` en tête de l'étude ; sans cette ligne, les
-ponts sont comptés et les besoins changent (rayflect.ponts_thermiques).
-
-Calculé le 07/12/2026, EnergyPlus 25.2, ombres chaque jour. Production après l'onduleur ; consommation : les
+Calculé le 17/12/2026 avec la 0.6.2, EnergyPlus 25.2, ombres chaque jour. Les chiffres publiés ici jusqu'à la 0.6.1
+(780 °C.h tel quel) dataient d'avant les ponts thermiques et le plancher entre niveaux qui conduit ; la production n'a
+pas bougé. Production après l'onduleur ; consommation : les
 équipements des bureaux seuls (voir plus bas) ; sans batterie. Degrés-heures et heures au-dessus de 26 °C : le dernier
 niveau, sous le toit.
 
 | Scénario | kWc | Production, kWh | kWh par kWc | Consommé sur place, kWh | Surplus, kWh | Autoconsommation | Autoproduction | Degrés-heures (°C.h) | Heures > 26 °C | Chauffage, kWh |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| tel quel | | | | | | | | 780 | 623 | 17 409 |
-| à plat | 32,4 | 34 058 | 1 051 | 15 714 | 18 345 | 46 % | 65 % | 544 | 532 | 17 370 |
-| sud 30° | 31,3 | 38 693 | 1 235 | 16 246 | 22 447 | 42 % | 67 % | 536 | 536 | 18 156 |
-| sud 30°, serré | 52,2 | 59 903 | 1 148 | 17 787 | 42 116 | 30 % | 74 % | 382 | 474 | 18 021 |
-| est-ouest 10° | 51,5 | 53 860 | 1 046 | 17 583 | 36 277 | 33 % | 73 % | 418 | 488 | 17 407 |
+| tel quel | | | | | | | | 511 | 494 | 20 559 |
+| à plat | 32,4 | 34 058 | 1 051 | 15 714 | 18 345 | 46 % | 65 % | 399 | 441 | 20 495 |
+| sud 30° | 31,3 | 38 693 | 1 235 | 16 246 | 22 447 | 42 % | 67 % | 393 | 438 | 21 220 |
+| sud 30°, serré | 52,2 | 59 903 | 1 148 | 17 787 | 42 116 | 30 % | 74 % | 311 | 397 | 21 058 |
+| est-ouest 10° | 51,5 | 53 860 | 1 046 | 17 583 | 36 277 | 33 % | 73 % | 332 | 409 | 20 501 |
 
 L'autoconsommation est la part de la production consommée sur place ; l'autoproduction, la part de la consommation
 couverte par la production. La consommation comptée vaut 24 169 kWh par an dans les 4 cas.
@@ -64,9 +62,9 @@ en décembre à 83 % en juillet.
   1 541 kWh de plus, et envoie 19 669 kWh de plus sur le réseau.
 - **L'est-ouest étale la production**, mais sur ces bureaux il ne fait pas mieux que le sud serré : autoconsommation
   33 % contre 30 %, pour 6 043 kWh produits de moins.
-- **Les panneaux ombrent le toit** : les degrés-heures du dernier niveau baissent de 780 à 544 avec la nappe, à 382 avec
-  les rangées serrées. Ils ombrent aussi le toit l'hiver : le chauffage monte jusqu'à +747 kWh (+4 %) avec les
-  rangées au sud ; la nappe, posée à plat au-dessus du toit, le laisse presque inchangé (−39 kWh). Les 2 poses
+- **Les panneaux ombrent le toit** : les degrés-heures du dernier niveau baissent de 511 à 399 avec la nappe, à 311 avec
+  les rangées serrées. Ils ombrent aussi le toit l'hiver : le chauffage monte jusqu'à +661 kWh (+3 %) avec les
+  rangées au sud ; la nappe, posée à plat au-dessus du toit, le laisse presque inchangé (−64 kWh). Les 2 poses
   masquent autant le ciel froid (l'échange infrarouge du toit avec le ciel baisse de 50 % sous la nappe, de 43 % sous
   les rangées), mais le soleil bas de l'hiver allonge l'ombre des rangées : de novembre à mars, le toit absorbe 62 % de
   soleil en moins sous les rangées, 50 % sous la nappe (bilan de sa face extérieure, recalculé le 07/12/2026 ; voir

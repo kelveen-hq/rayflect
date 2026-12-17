@@ -10,11 +10,13 @@ prix_de_reference = { isolation_murs_par_l_exterieur_m2 = 174, isolation_combles
 investissement_eur = 3000      # facultatif : ce que la référence ne couvre pas s'y ajoute
 ```
 
-Le retour sort alors en fourchette (quartile bas, médiane, quartile haut des prix), et le compte rendu dit, pour
+Le retour sort alors en fourchette (quartile bas, médiane, quartile haut des prix ; une valeur seule ne s'élargit pas), et le compte rendu dit, pour
 chaque prix, la source, son tableau et sa page, l'année des prix, les taxes et le périmètre. Les prix ne sont pas
 actualisés. Les mesures connues, leurs valeurs et leurs sources sont dans [docs/DONNEES.md](../../docs/DONNEES.md) ;
-une mesure sans source publique (une protection solaire, le toit frais, la végétation, le triple vitrage) est refusée
-et son coût demandé.
+une mesure sans source publique (casquette, brise-soleil orientable, store, volet roulant, serre ou véranda, triple
+vitrage) est refusée et son coût demandé (recherche refaite le 16/12/2026). La végétation (mur, toiture extensive, arbre)
+et le toit clair ont depuis un prix à une seule valeur, avec l'année et les taxes dites « non dit par la source » quand
+elles ne le sont pas ; le toit clair est un prix de fournisseur repris par un rapport public.
 
 ## Le bâtiment
 

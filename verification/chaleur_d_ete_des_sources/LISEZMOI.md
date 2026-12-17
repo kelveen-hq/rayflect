@@ -162,7 +162,8 @@ L'exemple `exemples/volets_roulants/etude.toml` (un petit collectif de 2 niveaux
 Strasbourg (48,5734, 7,7521), `climat = 2022`, joué 2 fois : `source_de_l_annee_reelle = "open_meteo"` puis
 `"station"`. Puis le même, climatisé (`climatisation = true`), scénario « volets ouverts » seul, pour le froid.
 EnergyPlus 25.2, ombres tous les 30 jours. Les 4 études ont abouti sans erreur : c'est le 1er essai de bout en bout de
-la source « station », qui a retenu Strasbourg-Entzheim à 8,6 km et écarté Strasbourg-Botanique, sans rayonnement [M].
+la source « station », qui a retenu Strasbourg-Entzheim à 8,6 km et écarté Strasbourg-Botanique, sans rayonnement [M]. Depuis le 16/12/2026, la température vient par défaut de la station la
+plus proche : pour rejouer ce tableau, ajouter `temperature_a_la_station_la_plus_proche = false` à `[lieu]`.
 
 | Résultat (niveau 1, le plus chaud) | Open-Meteo | Station | Écart |
 |---|---|---|---|

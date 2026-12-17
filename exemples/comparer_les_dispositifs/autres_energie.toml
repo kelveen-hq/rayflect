@@ -1,0 +1,56 @@
+usage = "bureau"
+periode = "1975_1988"
+climatisation = true
+ombres_tous_les_n_jours = 1
+
+[lieu]
+latitude = 44.841
+longitude = -0.570
+
+[batiment]
+longueur_m = 30.0
+largeur_m = 12.0
+niveaux = 2
+hauteur_d_etage_m = 3.0
+vitrage_m2 = { S = 60.0, N = 40.0 }
+
+[energie]
+chauffage = "gaz"                   # rendements [H] et prix Eurostat : voir le compte rendu
+retour_vise_ans = 20                # le prix maximal pour se rembourser en 20 ans ; aucun coût supposé
+
+[usage_regle]
+froid_reduit_c = "re2020"           # 26 °C en occupation, 30 °C hors occupation
+
+[[scenario]]
+nom = "tel quel"
+
+[[scenario]]
+nom = "toiture végétalisée, pluie"
+[[scenario.element]]
+type = "toiture_vegetalisee"
+eau = "pluie"                         # les normales de Bordeaux-Mérignac, 1991-2020 (Météo-France)
+pluie_mm_par_mois = [86.9, 66.9, 63.3, 75.6, 71.1, 70.4, 48.6, 56.7, 81.2, 83.3, 114.5, 106.4]
+
+[[scenario]]
+nom = "toiture végétalisée, arrosée"
+[[scenario.element]]
+type = "toiture_vegetalisee"
+eau = "arrosee"
+pluie_mm_par_mois = [86.9, 66.9, 63.3, 75.6, 71.1, 70.4, 48.6, 56.7, 81.2, 83.3, 114.5, 106.4]
+
+[[scenario]]
+nom = "serre ouverte au sud"
+[[scenario.element]]
+type = "serre"                        # devant le rez-de-chaussée, ouverte dès 26 °C toute l'année
+orientation = "S"
+profondeur_m = 2.0
+ouverture_c = 26.0
+
+[[scenario]]
+nom = "serre ouverte et ombrée"
+[[scenario.element]]
+type = "serre"                        # devant le rez-de-chaussée, ouverte dès 26 °C toute l'année
+orientation = "S"
+profondeur_m = 2.0
+ouverture_c = 26.0
+store_d_ete = true

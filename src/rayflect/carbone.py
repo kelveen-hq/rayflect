@@ -119,12 +119,15 @@ PAR_DEFAUT = {"casquette": "aluminium", "joues": "aluminium", "lames_horizontale
 NON_CHIFFRES = {"arbre": "une plantation", "grimpante": "une plantation", "toit": "un revêtement de toit",
                 "teinte": "une peinture de façade",
                 "mur_vegetal": "les modules, leur substrat et leur arrosage : donner carbone_kg, d'après la FDES du fabricant",
+                "toiture_vegetalisee": "le substrat, le drainage, le filtre et les plantes : donner carbone_kg, d'après "
+                                       "une FDES",
                 "ouvrants": "aucun matériau ajouté", "ventilation": "une machine", "mur_trombe": "le mur Trombe",
                 "sondes": "les sondes", "apport_horaire": "un apport calculé ailleurs",
                 "consigne_horaire": "un réglage du thermostat : rien d'ajouté",
                 "capteur_solaire_a_air": "la tôle, la lame d'air et le ventilateur : donner carbone_kg, d'après une FDES",
                 "fermeture": "une fermeture que le bâtiment a déjà : rien d'ajouté",
-                "store_toile": "la toile et son mécanisme : donner carbone_kg, d'après une FDES"}
+                "store_toile": "la toile et son mécanisme : donner carbone_kg, d'après une FDES",
+                "serre": "le vitrage, l'ossature et le sol de la serre : donner carbone_kg, d'après une FDES"}
 
 
 @dataclass(frozen=True)

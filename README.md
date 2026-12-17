@@ -54,7 +54,7 @@ Avec une maquette IFC : `rayflect releve batiment.ifc` dit ce qui a été lu et 
 - **Protections solaires** : casquettes, joues, lames fixes, saisonnières ou pilotées, brise-soleil orientables
   manœuvrés par des occupants, balcons, stores en toile ; et les fermetures que le bâtiment a déjà.
 - **Végétation** : arbres, pergolas, plantes grimpantes, murs végétalisés, avec une plantation âge par âge.
-- **Enveloppe** : vitrage, parois, ponts thermiques de la 3CL-DPE 2021, toit frais, mur Trombe.
+- **Enveloppe** : vitrage, parois, ponts thermiques de la 3CL-DPE 2021, toit frais, mur Trombe, serre accolée, toiture végétalisée.
 - **Air** : fenêtres qu'on ouvre, ventilation mécanique et de nuit, capteur solaire à air en façade.
 - **Énergie** : photovoltaïque heure par heure, systèmes de chauffage et de froid, sondes géothermiques.
 - **Ce qu'on lit** : degrés-heures d'inconfort, besoins de chauffage et de froid, d'où vient la chaleur et où elle
@@ -92,14 +92,15 @@ est supposé, comme la place des fenêtres dans le mur, marquée `[H]`.
   absolus comme un ordre de grandeur, et comparer les scénarios entre eux.
 - **Ses années réelles par défaut sous-estiment la chaleur d'été.** Les années d'Open-Meteo donnent 0,56 à 0,98 fois
   les degrés-heures au-dessus de 26 °C de la station Météo-France voisine (8 villes, 2020 à 2024), surtout l'après-midi ;
-  à Strasbourg en 2022, l'inconfort d'été sort 38 % plus haut sous la station, le classement des scénarios restant le
+  à Strasbourg en 2022, l'inconfort d'été sort 38 % plus haut sous la station de l'aéroport, le classement des scénarios restant le
   même. Pour le confort d'été, la source `station` est conseillée quand une station est à moins de 25 km. L'îlot de
-  chaleur, environ +1 °C les nuits d'été en centre-ville, n'est pas corrigé par défaut :
+  chaleur, environ +1 °C les nuits d'été en centre-ville, n'est pas calculé ; avec cette source, la température vient
+  par défaut de la station la plus proche, souvent en centre-ville, parfois dans un parc :
   [verification/chaleur_d_ete_des_sources](verification/chaleur_d_ete_des_sources/LISEZMOI.md),
   [verification/ilot_de_chaleur](verification/ilot_de_chaleur/LISEZMOI.md).
 - **Il ne suppose aucun coût.** Sans coût saisi dans l'étude, aucun retour en euros ne sort. Des coûts de référence
-  publiés par l'ADEME (isolation, fenêtres, ventilation, pompes à chaleur, photovoltaïque ; prix de 2018 ou de 2022,
-  non actualisés) existent à la demande, mesure par mesure, et rendent alors le retour en fourchette ; jamais en
+  publiés (ADEME, CSTB, Plante & Cité : isolation, fenêtres, ventilation, pompes à chaleur, photovoltaïque, végétation,
+  toit clair ; prix non actualisés) existent à la demande, mesure par mesure, et rendent alors le retour en fourchette ; jamais en
   silence, et aucun pour les protections solaires, faute de source publique : [exemples/couts_de_reference](exemples/couts_de_reference/LISEZMOI.md).
 - **Il a des trous connus** : pas de lumière point par point, ni de murs-rideaux ou de fenêtres de toit dans les
   maquettes ; la liste : [docs/CONTENU.md](docs/CONTENU.md#ce-qui-ny-est-pas-encore), [feuille de route](docs/FEUILLE_DE_ROUTE.md).
@@ -117,8 +118,8 @@ Eurostat, Open-Meteo, Météo-France, NASA POWER, Base Empreinte de l'ADEME), le
 hors du dépôt. Les données d'Open-Meteo, utilisées par défaut pour les années réelles, et toujours pour l'été le plus
 chaud et le climat de 2040, sont gratuites pour un usage non commercial seulement ; une année réelle peut aussi venir
 de la station Météo-France la plus proche et de NASA POWER, sans compte (`source_de_l_annee_reelle = "station"`), et
-prendre en option la température d'une station plus proche, souvent celle du centre-ville
-(`temperature_a_la_station_la_plus_proche = true`). Le tableau complet, les licences et les choix de calendrier sont dans [docs/DONNEES.md](docs/DONNEES.md).
+prend alors par défaut la température de la station la plus proche, souvent celle du centre-ville
+(`temperature_a_la_station_la_plus_proche = false` la retire). Le tableau complet, les licences et les choix de calendrier sont dans [docs/DONNEES.md](docs/DONNEES.md).
 
 ## Participer
 

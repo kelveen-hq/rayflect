@@ -30,7 +30,8 @@ calculé heure par heure ou par la méthode 3CL-DPE 2021, scénario par scénari
 
 CE QUE CE MODULE NE FAIT PAS : chiffrer ce que coûte une protection ou une installation. Le retour sur
 investissement se compte dans rayflect.rentabilite, sur les coûts que l'étude donne ([scenario.cout]) ; le taux
-d'actualisation et la dérive du prix de l'énergie se donnent ici, aucun n'est supposé.
+d'actualisation, la dérive du prix de l'énergie et le retour visé (retour_vise_ans, pour le prix maximal) se donnent
+ici, aucun n'est supposé.
 """
 
 from __future__ import annotations
@@ -115,6 +116,7 @@ class Energie:
     installation: Optional[Any] = None                      # [energie.installation] : rayflect.systemes.Installation
     taux_d_actualisation: Optional[float] = None            # à donner, fraction par an (rayflect.rentabilite)
     derive_du_prix_de_l_energie: Optional[float] = None     # à donner, fraction par an (rayflect.rentabilite)
+    retour_vise_ans: Optional[float] = None                 # à donner : le prix maximal pour ce retour (rayflect.rentabilite)
 
     def __post_init__(self):
         if self.chauffage not in SYSTEMES_DE_CHAUFFAGE and self.chauffage not in systemes.GENERATEURS:
@@ -147,6 +149,10 @@ class Energie:
                                        or not -0.5 < valeur < 0.5 or (nom == "taux_d_actualisation" and valeur < 0)):
                 raise EnergieInvalide(f"{nom} : {valeur} n'est pas une valeur possible ; une fraction par an, 0.04 pour "
                                       f"4 %")
+        vise = self.retour_vise_ans
+        if vise is not None and (isinstance(vise, bool) or not isinstance(vise, (int, float)) or not 0 < vise <= 100):
+            raise EnergieInvalide(f"retour_vise_ans : {vise!r} n'est pas une valeur possible ; un nombre d'années, plus "
+                                  f"de 0 et 100 au plus, 20 pour un retour en 20 ans")
 
     @property
     def climatiseur(self) -> Optional[str]:

@@ -81,8 +81,12 @@ def test_une_valeur_seule_ne_s_elargit_pas_et_l_extrapolation_est_dite():
 
 
 def test_une_mesure_sans_source_est_refusee_et_le_cout_demande():
-    for cle in ("bso", "volets_roulants", "toit_frais", "vegetation", "triple_vitrage", "casquette"):
-        with pytest.raises(rentabilite.CoutInvalide, match="aucune source publique n'a été trouvée.*investissement_eur"):
+    for cle in ("bso", "volets_roulants", "store_toile", "serre", "triple_vitrage", "casquette"):
+        with pytest.raises(rentabilite.CoutInvalide,
+                           match="aucune source publique n'a été trouvée.*refaite le 16/12/2026.*investissement_eur"):
+            rentabilite.lire_cout({"prix_de_reference": {cle: 10}})
+    for cle in ("pergola", "ventilateur", "mur_trombe", "film_solaire"):      # lus, mais pas repris : refusés aussi
+        with pytest.raises(rentabilite.CoutInvalide, match="mesure inconnue"):
             rentabilite.lire_cout({"prix_de_reference": {cle: 10}})
     with pytest.raises(rentabilite.CoutInvalide, match="mesure inconnue"):
         rentabilite.lire_cout({"prix_de_reference": {"isolation_murs": 10}})
@@ -166,3 +170,62 @@ def test_le_fichier_d_etude_les_lit_et_les_refuse(tmp_path):
                        '[scenario.cout]\nprix_de_reference = { bso = 40 }\n', encoding="utf-8")
     with pytest.raises(etude.EtudeInvalide, match="scénario « bso », \\[scenario.cout\\].*aucune source publique"):
         etude.lire(fichier)
+
+
+# Relu le 16/12/2026 dans les PDF : (valeur seule, année des prix ou None, début des taxes, début de la source, page).
+VALEURS_SEULES = {
+    "mur_vegetalise_m2": (700, None, "HT", "Plante & Cité", "p. 3"),                    # « de l'ordre de 700 € HT/m² »
+    "toiture_vegetalisee_extensive_m2": (60, None, "non dit par la source", "ADEME", "p. 35"),
+    "arbre_plante_espace_urbain": (1000, None, "non dit par la source", "ADEME", "p. 31"),
+    "toit_clair_entree_de_gamme_m2": (20, None, "HT", "CSTB", "p. 71"),                 # durée de vie 5 ans
+    "toit_clair_moyenne_gamme_m2": (25, None, "HT", "CSTB", "p. 71"),                   # 8 ans
+    "toit_clair_haut_de_gamme_m2": (35, None, "HT", "CSTB", "p. 71"),                   # 20 ans, jugée excessive
+}
+
+
+@pytest.mark.parametrize("cle", sorted(VALEURS_SEULES))
+def test_la_vegetation_et_le_toit_clair_sont_des_valeurs_seules_sans_annee_supposee(cle):
+    valeur, annee, taxes, source, page = VALEURS_SEULES[cle]
+    lue = ref.REFERENCES[cle]
+    assert (lue.bas, lue.median, lue.haut, lue.annee_des_prix) == (valeur, valeur, valeur, annee)
+    assert lue.une_seule_valeur and lue.lecture and lue.marque == "[S]" and not lue.logement
+    assert lue.taxes.startswith(taxes) and "[S]" in lue.taxes and lue.source.startswith(source) and page in lue.ou
+    assert "non dit par la source" in lue.perimetre
+    cout = rentabilite.lire_cout({"prix_de_reference": {cle: 10}})
+    rendu = _calculer({"rénové": cout}, usage="bureau")
+    f = rendu["scenarios"]["rénové"]["fourchette"]["investissement_eur"]
+    assert f == {"bas": 10 * valeur, "median": 10 * valeur, "haut": 10 * valeur}
+    demande = rendu["scenarios"]["rénové"]["prix_de_reference"][0]
+    assert demande["annee_des_prix"] is None and demande["emprunt"] is None
+    schema = resultats.lire_le_schema()
+    erreurs = []
+    resultats._controler(rendu, schema["properties"]["rentabilite"], schema, "rentabilite", erreurs)
+    assert erreurs == []
+    texte = "\n".join(rendu["hypotheses"])
+    assert "une seule valeur" in texte and "année des prix non dite par la source" in texte
+    assert "quartile bas, médiane" not in texte and "aucune année dite" in texte
+
+
+def test_le_toit_clair_dit_que_c_est_un_prix_de_fournisseur_sans_le_nommer():
+    for cle in ("toit_clair_entree_de_gamme_m2", "toit_clair_moyenne_gamme_m2", "toit_clair_haut_de_gamme_m2"):
+        lue = ref.REFERENCES[cle]
+        assert "PRIX DE FOURNISSEUR" in lue.perimetre and "COVALBA" not in lue.perimetre + lue.source + lue.ou
+    assert "20 ans" in ref.REFERENCES["toit_clair_haut_de_gamme_m2"].perimetre
+    assert "excessive" in ref.REFERENCES["toit_clair_haut_de_gamme_m2"].ou
+    assert "5 ans" in ref.REFERENCES["toit_clair_entree_de_gamme_m2"].perimetre
+
+
+def test_l_entretien_lu_du_mur_vegetalise_n_est_pas_ajoute():
+    lue = ref.REFERENCES["mur_vegetalise_m2"]
+    assert "60 € HT/m² par an" in lue.ou and "N'EST PAS AJOUTÉ" in lue.ou
+    rendu = _calculer({"rénové": rentabilite.lire_cout({"prix_de_reference": {"mur_vegetalise_m2": 20}})})
+    assert rendu["scenarios"]["rénové"]["entretien_en_plus_eur_an"] == 0
+
+
+def test_une_annee_non_dite_doit_etre_dite_et_les_taxes_non_dites_se_melent_en_le_disant():
+    sans = ref.Reference("essai", "m²", 1, 1, 1, "[S]", "p. 1", None, "HT [S]", "[S] logement", "ADEME", False)
+    with pytest.raises(ValueError, match="année des prix absente"):
+        ref.controler_les_marques({"essai": sans})
+    cout = rentabilite.lire_cout({"prix_de_reference": {"mur_vegetalise_m2": 5, "arbre_plante_espace_urbain": 2}})
+    texte = "\n".join(_calculer({"rénové": cout})["hypotheses"])
+    assert "taxes mêlées : HT, taxes non dites" in texte

@@ -1,0 +1,87 @@
+usage = "bureau"
+periode = "1975_1988"
+ombres_tous_les_n_jours = 1
+
+[lieu]
+latitude = 44.841
+longitude = -0.570
+
+[batiment]
+longueur_m = 30.0
+largeur_m = 12.0
+niveaux = 2
+hauteur_d_etage_m = 3.0
+vitrage_m2 = { S = 60.0, N = 40.0 }
+
+[energie]
+chauffage = "gaz"                   # rendements [H] et prix Eurostat : voir le compte rendu
+
+[[scenario]]
+nom = "tel quel"
+
+[[scenario]]
+nom = "casquette au sud"
+[[scenario.element]]
+type = "casquette"
+profondeur_m = "regle"              # la règle du soleil de midi au solstice d'été
+orientations = ["S"]
+
+[[scenario]]
+nom = "BSO au sud"
+[[scenario.element]]
+type = "bso"
+pilotage = "chaleur"                # motorisés et automatiques ; à la main, l'effet dépend des occupants
+orientations = ["S"]
+
+[[scenario]]
+nom = "murs isolés dehors"
+[scenario.parois]
+isolation_des_murs = "exterieure"
+isolant_des_murs_cm = 14.0
+
+[[scenario]]
+nom = "murs isolés dedans"
+[scenario.parois]
+isolation_des_murs = "interieure"
+isolant_des_murs_cm = 14.0
+
+[[scenario]]
+nom = "toit isolé"
+[scenario.parois]
+isolant_du_toit_cm = 20.0
+
+[[scenario]]
+nom = "toit clair vieilli"
+[[scenario.element]]
+type = "toit"
+etat = "vieilli"
+
+[[scenario]]
+nom = "pergola au sud"
+[[scenario.element]]
+type = "pergola"                    # une vigne ou une glycine adulte, nue l'hiver ; l'ombre seule est calculée
+orientations = ["S"]
+
+[[scenario]]
+nom = "grimpante, tous murs"
+[[scenario.element]]
+type = "grimpante"                  # une vigne vierge adulte, devant les murs pleins
+
+[[scenario]]
+nom = "murs plantés, tous"
+[[scenario.element]]
+type = "mur_vegetal"                # des bacs arrosés d'avril à octobre, évaporation comprise
+
+[[scenario]]
+nom = "mur Trombe au sud"
+[[scenario.element]]
+type = "mur_trombe"
+orientations = ["S"]
+tablette_m = 0.4                    # l'ombre d'été sur la vitre du mur
+
+[[scenario]]
+nom = "nuits ouvertes"
+[[scenario.element]]
+type = "ouvrants"
+heures = [18, 8]                    # du soir au matin, toutes les nuits : la borne haute du geste
+aussi_en_occupation = true

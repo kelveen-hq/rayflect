@@ -1,4 +1,4 @@
-"""Des coûts de référence, à la demande : quelques prix publiés par l'ADEME, chacun avec sa fourchette et sa page.
+"""Des coûts de référence, à la demande : quelques prix publiés, chacun avec sa nature (quartiles, ou valeur seule) et sa page.
 
 RAYFLECT NE SUPPOSE TOUJOURS AUCUN COÛT. Ces prix ne s'appliquent jamais seuls : une étude les demande, mesure par
 mesure, dans [scenario.cout], avec la quantité qu'ELLE donne (rayflect.rentabilite) :
@@ -10,7 +10,7 @@ La quantité est celle de l'unité de la mesure : m² d'isolant posé, nombre de
 Rayflect ne la lit pas dans le modèle : l'aire d'isolant posé n'est pas l'aire des murs du modèle (tableaux, retours,
 débords), le nombre de fenêtres n'y est pas (seulement leur surface vitrée).
 
-CE SONT DES CITATIONS, PAS UNE BASE. Les 2 études ne sont pas sous licence ouverte : seules quelques valeurs en sont
+CE SONT DES CITATIONS, PAS UNE BASE. Les études citées ne sont pas sous licence ouverte : seules quelques valeurs en sont
 reprises, chacune avec son titre, son éditeur, son année, sa page et l'adresse de la copie lue, comme le permet la
 courte citation (code de la propriété intellectuelle, art. L122-5). Aucun tableau n'est recopié en entier.
 
@@ -24,12 +24,24 @@ courte citation (code de la propriété intellectuelle, art. L122-5). Aucun tabl
     rapport final, édition 2024, 188 p. Des coûts d'investissement en euros courants de 2022. Une seule valeur par
     mesure : la fourchette est alors réduite à ce point, et c'est dit.
 
-Aucune actualisation n'est faite : aucune des 2 études ne donne de coefficient pour porter ses prix à une autre
+Aucune actualisation n'est faite : aucune des études ne donne de coefficient pour porter ses prix à une autre
 année, et Rayflect n'en invente pas. Le compte rendu dit l'année des prix et qu'ils ne sont pas actualisés.
 
-SANS SOURCE PUBLIQUE TROUVÉE (recherche du 12/12/2026) : les protections solaires (brise-soleil, BSO, stores, volets,
-casquettes, lames), le toit frais, la végétation et les arbres, le triple vitrage, et tout le tertiaire mesure par
-mesure. Pour elles, le coût se donne : investissement_eur.
+LA VÉGÉTATION ET LE TOIT CLAIR (ajoutés après la recherche du 16/12/2026) : 6 prix, tous à UNE SEULE VALEUR. Aucun n'est
+un quartile : la source donne un chiffre, jamais bas, médiane et haut. Le retour ne s'élargit donc pas. Leur année et
+leurs taxes sont dites « non dit par la source » quand elles ne le sont pas ; jamais supposées.
+  - Plante & Cité, « murs végétalisés », mars 2013 (enquête de 2012) : 700 € HT/m² pour végétaliser une façade ; l'entretien
+    lu (environ 60 € HT/m² par an) n'est pas ajouté au calcul : il se donne dans entretien_eur_an.
+  - ADEME, « Rafraîchir les villes », 2021 : toiture extensive 60 €/m², arbre planté 1 000 € ; ESPACE URBAIN PUBLIC, pas un
+    bâtiment ; ni l'année des prix ni les taxes ne sont dites.
+  - CSTB, rapport de 2024 pour la DHUP : toit clair à 20, 25 et 35 € HT/m². Ce sont des PRIX DE FOURNISSEUR, tirés d'un
+    article commercial et repris par le rapport, avec des durées de vie de 5, 8 et 20 ans que le fournisseur annonce (le
+    rapport juge la dernière excessive) : une hypothèse de calcul, pas un prix observé de chantier.
+
+SANS SOURCE PUBLIQUE TROUVÉE (recherche refaite le 16/12/2026) : les protections solaires (brise-soleil, casquette,
+BSO, stores, volets roulants, lames) et les serres ou vérandas accolées, le triple vitrage, et tout le tertiaire mesure
+par mesure. Aucun prix français ouvert ; les seuls prix lus sont américains, ou hors bâtiment, ou une fourniture sans
+pose, et ne sont pas repris. Pour elles, le coût se donne : investissement_eur.
 
 Chaque valeur porte sa marque : [S] lue dans la source, à la page dite ; [H] supposée. Une valeur sans marque est
 refusée au chargement du module (controler_les_marques).
@@ -48,7 +60,19 @@ COUTS_DES_RENOUVELABLES = ("ADEME, « Évolution des coûts des énergies renouv
                            "2012 et 2022 », rapport final, édition 2024, 188 p., copie lue : https://images."
                            "connaissancedesenergies.org/articles/pdf-actualites/evolution-cout-energies-renouvelables-"
                            "et-recuperation-entre-2012-2022-rapport-final-web.pdf")
+PLANTE_ET_CITE = ("Plante & Cité, Arrdhor, Critt Horticole, « Enquête et retour d'expériences de gestionnaires de murs "
+                  "végétalisés », extrait de l'étude, mars 2013 (enquête de 2012), 5 p., copie lue : https://www."
+                  "plante-et-cite.fr/files/ressource/file:883")
+ADEME_RAFRAICHIR = ("ADEME (rédacteurs TRIBU et Cerema), « Rafraîchir les villes, des solutions variées », réf. 011441, "
+                    "mars 2021, 80 p., copie lue : https://www.nature-en-ville.com/sites/nature-en-ville/files/document/"
+                    "2021-06/recueil_rafraichissement_urbain_011441.pdf")
+CSTB_PEINTURES = ("CSTB, « Étude d'impact des peintures réfléchissantes mises en œuvre en toiture de bâtiments tertiaires », "
+                  "version 1, 25/06/2024, réf. DEB/R2EB 2024-105-BeR/EH, pour la DHUP, 112 p., copie lue : https://rt-re-"
+                  "batiment.developpement-durable.gouv.fr/IMG/pdf/rapport_-_impact_des_peintures_reflechissantes_en_"
+                  "toiture_de_batiments_tertiaires.pdf")
 LU_LE = "lu le 12/12/2026"
+RELU_LE = "relu le 16/12/2026"
+NON_DIT = "non dit par la source"
 
 _LOGEMENT_2018 = ("[S] logement, habitat individuel (moins de 5 % de collectif dans les données, p. 15), gestes de "
                   "rénovation de ménages, hors travaux induits (p. 12)")
@@ -61,19 +85,21 @@ class Reference:
     mesure: str                         # en clair
     unite: str                          # l'unité de la quantité que l'étude donne
     bas: float                          # quartile bas, ou la valeur seule
-    median: float
+    median: float                       # la médiane ; la valeur seule si la source n'en donne qu'une
     haut: float                         # quartile haut, ou la valeur seule
     marque: str                         # [S] lue, [H] supposée : d'où viennent bas, médian et haut
     ou: str                             # le tableau ou le graphique, la page, l'effectif
-    annee_des_prix: int
+    annee_des_prix: Optional[int]       # None : l'année des prix n'est pas dite par la source, jamais supposée
     taxes: str                          # HT, TTC, ou ce que la source en dit, avec sa marque
     perimetre: str                      # à quoi la source s'applique, avec sa marque
     source: str
     logement: bool                      # vrai : relevé sur des logements ; ailleurs, c'est un emprunt [H]
     puissance_kwc: Optional[Tuple[float, float]] = None     # la classe de puissance de la source, pour le PV
+    lecture: str = ""                   # ce qu'est la valeur seule : chiffre rond, hypothèse de rapport, prix de fournisseur
 
     @property
     def une_seule_valeur(self) -> bool:
+        """Vrai : la source donne UN chiffre, ni quartiles ni fourchette ; bas, médian et haut en sont la copie."""
         return self.bas == self.median == self.haut
 
 
@@ -135,6 +161,59 @@ REFERENCES: Dict[str, Reference] = {
         "fourchette", 2022, "HT [S] (graphiques 91)",
         "[S] PAC géothermique individuelle de 7 à 8 kW thermiques, chez le particulier ; euros courants de 2022",
         COUTS_DES_RENOUVELABLES, True),
+    # La végétation et le toit clair (relu le 16/12/2026) : des valeurs seules, jamais des quartiles.
+    "mur_vegetalise_m2": Reference(
+        "mur végétalisé, réalisation", "m² de mur végétalisé", 700, 700, 700, "[S]",
+        "p. 3 de l'extrait (« de l'ordre de 700 € HT/m² » pour végétaliser une façade) ; une seule valeur, ni quartiles ni "
+        "fourchette ; la source ne dit pas d'où vient ce chiffre (le recensement et l'enquête portent sur l'entretien) ; "
+        "L'ENTRETIEN LU, environ 60 € HT/m² par an (p. 4, moyenne de 20 questionnaires, main-d'œuvre ou sous-traitance, hors "
+        "eau et électricité), N'EST PAS AJOUTÉ : il se donne dans entretien_eur_an", None, "HT [S] (« 700 € HT/m² », p. 3)",
+        "[S] murs végétalisés extérieurs de France, hors gabions et murs séparatifs (p. 2), tels qu'ils étaient en 2012 ; "
+        "posé ou fourni, année des prix : " + NON_DIT + " [S]", PLANTE_ET_CITE, False, None,
+        "chiffre rond (« de l'ordre de ») tiré d'une enquête de gestionnaires, publiée en 2013"),
+    "toiture_vegetalisee_extensive_m2": Reference(
+        "toiture végétalisée extensive, investissement", "m² de toiture", 60, 60, 60, "[S]",
+        "p. 35, rubrique « Coût global » (« systèmes extensifs 60 €/m² » ; les systèmes intensifs, 100 à 200 €/m², ne sont "
+        "pas repris) ; une seule valeur", None, NON_DIT + " [S] (p. 35)",
+        "[S] ESPACE URBAIN, brochure sur le rafraîchissement des villes, pas un bâtiment précis ; coût d'investissement, "
+        "posé ou fourni : " + NON_DIT + " ; année des prix : " + NON_DIT + " (brochure de 2021) [S]", ADEME_RAFRAICHIR, False,
+        None, "chiffre unique d'une brochure de synthèse, sans méthode ni année dites"),
+    "arbre_plante_espace_urbain": Reference(
+        "arbre planté (espace urbain)", "arbre", 1000, 1000, 1000, "[S]",
+        "p. 31, rubrique « Coût global » (« Coût d'investissement : 1000 €/arbre (plantation, fosse..) » ; l'exploitation, "
+        "élagage 50 € par arbre et par an, n'est pas reprise) ; une seule valeur", None, NON_DIT + " [S] (p. 31)",
+        "[S] ESPACE URBAIN PUBLIC (rues, places), pas le terrain d'un bâtiment ; plantation et fosse comprises ; année des "
+        "prix : " + NON_DIT + " (brochure de 2021) [S]", ADEME_RAFRAICHIR, False, None,
+        "chiffre unique d'une brochure de synthèse ; une autre source publique donne 300 à 3 500 € l'unité selon la taille "
+        "et l'essence, non reprise : une fourchette sans médiane"),
+    "toit_clair_entree_de_gamme_m2": Reference(
+        "toit clair, entrée de gamme", "m² de toiture", 20, 20, 20, "[S]",
+        "p. 71/112, § 4.2 « Les hypothèses de calcul » (« entrée de gamme », durée de vie 5 ans, 20 € HT/m²) ; une "
+        "seule valeur", None, "HT [S] (« 20 € HT/m² », p. 71)",
+        "[S] toiture de bâtiment tertiaire, peinture réfléchissante ; PRIX DE FOURNISSEUR tiré d'un article commercial "
+        "(non nommé ici) et repris par le rapport, pas un prix de chantier ; durée de vie annoncée par ce fournisseur : "
+        "5 ans ; entretien 1 € par m² dans le rapport, non ajouté ; posé ou fourni, année des prix : " + NON_DIT +
+        " [S]", CSTB_PEINTURES, False, None,
+        "hypothèse économique d'un rapport public, prix de fournisseur"),
+    "toit_clair_moyenne_gamme_m2": Reference(
+        "toit clair, moyen de gamme", "m² de toiture", 25, 25, 25, "[S]",
+        "p. 71/112, § 4.2 « Les hypothèses de calcul » (« moyen de gamme », durée de vie 8 ans, 25 € HT/m²) ; une "
+        "seule valeur", None, "HT [S] (« 25 € HT/m² », p. 71)",
+        "[S] toiture de bâtiment tertiaire, peinture réfléchissante ; PRIX DE FOURNISSEUR tiré d'un article commercial "
+        "(non nommé ici) et repris par le rapport, pas un prix de chantier ; durée de vie annoncée par ce fournisseur : "
+        "8 ans ; entretien 1 € par m² dans le rapport, non ajouté ; posé ou fourni, année des prix : " + NON_DIT +
+        " [S]", CSTB_PEINTURES, False, None,
+        "hypothèse économique d'un rapport public, prix de fournisseur"),
+    "toit_clair_haut_de_gamme_m2": Reference(
+        "toit clair, haut de gamme", "m² de toiture", 35, 35, 35, "[S]",
+        "p. 71/112, § 4.2 « Les hypothèses de calcul » (« haut de gamme », durée de vie 20 ans, 35 € HT/m²) ; une "
+        "seule valeur ; le rapport juge cette durée de vie de 20 ans excessive selon ses experts", None,
+        "HT [S] (« 35 € HT/m² », p. 71)",
+        "[S] toiture de bâtiment tertiaire, peinture réfléchissante ; PRIX DE FOURNISSEUR tiré d'un article commercial "
+        "(non nommé ici) et repris par le rapport, pas un prix de chantier ; durée de vie annoncée par ce fournisseur : "
+        "20 ans ; entretien 1 € par m² dans le rapport, non ajouté ; posé ou fourni, année des prix : " + NON_DIT +
+        " [S]", CSTB_PEINTURES, False, None,
+        "hypothèse économique d'un rapport public, prix de fournisseur"),
 }
 
 # Ce qu'une étude pourrait demander et qu'aucune source publique lue ne chiffre : refusé, le coût se donne.
@@ -142,8 +221,7 @@ SANS_SOURCE: Dict[str, str] = {
     "bso": "les brise-soleil orientables", "brise_soleil": "les brise-soleil", "stores": "les stores",
     "store_toile": "les stores en toile", "volets": "les volets", "volets_roulants": "les volets roulants",
     "casquette": "les casquettes", "casquettes": "les casquettes", "lames": "les lames",
-    "protections_solaires": "les protections solaires", "toit_frais": "le toit frais",
-    "vegetation": "la végétation", "arbres": "les arbres", "mur_vegetal": "les murs végétaux",
+    "protections_solaires": "les protections solaires", "serre": "les serres accolées", "veranda": "les vérandas",
     "triple_vitrage": "le triple vitrage",
 }
 
@@ -158,6 +236,8 @@ def controler_les_marques(references: Dict[str, Reference]) -> None:
                 raise ValueError(f"coût de référence « {cle} » : {quoi} sans marque [S] ou [H] : {texte!r}")
         if not ref.bas <= ref.median <= ref.haut:
             raise ValueError(f"coût de référence « {cle} » : bas, médian, haut dans le désordre")
+        if ref.annee_des_prix is None and NON_DIT not in ref.perimetre:
+            raise ValueError(f"coût de référence « {cle} » : année des prix absente, à dire « {NON_DIT} »")
 
 
 controler_les_marques(REFERENCES)
@@ -166,8 +246,8 @@ controler_les_marques(REFERENCES)
 def refus(cle: str) -> str:
     """Pourquoi une mesure ne se chiffre pas par référence : sans source publique, ou inconnue."""
     if cle in SANS_SOURCE:
-        return (f"« {cle} » : aucune source publique n'a été trouvée pour le coût de {SANS_SOURCE[cle]} ; donner ce "
-                f"coût dans investissement_eur (le devis, ou un prix connu)")
+        return (f"« {cle} » : aucune source publique n'a été trouvée pour le coût de {SANS_SOURCE[cle]} (recherche "
+                f"refaite le 16/12/2026) ; donner ce coût dans investissement_eur (le devis, ou un prix connu)")
     return f"« {cle} » : mesure inconnue ; coûts de référence connus : {', '.join(REFERENCES)}"
 
 

@@ -172,8 +172,10 @@ def lire(sql, pieces_chauffees: Iterable[str], prefixe_trombe: str = "TROMBE") -
                 cote = secteur(azimut)
                 _ajouter(postes, BAIES_SOLEIL, cote, soleil)
                 _ajouter(postes, BAIES_CONDUCTION, cote, net)
-            else:                           # une baie entre 2 pièces
+            elif zone_de.get(derriere, "") in chauffees:     # une baie entre 2 pièces chauffées
                 _ajouter(postes, INTERIEUR, None, [n + s for n, s in zip(net, soleil)])
+            else:                           # une baie sur une serre ou un local non chauffé
+                _ajouter(postes, NON_CHAUFFES, None, [n + s for n, s in zip(net, soleil)])
             continue
         flux = serie(nom, CONDUCTION)
         if derriere <= 0:                   # le dehors (0), le sol (négatif)

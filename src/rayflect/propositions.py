@@ -24,6 +24,8 @@ protection solaire qui retire de la lumière, une mesure d'été qui ajoute du c
 
 LA PALETTE est faite de mesures passives courantes, à des réglages courants [H] : chacune se lit et se change
 dans PALETTE. Ce que Rayflect ne sait pas poser (un arbre, qui demande sa place) n'y est pas.
+Le ventilateur de plafond n'y est pas non plus : les objectifs lisent `dh`, la température opérative, où il ne
+compte que par sa chaleur ; ses degrés-heures avec l'air en mouvement se lisent à part (rayflect.ventilateur_de_plafond).
 """
 
 from __future__ import annotations
