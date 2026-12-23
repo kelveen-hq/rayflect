@@ -70,15 +70,15 @@ Which input is enough for which question (figures, footprint and height, model):
 
 Excerpt from [exemples/ponts_thermiques](exemples/ponts_thermiques/LISEZMOI.md) (in French): 16 dwellings on 4 storeys
 in Bordeaux, built between 1989 and 2000, as they are then with the walls insulated by 12 cm on the outside
-(calculated on 10/12/2026, EnergyPlus 25.2).
+(calculated on 19/12/2026, EnergyPlus 25.2).
 
 | | as is | walls insulated outside |
 |---|---:|---:|
 | thermal bridges, W/K | 370 | 130 |
-| heating need without bridges, kWh | 29,925 | 25,166 |
-| heating need with bridges, kWh | 39,279 | 28,691 |
-| gain of external insulation, without bridges | | 4,759 kWh (16 %) |
-| gain of external insulation, with bridges | | 10,588 kWh (27 %) |
+| heating need without bridges, kWh | 31,019 | 26,103 |
+| heating need with bridges, kWh | 40,553 | 29,723 |
+| gain of external insulation, without bridges | | 4,916 kWh (16 %) |
+| gain of external insulation, with bridges | | 10,830 kWh (27 %) |
 
 Counting the bridges doubles the gain of external insulation in this building. The report also says what is assumed,
 for example the position of the windows in the wall, marked `[H]`.
@@ -89,7 +89,7 @@ for example the position of the windows in the wall, marked `[H]`.
   the French RE2020 indicators, never a certificate.
 - **Its absolute calculation departs from measured consumption.** On the gas use of 30 buildings in Gironde, the
   median of the calculated / measured ratio is 0.44 and 20 % of the buildings meet the criterion set before the
-  calculation: [verification/consommations_mesurees](verification/consommations_mesurees/LISEZMOI.md) (in French).
+  calculation (not replayed since the ground floor change of 19/12/2026): [verification/consommations_mesurees](verification/consommations_mesurees/LISEZMOI.md) (in French).
   Read absolute figures as an order of magnitude, and compare scenarios with each other.
 - **Its default real years underestimate summer heat.** Open-Meteo years give 0.56 to 0.98 times the degree-hours
   above 26 °C of the nearby Météo-France station (8 cities, 2020 to 2024), mostly in the afternoon; in Strasbourg in

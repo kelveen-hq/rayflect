@@ -634,7 +634,8 @@ def poser_store(modele, store: StoreToile, contexte: dict) -> str:
             deployes[cle] = valeurs
             if store.pose == "banne":
                 # La transmission d'une surface d'ombre : 1 toile repliée, celle de la toile déployée [S : EnergyPlus,
-                # Shading:Building:Detailed, « Transmittance Schedule Name », vaut pour le direct et le diffus].
+                # Shading:Building:Detailed, « Transmittance Schedule Name », vaut pour le direct et le diffus]. Pas pour
+                # les reflets : l'étude les coupe (environnement.regler_pour_des_masques_transparents).
                 valeurs = [round(tau, 4) if v else 1.0 for v in valeurs]
                 plannings[cle] = _planning(f"store_toile_{numero}_{cle}", valeurs, horloge, limites.fractional)
             else:

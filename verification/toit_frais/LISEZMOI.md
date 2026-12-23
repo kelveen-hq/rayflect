@@ -4,6 +4,11 @@
 « Sous des panneaux photovoltaïques », « Face au rapport du CSTB » et « D'où vient l'écart ». Rien dans `src/` n'est
 changé par eux ; ils écrivent leurs études, les font calculer par Rayflect, puis lisent ou rejouent ce qu'il a écrit.
 
+**Pas rejoué depuis le plancher bas du 19/12/2026.** Depuis ce jour, une étude sans `[sol]` ni local sous le
+plancher prend pour le plancher sur terre-plein le Ue de la 3CL contre la loi `air_amorti` (rayflect.exterieur), au
+lieu de Upb contre 18 °C. Les chiffres calculés ici par Rayflect datent d'avant ; une table `[sol]` avec
+`loi = "constante"` dans l'étude les rend. L'exemple lui-même est rejoué : [exemples/toit_frais](../../exemples/toit_frais/LISEZMOI.md).
+
 | Script | Ce qu'il rejoue | Durée mesurée le 13/12/2026, les 2 lancés ensemble |
 |---|---|---|
 | `verification/toit_frais_cstb.py` | le froid évité par m² de toit, de l'exemple au bureau ancien du rapport, une cause à la fois | environ 5 minutes |

@@ -7,7 +7,8 @@ from honeybee.model import Model  # noqa: E402
 from honeybee.room import Room  # noqa: E402
 from honeybee_energy.simulation.parameter import SimulationParameter  # noqa: E402
 
-from rayflect import etude, hypotheses as hyp, trombe  # noqa: E402
+from rayflect import etude, fermetures, hypotheses as hyp, trombe  # noqa: E402
+from rayflect import protections_solaires as ps  # noqa: E402
 
 
 @pytest.fixture()
@@ -47,7 +48,7 @@ def test_l_allege_du_sud_devient_le_mur_et_le_reste_du_mur_commence_au_dessus(sa
     assert "trombe_0_lame, , , , , , 1, 0.850, 1.0200, 1.2000, TrombeWall, , No;" in texte
     assert "trombe_0_cote_piece, Wall, trombe_mur_cote_piece, salle, , Surface, trombe_0_cote_lame" in texte
     assert "trombe_0_cote_lame, Wall, trombe_mur_cote_lame, trombe_0_lame, , Surface, trombe_0_cote_piece" in texte
-    assert texte.count("FenestrationSurface:Detailed") == 1 and "trombe_0_vitre, Window, vitrage," in texte
+    assert texte.count("FenestrationSurface:Detailed") == 1 and "trombe_0_vitre, Window, trombe_vitre_du_batiment," in texte
     assert "Shading:Zone:Detailed" not in texte and "ZoneVentilation" not in texte
     assert any("1 allège, 6.8 m²" in ligne for ligne in contexte["a_dire"])
 
@@ -126,6 +127,23 @@ def test_la_tablette_l_ouverture_d_ete_et_le_verre_simple_s_ecrivent(salle):
     assert "trombe_0_ouverte, trombe_0_lame, trombe_hors_saison_de_chauffe" in texte
     tablette = texte.split("trombe_0_tablette")[1].split(";")[0]
     assert "-0.5500, 0.8500" in tablette                    # 0,15 m de lame et 0,40 m de saillie, en haut de la vitre
+
+
+@pytest.mark.parametrize("protection", [fermetures.Fermeture("volet_roulant_pvc"), ps.BSO()])
+def test_la_vitre_du_mur_garde_le_verre_nu_quand_les_fenetres_ont_une_protection(salle, protection):
+    """Avec un volet roulant, la vitre citait une construction absente du fichier, et EnergyPlus s'arrêtait."""
+    seule = trombe.poser(salle.duplicate(), trombe.MurTrombe(), _contexte())
+    contexte = _contexte()
+    if isinstance(protection, ps.BSO):
+        ps.poser(salle, protection, contexte)
+    else:
+        fermetures.poser_fermeture(salle, protection, contexte)
+    avec = trombe.poser(salle, trombe.MurTrombe(), contexte)
+
+    def vitre(texte):
+        return texte[texte.index("WindowMaterial:SimpleGlazingSystem", texte.index("trombe_bord")):].split("Zone,")[0]
+
+    assert vitre(avec) == vitre(seule) and "trombe_vitre_du_batiment, trombe_vitre_du_batiment_0;" in vitre(avec)
 
 
 def test_l_etude_lit_un_mur_trombe(tmp_path):

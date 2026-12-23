@@ -4,6 +4,11 @@
 EnergyPlus, puis le poste « toiture » du bilan de chaleur, face aux mesures de Liu (Ottawa) et de Liu et Baskaran
 (Toronto). Rien dans `src/` n'est changé par lui.
 
+**Pas rejoué depuis le plancher bas du 19/12/2026.** Depuis ce jour, une étude sans `[sol]` ni local sous le
+plancher prend pour le plancher sur terre-plein le Ue de la 3CL contre la loi `air_amorti` (rayflect.exterieur), au
+lieu de Upb contre 18 °C. Les chiffres calculés ici par Rayflect datent d'avant ; une table `[sol]` avec
+`loi = "constante"` dans l'étude les rend. Les mesures publiées ne changent pas.
+
 ```bash
 rayflect etude bureau.toml
 python verification/toiture_vegetalisee.py sorties/bureau

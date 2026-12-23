@@ -11,9 +11,9 @@ def test_tout_par_defaut_cite_les_5_hypotheses_lourdes():
     lignes = _lourdes()
     assert len(lignes) == 5
     assert lignes[0].startswith("hypothèse prise par défaut, faute d'être donnée : l'étanchéité à l'air. Elle pèse lourd "
-                                "(divisée par 2 ou doublée : chauffage de -19 à +41 %")
+                                "(divisée par 2 ou doublée : chauffage de -18 à +38 %")
     assert all("[D : verification/poids_des_hypotheses.py" in ligne for ligne in lignes)
-    assert any("l'inertie. Elle pèse lourd (légère plutôt que lourde : chauffage +15 %, degrés-heures +115 %" in ligne
+    assert any("l'inertie. Elle pèse lourd (légère plutôt que lourde : chauffage +10 %, degrés-heures +140 %" in ligne
                for ligne in lignes)
 
 
@@ -41,8 +41,8 @@ def test_les_poids_de_la_note_de_confiance_sont_tous_mesures():
                for _poids, source in confiance.POIDS_DES_VALEURS_CLES.values())
     # Le poids d'une valeur est le plus grand écart, du chauffage ou des degrés-heures, de ses variantes (÷2 ou ×2).
     poids = {nom: p for nom, (p, _s) in confiance.POIDS_DES_VALEURS_CLES.items()}
-    assert poids["hauteur"] == 0.94 and "sur le chauffage" in confiance.POIDS_DES_VALEURS_CLES["hauteur"][1]
-    assert poids["vitrage"] == 0.19 and "sur les degrés-heures" in confiance.POIDS_DES_VALEURS_CLES["vitrage"][1]
-    assert poids["usage"] == 1.02                                                     # apports ×2 : +102 % en été
-    assert poids["année de construction"] == 1.20                                     # 0,47 + 0,32 + 0,41, au chauffage
+    assert poids["hauteur"] == 0.90 and "sur le chauffage" in confiance.POIDS_DES_VALEURS_CLES["hauteur"][1]
+    assert poids["vitrage"] == 0.28 and "sur les degrés-heures" in confiance.POIDS_DES_VALEURS_CLES["vitrage"][1]
+    assert poids["usage"] == 1.24                                                     # apports ×2 : +124 % en été
+    assert poids["année de construction"] == 1.14                                     # 0,46 + 0,30 + 0,38, au chauffage
     assert poids["position"] == 0.01                                                  # 111 m : moins de 1 %

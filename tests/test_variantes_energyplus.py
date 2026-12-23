@@ -81,6 +81,8 @@ def cas(tmp_path_factory):
         "tilleul_40": calculer(dossier, "tilleul_40", plantes=tilleul(40.0)),
         "vigne_1": calculer(dossier, "vigne_1", plantes=[vegetation.Grimpante(age_ans=1.0)]),
         "vigne_couvrante": calculer(dossier, "vigne_couvrante", plantes=[vegetation.Grimpante()]),
+        "pergola": calculer(dossier, "pergola", plantes=[vegetation.Pergola()]),
+        "tilleul_et_pergola": calculer(dossier, "tilleul_et_pergola", plantes=tilleul(40.0) + [vegetation.Pergola()]),
     }
 
 
@@ -106,3 +108,8 @@ def test_un_arbre_caduc_coute_moins_de_chauffage_qu_il_n_evite_de_froid(cas):
 
 def test_une_plante_grimpante_protege_davantage_une_fois_le_mur_couvert(cas):
     assert cas["vigne_couvrante"]["froid"] < cas["vigne_1"]["froid"] < cas["base"]["froid"]
+
+
+def test_un_arbre_et_une_pergola_se_calculent_ensemble(cas):
+    """Leurs calendriers portaient le même nom, et EnergyPlus s'arrêtait. Les 2 ombres se cumulent."""
+    assert cas["tilleul_et_pergola"]["froid"] < min(cas["tilleul_40"]["froid"], cas["pergola"]["froid"])

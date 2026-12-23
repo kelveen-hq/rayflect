@@ -163,41 +163,47 @@ et `froid_reduit_c = "re2020"` (voir plus bas).
 Climatisée (`climatisation = true`), l'étude tient 26 °C à toute heure, nuit et week-end compris, et le compte rendu le
 dit. Le calcul réglementaire ne climatise qu'en occupation : `[usage_regle] froid_reduit_c = "re2020"` monte la
 consigne à 30 °C hors occupation (méthode Th-BCE 2020, p. 24). Sur cette étude, ombres chaque jour, calculée le
-16/12/2026 avec EnergyPlus 25.2, ponts thermiques comptés (par défaut), le besoin de froid en kWh par an :
+19/12/2026 avec EnergyPlus 25.2, ponts thermiques comptés et plancher bas sur terre-plein (par défaut), le besoin de
+froid en kWh par an :
 
 | Scénario | Froid à toute heure | Froid en occupation seule | Pointe de froid, kW |
 |---|---:|---:|---:|
-| tel quel | 6 463 | 4 205 (−35 %) | 26,9 → 28,9 |
-| casquettes | 4 567 | 3 195 (−30 %) | 24,1 → 25,4 |
-| nuit ouverte | 3 625 | 3 015 (−17 %) | 25,2 → 25,9 |
-| les 2 | 2 854 | 2 477 (−13 %) | 22,8 → 23,4 |
+| tel quel | 8 578 | 5 285 (−38 %) | 28,8 → 32,1 |
+| casquettes | 6 046 | 3 929 (−35 %) | 26,0 → 28,1 |
+| nuit ouverte | 4 106 | 3 334 (−19 %) | 26,7 → 27,6 |
+| les 2 | 3 217 | 2 722 (−15 %) | 24,1 → 24,7 |
 
-Le chauffage est le même dans les 2 colonnes (19 120 kWh tel quel ; 48,6 kW au jour de base) ; les casquettes le
-montent à 21 272 kWh, car elles prennent du soleil de novembre à avril. Une casquette de 1 m est profonde pour une baie
-de 1,40 m : le compte rendu le signale et la joue telle quelle. Avec 0,55 m, la même étude rend 5 057 kWh de froid à
-toute heure et 20 357 kWh de chauffage. L'étude telle qu'écrite plus haut (ombres tous les 30 jours, sans
-climatisation) donne un chauffage un peu différent : 20 591 kWh tel quel, 49,0 kW au jour de base. La pointe de froid
+Le chauffage est le même dans les 2 colonnes (20 357 kWh tel quel ; 49,5 kW au jour de base) ; les casquettes le
+montent à 22 776 kWh, car elles prennent du soleil de novembre à avril. Une casquette de 1 m est profonde pour une baie
+de 1,40 m : le compte rendu le signale et la joue telle quelle. Avec 0,55 m, la même étude rend 6 723 kWh de froid à
+toute heure et 21 748 kWh de chauffage. L'étude telle qu'écrite plus haut (ombres tous les 30 jours, sans
+climatisation) donne un chauffage un peu différent : 21 687 kWh tel quel, 49,6 kW au jour de base. La pointe de froid
 monte quand on ne climatise qu'en occupation : le bâtiment qui a chauffé la nuit en garde la chaleur. Tel quel, elle
 tombe le 19/7 à 15 h, 38,3 °C dehors.
 
-Les chiffres publiés ici jusqu'à la version 0.6.1 (6 988 kWh de froid et 19 461 de chauffage tel quel) dataient d'avant
-la 0.6.0, où le plancher entre 2 niveaux chauffés s'est mis à conduire la chaleur ; `planchers_adiabatiques = true` les
-rend au kWh près.
+Depuis le 19/12/2026, le plancher sur terre-plein prend le Ue de la 3CL contre la loi `air_amorti`, au lieu de Upb
+contre 18 °C (rayflect.exterieur, `verification/plancher_bas`). Le calcul du 16/12/2026 donnait 6 463, 4 567, 3 625 et
+2 854 kWh de froid à toute heure, 4 205, 3 195, 3 015 et 2 477 en occupation seule, 19 120 kWh de chauffage et 48,6 kW
+au jour de base tel quel ; une table `[sol]` avec `loi = "constante"` le rend. Les chiffres publiés ici jusqu'à la
+version 0.6.1 (6 988 kWh de froid et 19 461 de chauffage tel quel) dataient d'avant la 0.6.0, où le plancher entre 2
+niveaux chauffés s'est mis à conduire la chaleur ; `planchers_adiabatiques = true` les rendait au kWh près avant le
+19/12/2026 (pas vérifié depuis, avec la table `[sol]`).
 
-Les ponts thermiques (166 W/K, 12 % des pertes par l'enveloppe, ψ de la 3CL empruntés aux logements [H]) montent le
-chauffage de 19 % et la puissance au jour de base de 9 % ; le froid monte de 1 à 5 %. Avec `ponts_thermiques = false`, la
-même étude rend : froid à toute heure 6 249, 4 339, 3 454 et 2 709 kWh, en occupation seule 4 170, 3 137, 2 939 et
-2 409 kWh, chauffage 16 002 kWh et 44,7 kW au jour de base tel quel.
+Les ponts thermiques (166 W/K, 14 % des pertes par l'enveloppe, ψ de la 3CL empruntés aux logements [H]) montent le
+chauffage de 19 % et la puissance au jour de base de 9 % ; le froid à toute heure monte de 1 à 5 %, celui en occupation
+seule de −1 à +3 %. Avec `ponts_thermiques = false`, la même étude rend : froid à toute heure 8 458, 5 883, 3 933 et
+3 061 kWh, en occupation seule 5 315, 3 916, 3 257 et 2 655 kWh, chauffage 17 153 kWh et 45,6 kW au jour de base tel
+quel.
 
 Climatisée, l'étude ferme les fenêtres tant qu'il fait plus chaud dehors que la consigne de froid de l'heure : elles ne
 laissent entrer que de l'air plus frais que ce que tient la climatisation (rayflect.aeration). Avant le 09/12/2026,
 elles s'ouvraient selon la seule règle de la RE2020, jusqu'à 3 °C de plus dehors que dedans [S], climatisation en
-marche. Sur cette étude, sans ponts thermiques, à toute heure, l'ancienne règle donne 6 698, 4 787, 5 312 et 4 496 kWh
-de froid, et une pointe de 71,2 kW pour la nuit ouverte (le 13/9 à 11 h). Le détail, compté le 09/12/2026 avec l'ancien
-plancher : 12,8 m³/s d'air à 28,5 °C entraient par des ouvrants traversants, que la climatisation refroidissait et
-séchait. Les heures à la fois fenêtres ouvertes et froid appelé passent de 340 à 231 tel quel, de 452 à 232 nuit
-ouverte : il en reste, quand l'air du dehors, plus frais que 26 °C, ne suffit pas à tenir la consigne.
-`fenetres_ouvertes_sous_climatisation = true` rend l'ancienne règle.
+marche. Sur cette étude, sans ponts thermiques, à toute heure, l'ancienne règle donne 8 907, 6 331, 5 809 et 4 907 kWh
+de froid, et une pointe de 73,1 kW pour la nuit ouverte (le 13/9 à 11 h ; calcul du 19/12/2026). Le détail, compté le
+09/12/2026 avec l'ancien plancher : 12,8 m³/s d'air à 28,5 °C entraient par des ouvrants traversants, que la
+climatisation refroidissait et séchait. Les heures à la fois fenêtres ouvertes et froid appelé passent de 340 à 231 tel
+quel, de 452 à 232 nuit ouverte : il en reste, quand l'air du dehors, plus frais que 26 °C, ne suffit pas à tenir la
+consigne. `fenetres_ouvertes_sous_climatisation = true` rend l'ancienne règle.
 
 ## 5. Avec une vraie maquette
 

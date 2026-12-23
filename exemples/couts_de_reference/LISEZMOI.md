@@ -29,19 +29,23 @@ Une maison de 2 niveaux à Bordeaux, 10 × 8 m, construite entre 1975 et 1988, c
 rayflect etude exemples/couts_de_reference/etude.toml
 ```
 
-## Ce qu'elle rend (calcul du 12/12/2026, EnergyPlus 25.2, gaz à 0,1347 € par kWh, Eurostat 2026-S1, TTC)
+## Ce qu'elle rend (calcul du 19/12/2026, EnergyPlus 25.2, gaz à 0,1347 € par kWh, Eurostat 2026-S1, TTC)
 
 | | tel quel | murs isolés | murs et combles |
 |---|---:|---:|---:|
-| chauffage (gaz), kWh | 11 448 | 7 747 | 6 012 |
-| dépense, € par an | 1 712 | 1 158 | 899 |
+| chauffage (besoin), kWh | 10 898 | 7 493 | 5 947 |
+| dépense, € par an | 1 810 | 1 245 | 988 |
 | investissement en plus, € (médian) | | 25 752 | 28 952 |
 | fourchette, bas à haut, € | | 19 314 à 31 494 | 21 394 à 36 054 |
-| retour simple, ans (médian) | | 46,5 | 35,6 |
-| fourchette, bas à haut, ans | | 34,9 à 56,8 | 26,3 à 44,3 |
+| retour simple, ans (médian) | | 45,6 | 35,2 |
+| fourchette, bas à haut, ans | | 34,2 à 55,7 | 26,0 à 43,9 |
+
+Rejoué le 19/12/2026 avec le plancher bas par défaut de ce jour (Ue de la 3CL contre la loi `air_amorti`,
+rayflect.exterieur) et le plancher entre les 2 niveaux qui conduit la chaleur (depuis le 13/12/2026). Le calcul du
+12/12/2026 donnait 11 448, 7 747 et 6 012 kWh, 1 712, 1 158 et 899 € par an, des retours de 46,5 et 35,6 ans.
 
 Les combles se remboursent vite et tirent le retour du 3e scénario : à eux seuls, 80 m² à 26, 40 ou 57 € pour
-259 € par an évités.
+257 € par an évités.
 
 ## Ce qui est supposé
 

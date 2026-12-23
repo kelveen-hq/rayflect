@@ -31,8 +31,9 @@ LES ATTRIBUTS (`NOMS`). Aucune norme ne les nomme. Sont lus, dans cet ordre, san
     reconnu, comme par adresse ; un autre usage se demande ;
   - l'altitude du sol : `altitude_minimale_sol` (BD TOPO) ;
   - le nombre de logements : `nombre_de_logements` (BD TOPO), `building:flats` (OpenStreetMap). Avec la clé `building`
-    (une maison, des appartements), il dit le type de logement, qui fixe la part vitrée supposée (`depuis_adresse`,
-    « LA PART VITRÉE ») ; la part vitrée elle-même ne se lit pas dans un fichier, elle se donne (`--part-vitree`).
+    (une maison, des appartements), il dit le type de logement : un logement reçoit des baies de 1/6 de sa surface
+    habitable estimée, réparties sur ses façades libres (`depuis_adresse`, « LA PART VITRÉE ») ; la part vitrée
+    elle-même ne se lit pas dans un fichier, elle se donne (`--part-vitree`).
 Une hauteur s'écrit en nombre, ou en texte (« 12 », « 12,5 », « 12 m ») ; ce qui ne se lit pas est dit, pas deviné.
 2 attributs qui disent la même chose et se contredisent vont dans les désaccords : le premier est pris, la note baisse.
 Ce qui manque va dans ce qui est à demander, avec les noms d'attributs à ajouter au fichier.

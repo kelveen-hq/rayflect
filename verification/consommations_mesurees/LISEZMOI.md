@@ -10,6 +10,11 @@ publics, calculés sur l'année réelle du relevé.
 - Le calcul et le tableau des écarts : `verification/consommations_mesurees.py`.
 - L'essai rapide, sans EnergyPlus : `tests/test_consommations_mesurees.py`.
 
+**Pas rejoué depuis le plancher bas du 19/12/2026.** Depuis ce jour, une étude sans `[sol]` ni local sous le
+plancher prend pour le plancher sur terre-plein le Ue de la 3CL contre la loi `air_amorti` (rayflect.exterieur), au
+lieu de Upb contre 18 °C. Les chiffres de ce banc datent d'avant ; le rejouer (30 bâtiments, de 1 à 29 minutes chacun)
+dépasse le temps de ce changement. Sur le bureau du guide, le chauffage monte de 6 % [M : verification/plancher_bas].
+
 Les parties 1 à 5 ont été écrites et figées le 09/12/2026 AVANT le premier calcul d'un seul de ces bâtiments par
 Rayflect, et avant d'avoir ouvert les compteurs bâtiment par bâtiment au-delà de ce que la sélection lit. La
 partie 6 (les résultats) a été écrite après. Un critère qui changerait se daterait à côté, avec sa raison ; celui-ci
@@ -150,7 +155,7 @@ jugée seule que si elle compte au moins 10 bâtiments.
 
 **Pourquoi ces seuils.** Un modèle calé sur des relevés vise quelques pour cent (le guide ASHRAE 14 demande 5 % de
 biais en mensuel). Rayflect n'est pas calé et ne reçoit que des valeurs par défaut : l'étanchéité seule, divisée par
-2 ou doublée, déplace le chauffage de −19 à +41 % (`poids_des_hypotheses.py`), et l'occupation réelle d'un immeuble
+2 ou doublée, déplace le chauffage de −18 à +38 % (`poids_des_hypotheses.py`, remesuré le 19/12/2026 ; −19 à +41 % avant), et l'occupation réelle d'un immeuble
 autant. ×1,5 par bâtiment est l'écart qu'une hypothèse lourde explique à elle seule ; 25 % de biais médian est ce
 qu'un outil d'aide à la conception peut se permettre sans tromper sur un ordre de grandeur.
 
@@ -227,7 +232,7 @@ de rang de 0,40 en logement, 0,53 en bureau, par m²).
    parois de la 3CL vont d'un U de mur de 2,5 W/m².K avant 1948 à 0,23 en 2013-2020, l'étanchéité de 4,6 à 1 m³/h.m².
    Le parc réel s'écarte des 2 bouts : le bâti ancien a souvent été doublé, ses fenêtres changées, ses murs épais
    sont moins mauvais que 2,5 ; le bâti récent ne tient pas la performance de sa réglementation. Ce sont aussi les
-   hypothèses que `poids_des_hypotheses.py` dit lourdes (U des murs : de −27 à +47 % ; étanchéité : de −19 à +41 %).
+   hypothèses que `poids_des_hypotheses.py` dit lourdes (U des murs : de −27 à +46 % ; étanchéité : de −18 à +38 %, remesurés le 19/12/2026).
 2. **Les apports internes du logement, posés sur tout le plancher modélisé** (hypothèses par défaut). 4,9 W/m²
    jour et nuit, soit 43 kWh/m² par an, sur l'emprise multipliée par les niveaux (circulations et murs compris) : dans
    un immeuble récent, ils couvrent presque toutes les pertes d'hiver. Le besoin qui reste est la petite différence de

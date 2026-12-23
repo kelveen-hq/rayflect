@@ -81,9 +81,18 @@ La part vitrée d'un DPE (`pourcentage_surface_baie_vitree_exterieur`, table `ba
 de la BDNB) est, d'après le dictionnaire de la BDNB (millésime 2026-02.b), « rapportée à la surface totale des murs
 extérieurs ». Recalculée le 10/12/2026 sur 32 DPE de l'API, elle vaut toutes les baies (horizontales comprises)
 divisées par la somme des murs extérieurs opaques, de ces baies et des portes : une part de l'aire brute des parois,
-comme la part vitrée de Rayflect, qui la reprend telle quelle [D]. Sans elle, la part supposée d'une maison (0,14) et
-d'un logement collectif (0,19) est la médiane d'un tirage de 80 DPE de chaque type dans la même table, le même jour :
-pas un recensement (`verification/part_vitree_bdnb.py`, rejouable). Pour le tertiaire, aucune source française n'a été
+comme la part vitrée de Rayflect, qui la reprend telle quelle [D]. Sans elle, une maison ou un logement collectif
+reçoit des baies de 1/6 de sa surface habitable [S : arrêté du 26 octobre 2010 (RT2012), article 20, un minimum du
+neuf pris par défaut], estimée à emprise × niveaux × un coefficient du type et du nombre de niveaux, réparties sur ses
+façades libres et plafonnées à 1/3 de la façade. Le coefficient [S] est la médiane, arrondie à 0,05, de surface
+habitable du DPE / (`s_geom_groupe` × `nb_niveau`) sur un tirage du 20/12/2026 qui joint la table des DPE à
+`batiment_groupe_complet` et `batiment_groupe` (groupes d'un seul polygone, un seul logement pour une maison) : maison
+à 1 niveau 0,80 (109 maisons, quartiles 0,66 et 0,95), à 2 niveaux 0,55 (144 ; 0,47 et 0,69), à 3 et plus 0,50 (84 ;
+0,41 et 0,61) ; logement collectif de 1 à 4 niveaux 0,55 (73 immeubles ; 0,46 et 0,76), de 5 et plus 0,60 (31 ; 0,35 et
+0,71). `nb_niveau` vient des fichiers fonciers (`batiment_groupe_ffo_bat`) ; Rayflect prend d'abord `nombre_d_etages`
+de la BD TOPO, dont la définition n'est pas relue. Repère [D] : sur un tirage de 400 DPE dans la même table le 20/12/2026, les médianes de baies / surface
+habitable valent 0,158 (maisons), 0,153 (appartements) et 0,164 (immeubles) ; pas un recensement, et le critère posé
+avant ce tirage n'y est pas tenu (`verification/part_vitree_bdnb.py`, rejouable, qui le dit). Pour le tertiaire, aucune source française n'a été
 lue : 0,2 reste une hypothèse ; seul repère, américain, les bâtiments de référence du DOE (Deru et al.,
 NREL/TP-5500-46861, 2011, tableau 13 : 0,21 à 0,38 pour les bureaux, 0,33 à 0,35 pour les écoles, sans écart par époque).
 

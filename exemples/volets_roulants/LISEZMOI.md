@@ -33,8 +33,10 @@ rayflect etude exemples/volets_roulants/etude.toml
 ## Ce qu'elle rend
 
 Les chiffres de cet exemple datent d'avant le 10/12/2026, quand Rayflect ne comptait pas les ponts thermiques ; ils ne
-sont pas rejoués. Pour les retrouver, écrire `ponts_thermiques = false` en tête de l'étude ; sans cette ligne, les
-ponts sont comptés et les besoins changent (rayflect.ponts_thermiques).
+sont pas rejoués, ni depuis le plancher bas du 19/12/2026. Pour les retrouver, écrire `ponts_thermiques = false` en
+tête de l'étude et ajouter `[sol]` avec `loi = "constante"` (le plancher bas d'avant le 19/12/2026, Upb contre 18 °C) ;
+sans ces lignes, les ponts sont comptés (rayflect.ponts_thermiques), le plancher bas sur terre-plein prend le Ue de la
+3CL contre la loi `air_amorti` (rayflect.exterieur), et les besoins changent.
 
 Calculé le 09/12/2026, EnergyPlus 25.2, ombres tous les 30 jours.
 

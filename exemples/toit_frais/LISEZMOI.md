@@ -17,7 +17,7 @@ même bâtiment sans la peinture : « isolé, toit neuf » face à « isolé 20 
 ## Ce que les chiffres supposent
 
 3 hypothèses de Rayflect tirent le gain de cet exemple vers le haut. Chacune est mesurée en rejouant l'exemple avec
-le réglage, le 13/12/2026, en kWh par m² de toit (360 m²) :
+le réglage, le 13/12/2026, en kWh par m² de toit (360 m²), pas rejoué depuis le plancher bas du 19/12/2026 :
 
 - **la climatisation tient 26 °C à toute heure**, la nuit et le week-end compris, quand le calcul réglementaire ne
   climatise qu'en occupation (30 °C hors occupation, méthode Th-BCE 2020, p. 24). En occupation seule, le froid évité
@@ -44,50 +44,56 @@ du gaz et de l'électricité viennent d'Eurostat (réseau) ; ils se donnent dans
 
 ## Ce qu'elle rend
 
-Calculé le 13/12/2026 avec l'exemple tel qu'il est écrit, EnergyPlus 25.2, ombres chaque jour : les ponts thermiques
-sont comptés (depuis le 10/12/2026), et le plancher entre les 2 niveaux conduit la chaleur (depuis le 13/12/2026).
+Calculé le 19/12/2026 avec l'exemple tel qu'il est écrit, EnergyPlus 25.2, ombres chaque jour : les ponts thermiques
+sont comptés (depuis le 10/12/2026), le plancher entre les 2 niveaux conduit la chaleur (depuis le 13/12/2026), et le
+plancher sur terre-plein prend le Ue de la 3CL contre la loi `air_amorti` (depuis le 19/12/2026, rayflect.exterieur).
 Besoins en kWh par an ; « évité » face à la référence de chaque scénario ; euros et CO2 : chauffage au gaz (rendement
 0,9 [H]) et climatisation électrique (3 kWh de froid par kWh [H]), prix Eurostat 2026-S1 hors TVA, facteurs d'émission
 du DPE.
 
 | Scénario | Absorption | Froid évité | Chauffage en plus | Net (besoins) | Euros évités par an | CO2 évité, kg par an | Heures > 26 °C ressentis évitées, étage |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| toit neuf | 0,20 | 2 543 (−39 %) | 2 707 (+14 %) | −164 | −86 | −624 | 139 |
-| toit vieilli | 0,344 | 1 861 (−29 %) | 1 825 (+10 %) | +36 | −46 | −418 | 90 |
-| toit entretenu | 0,20, borne haute | 2 543 | 2 707 | −164 | −86 | −624 | 139 |
-| isolé, toit neuf (face à isolé 20 cm) | 0,20 | 807 (−14 %) | 656 (+5 %) | +151 | −3 | −146 | 39 |
+| toit neuf | 0,20 | 3 190 (−37 %) | 2 819 (+14 %) | +371 | −45 | −638 | 128 |
+| toit vieilli | 0,344 | 2 296 (−27 %) | 1 902 (+9 %) | +394 | −18 | −428 | 81 |
+| toit entretenu | 0,20, borne haute | 3 190 | 2 819 | +371 | −45 | −638 | 128 |
+| isolé, toit neuf (face à isolé 20 cm) | 0,20 | 1 008 (−13 %) | 689 (+5 %) | +319 | +9 | −151 | 43 |
 
-Le tel quel : 19 120 kWh de chauffage, 6 463 kWh de froid, 2 863 € et 4 977 kg CO2 par an. Isolé 20 cm : 14 010 kWh de
-chauffage, 5 722 kWh de froid, 2 195 €. La puissance de chauffage à installer ne change avec aucun toit : le jour de base
+Le tel quel : 20 357 kWh de chauffage, 8 578 kWh de froid, 3 198 € et 5 337 kg CO2 par an. Isolé 20 cm : 15 107 kWh de
+chauffage, 7 850 kWh de froid, 2 515 €. La puissance de chauffage à installer ne change avec aucun toit : le jour de base
 se joue sans soleil.
 
-Ce que les 2 changements du calcul ont déplacé, sur le toit neuf (rejoué le 13/12/2026) :
+Ce que les changements du calcul ont déplacé, sur le toit neuf (les 3 premières lignes rejouées le 13/12/2026) :
 
 | Calcul | Froid évité | Chauffage en plus | Net (besoins) | Euros évités par an |
 |---|---:|---:|---:|---:|
 | avant : `ponts_thermiques = false` et `planchers_adiabatiques = true` | 3 263 | 3 047 | +216 | −62 |
 | le plancher conduit : `ponts_thermiques = false` seul | 2 639 | 2 653 | −14 | −70 |
-| tel qu'écrit : ponts comptés, le plancher conduit | 2 543 | 2 707 | −164 | −86 |
+| ponts comptés, le plancher conduit (13/12/2026) | 2 543 | 2 707 | −164 | −86 |
+| tel qu'écrit : en plus, le plancher bas au Ue contre `air_amorti` (19/12/2026) | 3 190 | 2 819 | +371 | −45 |
 
 Le plancher qui conduit fait l'essentiel de l'écart : la chaleur que le toit donne au dernier étage passe en partie
 au niveau du dessous, et le blanc en évite moins. Avec les 2 lignes d'avant en tête de l'étude, le tableau d'avant le
-13/12/2026 se retrouve au kWh près.
+13/12/2026 se retrouve au kWh près. Le plancher bas du 19/12/2026 rend le froid plus grand (le sol ne rafraîchit plus
+le rez-de-chaussée à 18 °C) : le blanc en évite davantage, et le net en besoins passe de −164 à +371 kWh ; une table
+`[sol]` avec `loi = "constante"` rend la 3e ligne. En euros et en CO2, l'année reste plus chère avec le toit blanc.
 
-Toutes les sections qui suivent sont rejouées le 13/12/2026 dans les mêmes conditions que ce tableau.
+« Ce qu'on en lit » est rejoué le 19/12/2026. Les sections qui suivent datent du 13/12/2026 : **pas rejouées depuis le
+plancher bas du 19/12/2026** ; elles se comparent entre elles, pas au tableau ci-dessus.
 
 ## Ce qu'on en lit
 
-- **Ça marche pour l'été** : un toit blanc neuf évite 39 % du froid de ce bâtiment peu isolé, et 139 des 400 heures
-  d'occupation où l'étage dépasse encore 26 °C ressentis. Sans climatisation (le même bâtiment, calculé à part), les
-  degrés-heures de l'étage tombent de 511 à 234 °C.h.
-- **Ça ne marche pas sur la facture** : sur ce toit peu isolé, le chauffage en plus (+2 707 kWh) dépasse le froid
-  évité (net −164 kWh). Le froid s'achète en électricité divisée par 3, la chaleur en gaz : l'année coûte 86 € et
-  624 kg CO2 de plus.
-- **L'encrassement divise le gain** : vieilli 3 ans, le toit évite 27 % de froid de moins que neuf (1 861 contre 2 543
+- **Ça marche pour l'été** : un toit blanc neuf évite 37 % du froid de ce bâtiment peu isolé, et 128 des 438 heures
+  d'occupation où l'étage dépasse encore 26 °C ressentis. Sans climatisation (le même bâtiment, calculé à part le
+  13/12/2026, pas rejoué depuis le plancher bas du 19/12/2026), les degrés-heures de l'étage tombaient de 511 à
+  234 °C.h.
+- **Ça ne marche pas sur la facture** : sur ce toit peu isolé, le froid évité (3 190 kWh) dépasse à peine le chauffage
+  en plus (+2 819 kWh, net +371 kWh). Le froid s'achète en électricité divisée par 3, la chaleur en gaz : l'année coûte
+  45 € et 638 kg CO2 de plus.
+- **L'encrassement divise le gain** : vieilli 3 ans, le toit évite 28 % de froid de moins que neuf (2 296 contre 3 190
   kWh). « Entretenu » est une borne haute : aucune source lue ne dit ce qu'un nettoyage rend.
 - **Le toit isolé fond le gain, et le coût plus vite encore** : isolé à U = 0,19, le même blanc évite 3 fois moins de
-  froid (807 kWh), mais coûte 4 fois moins de chauffage : le seul cas de l'étude où l'année est presque à l'équilibre
-  en euros (−3 €), pas en CO2 (−146 kg : le DPE compte 0,227 kg CO2 par kWh de gaz, 0,064 par kWh d'électricité de
+  froid (1 008 kWh), mais coûte 4 fois moins de chauffage : le seul cas de l'étude où l'année est à l'équilibre en
+  euros (+9 €), pas en CO2 (−151 kg : le DPE compte 0,227 kg CO2 par kWh de gaz, 0,064 par kWh d'électricité de
   climatisation).
 
 ## 2 lectures de la climatisation

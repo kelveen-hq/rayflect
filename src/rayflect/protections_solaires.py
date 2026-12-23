@@ -412,8 +412,12 @@ def poser(modele, protection, contexte: Optional[dict] = None) -> int:
         for baie in baies:
             _lames(baie, protection)
     elif isinstance(protection, LamesSaisonnieres):
-        chaud = _saison("lames_saison_chaude", protection.debut_saison_chaude, protection.fin_saison_chaude, 0.0, 1.0)
-        froid = _saison("lames_saison_froide", protection.debut_saison_chaude, protection.fin_saison_chaude, 1.0, 0.0)
+        # Les dates dans le nom : 2 jeux de lames d'un même scénario peuvent changer de saison à des dates différentes.
+        dates = "{:02d}{:02d}_{:02d}{:02d}".format(*protection.debut_saison_chaude, *protection.fin_saison_chaude)
+        chaud = _saison(f"lames_saison_chaude_{dates}", protection.debut_saison_chaude, protection.fin_saison_chaude,
+                        0.0, 1.0)
+        froid = _saison(f"lames_saison_froide_{dates}", protection.debut_saison_chaude, protection.fin_saison_chaude,
+                        1.0, 0.0)
         for baie in baies:
             _lames(baie, protection.ete, chaud, "_ete")
             if protection.hiver is not None:
@@ -521,26 +525,39 @@ PSI_PLANCHER_MUR_3CL = {cle: PLANCHER_INTERMEDIAIRE[cle] for cle in ("non_isole"
 
 def degrader(construction, delta_u: float, suffixe: str, quoi: str = "du balcon"):
     """La construction d'un mur dont le U grandit de `delta_u` (W/m².K) : la couche la plus résistante perd la résistance
-    qu'il faut. Lève ValueError si elle n'en a pas assez. `quoi` : le pont thermique dont il s'agit, pour le message."""
+    qu'il faut. Si elle n'en a pas assez, elle garde 0,001 m².K/W et la suivante, par résistance décroissante, perd le
+    reste, et ainsi de suite (un mur creux non isolé : la lame d'air seule ne suffit pas, les briques complètent ; mesuré
+    le 18/12/2026 sur le cas de Loughborough, verification/etes_mesures). Une construction dont la plus résistante
+    suffit sort comme avant, au bit près. Lève ValueError si toutes les couches ensemble n'en ont pas assez. `quoi` : le
+    pont thermique dont il s'agit, pour le message."""
     from honeybee_energy.material.opaque import EnergyMaterialNoMass
 
+    plancher = 0.001                                   # la résistance qu'une couche garde au moins, m².K/W
     u = construction.u_factor
     a_oter = 1.0 / u - 1.0 / (u + delta_u)
     nouvelle = construction.duplicate()
     nouvelle.identifier = f"{construction.identifier}_{suffixe}"
     couches = list(nouvelle.materials)
-    rang = max(range(len(couches)), key=lambda j: couches[j].r_value)
-    couche = couches[rang].duplicate()
-    couche.identifier = f"{couche.identifier}_{suffixe}"
-    reste = couche.r_value - a_oter
-    if reste < 0.001:
-        raise ValueError(f"le pont thermique {quoi} (ΔU = {delta_u:.2f} W/m².K) demande plus que la résistance de la "
-                         f"couche la plus isolante du mur ({couche.r_value:.3f} m².K/W)")
-    if isinstance(couche, EnergyMaterialNoMass):
-        couche.r_value = reste
-    else:
-        couche.conductivity = couche.thickness / reste
-    couches[rang] = couche
+    disponible = sum(max(c.r_value - plancher, 0.0) for c in couches)
+    if a_oter > disponible:
+        raise ValueError(f"le pont thermique {quoi} (ΔU = {delta_u:.2f} W/m².K) demande {a_oter:.3f} m².K/W, plus que "
+                         f"la résistance des couches du mur ({disponible:.3f} m².K/W ôtables)")
+    # Par résistance décroissante ; à égalité, le premier rang, comme max() le faisait. Un ΔU négatif (a_oter < 0,
+    # des ψ négatifs) ajoute la résistance à la seule première, comme avant.
+    for rang in sorted(range(len(couches)), key=lambda j: -couches[j].r_value):
+        couche = couches[rang].duplicate()
+        couche.identifier = f"{couche.identifier}_{suffixe}"
+        if couche.r_value - a_oter >= plancher:
+            reste, a_oter = couche.r_value - a_oter, 0.0
+        else:
+            reste, a_oter = plancher, a_oter - (couche.r_value - plancher)
+        if isinstance(couche, EnergyMaterialNoMass):
+            couche.r_value = reste
+        else:
+            couche.conductivity = couche.thickness / reste
+        couches[rang] = couche
+        if a_oter == 0.0:
+            break
     nouvelle.materials = couches
     return nouvelle
 

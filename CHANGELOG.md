@@ -4,6 +4,106 @@ Les versions de Rayflect, de la plus récente à la plus ancienne. Le texte comp
 version GitHub, liée en titre. Pour retrouver les chiffres d'une étude faite avec une version précédente, citer et
 installer cette version.
 
+## [0.7.0](../../releases/tag/v0.7.0), 23/12/2026
+
+**Des chiffres changent dans 3 cas.** Une étude au plancher bas sur terre-plein sans `[sol]` ni
+`[local_sous_le_plancher]` prend un nouveau plancher ; `[sol]` avec `loi = "constante"` rend l'ancien. Un logement relevé
+par adresse ou par emprise sans part vitrée connue prend un nouveau vitrage supposé ; `--part-vitree` le remplace. Une
+étude à store banne ou à lames de saison se calcule sans les reflets du soleil : c'est une correction, sans retour.
+
+- **Changement de défaut, des chiffres changent : le plancher bas sur terre-plein.** Une étude sans `[sol]` ni
+  `[local_sous_le_plancher]` ne pose plus le U de la dalle (Upb) contre un sol à 18 °C toute l'année : le plancher sur
+  terre-plein prend le Ue de la 3CL [S : 3CL-DPE 2021, annexe 1, §3.2.2, tableau « Si le plancher donne sur
+  terre-plein », p. 18 de la copie lue], selon Upb et 2S/P (S l'aire du plancher bas des pièces chauffées, P son périmètre donnant
+  sur l'extérieur ou un local non chauffé), interpolé en ligne droite, avant ou depuis 2001 selon la période ; le sol
+  derrière suit la loi `air_amorti`. `u_plancher`, quand il est donné, est un Upb et passe par le même tableau. Le
+  compte rendu dit le Ue retenu, sa source et le moyen de revenir à l'ancien calcul
+  (`rayflect.hypotheses.ue_terre_plein`, `rayflect.exterieur.poser_le_terre_plein`,
+  `tests/test_plancher_terre_plein.py`).
+  - **Pourquoi** : face au calcul de Kiva (EnergyPlus) sur 18 cas, Upb contre 18 °C sous-estimait le chauffage de 13 %
+    et le froid de 24 %, les degrés-heures de 37 % ; ce défaut ramène les écarts à 7, 13 et 16 % [M :
+    `verification/plancher_bas/LISEZMOI.md`, parties 6 et 11].
+  - **Le bureau du guide** (`docs/INSTALLATION.md` §4, climatisé, ombres chaque jour) : Ue 0,31 W/m².K pour Upb 0,86,
+    2S/P 9 ; froid à toute heure tel quel de 6 463 à 8 578 kWh (+33 %), en occupation seule de 4 205 à 5 285 kWh ;
+    chauffage de 19 120 à 20 357 kWh (+6 %), 48,6 à 49,5 kW au jour de base. Les ponts thermiques y pèsent 14 % des
+    pertes par l'enveloppe au lieu de 12 % : ils ne changent pas, le plancher au Ue perd moins.
+  - **L'ancien calcul** : une table `[sol]` avec `loi = "constante"` (18 °C) rend le fichier d'EnergyPlus d'avant, à
+    l'octet près (vérifié). Une étude qui donne `[sol]` ou `[local_sous_le_plancher]` ne change pas : son fichier sort
+    identique (essai). Holzkirchen (`verification/maisons_jumelles`) ne bouge pas : son étude donne `[sol]`, et son
+    script n'écrit pas par l'étude.
+  - **Limites** : le vide sanitaire et le sous-sol non chauffé restent hors du défaut (`[local_sous_le_plancher]`) ; un
+    plancher décrit sur vide sanitaire est lu comme un terre-plein. Le tableau se lit pour le plancher bas entier. Les
+    ponts du pied de mur (kpb) restent posés dans le U des murs (`ponts_thermiques.poser`), pas sur le plancher : rien
+    n'est compté 2 fois ; la 3CL ne dit pas si son Ue contient la rive.
+  - **Rejoué le 19/12/2026** : `docs/INSTALLATION.md` §4 et sa version anglaise, `docs/NIVEAU_DE_DETAIL.md`, les README,
+    les exemples `ponts_thermiques`, `couts_de_reference`, `systemes`, `photovoltaique` et `toit_frais` (tableau
+    principal et « Ce qu'on en lit »), `comportements` (sauf la loi de Rijal), `comparer_les_dispositifs` (sauf les 6
+    autres cas), `verification/plancher_bas` (variante `defaut`, mêmes chiffres que `ue_aa`) et
+    `verification/poids_des_hypotheses.py` : les poids de `rayflect.hypotheses` changent (étanchéité de −19 à +41 %
+    devient −18 à +38 % ; apports ×2, degrés-heures +102 % devient +124 % ; inertie légère +115 % devient +140 %), et
+    avec eux la note de confiance d'un relevé par adresse (Mérignac sans le DPE : 78 devient 74). Sur
+    `exemples/toit_frais`, le net en besoins du toit blanc passe de −164 à +371 kWh ; en euros et en CO2, l'année reste
+    plus chère (−45 €, −638 kg).
+  - **Pas rejoué** (marqué dans chaque fichier) : les autres sections de `exemples/toit_frais`, les retours air-air et
+    l'ancienne PAC de `exemples/systemes`,
+    `exemples/capteur_solaire_a_air`, `exemples/volets_roulants`, la loi de Rijal de `exemples/comportements`, les 6
+    autres cas de `exemples/comparer_les_dispositifs`, `verification/consommations_mesurees` (30 bâtiments, plus de 30
+    minutes), `verification/toit_frais`, `verification/ilot_de_chaleur`, `verification/toiture_vegetalisee`.
+    `verification/vraisemblance.py` n'est pas touché : il lance EnergyPlus sans passer par l'étude.
+    `resultats.schema.json` ne change pas.
+- **Correction : les ponts thermiques d'un mur non isolé.** Le forfait de ponts thermiques (et un balcon) ôte au mur
+  la résistance qu'il faut pour monter son U de ΔU, pris jusqu'ici dans sa seule couche la plus résistante ; une étude
+  était refusée quand cette couche n'en avait pas assez, alors que le mur entier en avait. Mesuré le 18/12/2026 sur un
+  mur creux non isolé des années 1930 (cas de Loughborough, `verification/etes_mesures`) : le ΔU de 0,69 W/m².K de la
+  période `avant_1948` demande d'ôter 0,196 m².K/W, la lame d'air n'en a que 0,180, les 4 couches 0,476. Le reste se
+  prend désormais dans les couches suivantes, par résistance décroissante. Aucun chiffre ne change pour une étude qui
+  passait : sa construction sort identique ; seules des études refusées passent.
+- **Changement de défaut, des chiffres changent : le vitrage supposé d'un logement relevé par adresse ou par emprise.**
+  Un relevé (`rayflect releve --adresse`, `rayflect releve emprise.geojson`) sans part vitrée donnée ni lue dans un DPE,
+  dont le type de logement se lit (maison ou logement collectif), ne pose plus 0,14 ou 0,19 de chaque façade libre :
+  les baies valent 1/6 de la surface habitable [S : arrêté du 26 octobre 2010 (RT2012), article 20, un minimum du neuf
+  pris par défaut], estimée à emprise × niveaux × un coefficient du type et du nombre de niveaux (ci-dessous),
+  réparties sur les façades libres au prorata de leur aire, la part plafonnée à 1/3 [S : même article], et c'est dit.
+  La part reste supposée et demandée (`--part-vitree`), le coefficient employé dit. Une part donnée, une part lue dans
+  un DPE, le tertiaire et le type inconnu (0,2 de la façade [H]) ne changent pas. `PARTS_VITREES_PAR_TYPE` est retirée
+  (`io/depuis_adresse.py`).
+  - **Pourquoi** : la part de façade donnait à une maison mitoyenne moins de baies qu'isolée, à surface habitable égale.
+    À 3 m par niveau : plain-pied isolée de 10 × 10 m, 16,8 m² de baies avant, 13,3 après ; R+1 isolée de 8 × 8 m, 26,9
+    puis 11,7 ; R+1 de 6 × 10 m mitoyenne sur ses 2 longs côtés, 10,1 puis 11,0 ; maison de 3 niveaux de 6 × 8 m
+    isolée, 12,0 après ; immeuble collectif de 12 × 40 m, 4 niveaux, isolé, 176 après.
+  - **Le coefficient surface habitable / (emprise × niveaux)** (`HABITABLE_SUR_EMPRISE`) [S : médianes arrondies à
+    0,05, tirage de la BDNB du 20/12/2026, `verification/part_vitree_bdnb.py` partie 4 : surface habitable du DPE /
+    (`s_geom_groupe` × `nb_niveau`), groupes d'un seul polygone, un seul logement pour une maison] : maison à 1 niveau
+    0,80 (109 maisons, quartiles 0,66 et 0,95), à 2 niveaux 0,55 (144 ; 0,47 et 0,69), à 3 et plus 0,50 (84 ; 0,41 et
+    0,61) ; logement collectif de 1 à 4 niveaux 0,55 (73 immeubles ; 0,46 et 0,76), de 5 et plus 0,60 (31 ; 0,35 et
+    0,71). Le critère posé avant le calcul (30 bâtiments par classe, sinon la classe voisine) est tenu. Il remplace un
+    0,8 unique sans source, posé le même jour : avec lui, R+1 isolée de 8 × 8 m 17,1 m², mitoyenne de 6 × 10 m 16,0,
+    3 niveaux de 6 × 8 m 19,2, immeuble de 12 × 40 m 256. Réserves : les niveaux du tirage sont ceux des fichiers
+    fonciers (`nb_niveau` de la BDNB), Rayflect prend d'abord ceux de la BD TOPO, dont la définition n'est pas relue ;
+    les 2 médianes du collectif (0,573 et 0,583) ne diffèrent que par l'arrondi.
+  - **Ce que la mesure dit, et ne dit pas** [D : `verification/part_vitree_bdnb.py`, 400 DPE de la BDNB le 20/12/2026] :
+    médianes de baies / surface habitable 0,158 (maisons), 0,153 (appartements), 0,164 (immeubles). Le critère posé
+    avant le calcul (une dispersion par la surface habitable plus faible d'au moins 15 % que par la façade, sur les
+    maisons) n'est pas tenu (−6 %) ; le changement a été décidé malgré cela, sur un recoupement par tiers fait après ce
+    résultat et sur la règle du 1/6.
+- **Correction, des chiffres existants changent : le store banne et les lames de saison.** Le calcul des reflets du soleil
+  d'EnergyPlus les prend pour des obstacles pleins, même effacés. Une étude dont les seuls masques transparents sont une
+  banne ou des lames de saison se calcule désormais sans les reflets, et le compte rendu le dit. Une étude qui a aussi
+  des plantes les garde, et le dit : sans eux, le mur derrière une plante recevrait tout le soleil renvoyé par le sol.
+  - Mesuré les 21 et 22/12/2026 (EnergyPlus 25.2, bureau de 200 m² à Bordeaux) : un store banne jamais déployé ôtait
+    74 kWh de froid, il en ôte 0. Le prix : le froid évité par des lames en place passe de 1 480 à 1 422 kWh (−4 %).
+  - Avec les voisins, une étude à store banne partait avec la méthode de la carte graphique, qu'EnergyPlus refuse pour un
+    masque transparent : elle prend la méthode géométrique.
+- **Correction : le mur Trombe avec un volet roulant ou un store vertical.** Quand la fenêtre de la façade portait un
+  volet ou un store, la vitre du mur citait une construction absente du fichier, et EnergyPlus s'arrêtait. Elle s'écrit
+  maintenant sous son propre nom, avec le verre nu de la fenêtre. Aucun chiffre ne change pour une étude qui passait.
+- **Correction : 2 plantes différentes dans un même scénario.** Un arbre et une pergola, par exemple, écrivaient 2
+  calendriers de feuillage du même nom, et EnergyPlus s'arrêtait. Le nom vient maintenant des valeurs du calendrier. Même
+  correction pour 2 jeux de lames de saison aux dates différentes. Aucun chiffre ne change pour une étude qui passait.
+- Documentation : `exemples/demonstration` rejoué, degrés-heures de la pièce la plus chaude tel quel, avec BSO, fenêtres
+  jour et nuit : année type 779, 460 et 327 (avant : 566, 324 et 290) ; 2022 à Mérignac 1 914, 1 330 et 877 (1 440, 989 et
+  808) ; 2022 en ville 2 220, 1 586 et 1 064 (1 681, 1 190 et 981). Même classement.
+
 ## [0.6.2](../../releases/tag/v0.6.2), 17/12/2026
 
 **Des chiffres changent dans 2 cas.** Une étude sous une année réelle mesurée (`source_de_l_annee_reelle = "station"`)

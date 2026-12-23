@@ -4,6 +4,11 @@ Des bureaux, 3 scénarios, 3 météos : de quoi voir en une figure ce que Rayfle
 
 ![Degrés-heures d'inconfort par scénario et par météo](demonstration.svg)
 
+La figure est rejouée avec la version 0.7.0. Le plancher bas y suit le nouveau défaut (Ue de la 3CL contre la loi
+`air_amorti`, rayflect.exterieur) : l'inconfort du bâtiment tel quel monte, le classement des 3 scénarios ne change
+pas. Les chiffres de la 0.6.2 reviennent avec `[sol]` et `loi = "constante"` dans les 2 études (vérifié pour l'étude
+en ville).
+
 ## Ce qu'elle montre
 
 - **Le bâtiment :** la maquette IFC du DigitalHub d'Aix-la-Chapelle, publiée par l'université RWTH. Pour l'exercice,

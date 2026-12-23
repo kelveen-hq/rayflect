@@ -55,10 +55,37 @@ hauteur des murs, baies et portes comprises) : `vitrage_m2` = part × longueur �
      dite à confirmer. Absente, nulle ou hors de `PART_VITREE_LUE_BORNES` [H] : non lue, et c'est dit. Le champ du
      même nom de `batiment_groupe_complet` (déjà demandé) vaut celui du DPE à Mérignac ; il sert si le DPE ne
      répond pas ;
-  3. supposée selon le type de logement, `PARTS_VITREES_PAR_TYPE` [D] (médianes d'un tirage de 80 maisons et de 80
-     logements collectifs, `verification/part_vitree_bdnb.py`, pas un recensement), quand le type se lit : nombre de
-     logements du bâtiment (`nombre_de_logements` de la BD TOPO, 1 pour une maison), clé building d'OpenStreetMap
-     d'un fichier, sinon type du DPE du groupe ;
+  3. pour une maison ou un logement collectif, quand le type se lit (nombre de logements du bâtiment,
+     `nombre_de_logements` de la BD TOPO, 1 pour une maison ; clé building d'OpenStreetMap d'un fichier ; sinon type
+     du DPE du groupe), déduite de la surface habitable :
+         surface habitable estimée = aire de l'emprise × niveaux × un coefficient du type et du nombre de niveaux
+             (`HABITABLE_SUR_EMPRISE`) [S : médianes arrondies à 0,05 d'un tirage de la BDNB le 20/12/2026,
+             `verification/part_vitree_bdnb.py` partie 4, surface habitable du DPE / (`s_geom_groupe` × `nb_niveau`)] :
+                 maison à 1 niveau 0,80 (109 maisons, quartiles 0,66 et 0,95), à 2 niveaux 0,55 (144 ; 0,47 et 0,69),
+                 à 3 niveaux et plus 0,50 (84 ; 0,41 et 0,61) ;
+                 logement collectif de 1 à 4 niveaux 0,55 (73 immeubles ; 0,46 et 0,76), de 5 niveaux et plus 0,60
+                 (31 ; 0,35 et 0,71), deux médianes voisines (0,57 et 0,58) que l'arrondi sépare.
+             Il remplace un 0,8 unique sans source (avant le 20/12/2026). L'emprise est le contour extérieur, murs et
+             garage accolé compris, comme celle que lit Rayflect. Réserve sur les niveaux : le coefficient est mesuré
+             avec `nb_niveau` de la BDNB, qui vient des fichiers fonciers (table `batiment_groupe_ffo_bat`), alors que
+             Rayflect prend d'abord `nombre_d_etages` de la BD TOPO, puis ce `nb_niveau`, puis la hauteur partagée en
+             étages de 3 m ; la définition de ces champs n'est pas relue (un comble aménagé compte-t-il ?). Sur les
+             342 maisons du tirage, la hauteur / 3 m arrondie égale `nb_niveau` 178 fois, le dépasse 79 fois, lui est
+             inférieure 85 fois ; classées par la hauteur, les médianes restent 0,80, 0,58 et 0,49. Le DPE compte ses
+             propres niveaux, égaux à `nb_niveau` pour 156 maisons sur 239 (plus hauts 38 fois, plus bas 45). Le
+             champ de la BD TOPO n'a pas été comparé. Le coefficient employé est dit dans le détail et dans ce qui est
+             à demander ;
+         baies = surface habitable / 6 (`BAIES_SUR_HABITABLE`) [S : arrêté du 26 octobre 2010 (RT2012), article 20,
+             « la surface totale des baies, mesurée en tableau, est supérieure ou égale à 1/6 de la surface
+             habitable », lu sur aida.ineris.fr le 20/12/2026 : un minimum du neuf, pris ici comme valeur par défaut]
+     réparties sur les façades libres au prorata de leur aire brute, soit une même part sur chacune : part = baies /
+     aire des façades libres, plafonnée à 1/3 (`PART_VITREE_PLAFOND`) [S : même article, au moins 1/3 de la façade
+     disponible quand elle fait moins de la moitié de la surface habitable], et le plafond est dit. Sans façade
+     libre, pas de vitrage. Ainsi une maison mitoyenne garde les baies de sa surface habitable sur ses façades
+     libres. Repère [D] : médianes de baies / surface habitable sur un tirage de 400 DPE de la BDNB le 20/12/2026
+     (`verification/part_vitree_bdnb.py`), 0,158 pour 199 maisons, 0,153 pour 100 appartements, 0,164 pour 98
+     immeubles ; le critère posé avant ce tirage (une dispersion plus faible qu'avec la part de façade) n'y est pas
+     tenu, voir le script ;
   4. sinon `PART_VITREE_SUPPOSEE` [H] : le tertiaire et le type inconnu. Aucune source française lue pour le
      tertiaire ; seul repère, américain : les bâtiments de référence du DOE (Deru et al., NREL/TP-5500-46861, 2011,
      tableau 13) vont de 0,21 (petit bureau) à 0,38 (grand bureau), les écoles 0,33 à 0,35, sans écart par époque.
@@ -127,10 +154,26 @@ SOURCES = {
 }
 
 PART_VITREE_SUPPOSEE = 0.20         # [H] sans source : part du mur en verre, à demander (tertiaire, type inconnu)
-# [D] Médianes d'un tirage de DPE dans la BDNB le 10/12/2026 (`verification/part_vitree_bdnb.py`) : 80 maisons, 80
-# logements collectifs (40 appartements, 40 immeubles). Pas un recensement. Voir l'en-tête, « LA PART VITRÉE ».
-PARTS_VITREES_PAR_TYPE = {"maison": 0.14, "logement collectif": 0.19}
-TIRAGE_PART_VITREE = "médiane de 80 DPE tirés dans la BDNB le 10/12/2026, pas un recensement"
+# Le logement sans part lue : les baies valent 1/6 de la surface habitable, réparties sur les façades libres. Voir
+# l'en-tête, « LA PART VITRÉE », étape 3.
+# Surface habitable / (emprise × niveaux), par type de logement et à partir de combien de niveaux : (coefficient,
+# marque, source). [S] médianes arrondies à 0,05 d'un tirage de la BDNB le 20/12/2026 (`verification/part_vitree_bdnb.py`,
+# partie 4) : surface habitable du DPE / (`s_geom_groupe` × `nb_niveau` de la BDNB), groupes d'un seul polygone, un
+# seul logement pour une maison. Le critère posé avant le calcul (30 bâtiments par classe) est tenu partout. Médianes
+# et quartiles : maisons à 1 niveau 0,780 (0,659 et 0,953), à 2 niveaux 0,571 (0,468 et 0,685), à 3 et plus 0,485
+# (0,412 et 0,612) ; collectif de 1 à 4 niveaux 0,573 (0,459 et 0,759), de 5 et plus 0,583 (0,345 et 0,708). La source
+# reste courte : ce qui est à demander est coupé à 500 caractères.
+_TIRAGE = "BDNB 20/12/2026, script part_vitree_bdnb.py"
+HABITABLE_SUR_EMPRISE: Dict[str, Dict[int, Tuple[float, str, str]]] = {
+    "maison": {1: (0.80, "S", f"médiane de 109 maisons à 1 niveau, {_TIRAGE}"),
+               2: (0.55, "S", f"médiane de 144 maisons à 2 niveaux, {_TIRAGE}"),
+               3: (0.50, "S", f"médiane de 84 maisons à 3 niveaux et plus, {_TIRAGE}")},
+    "logement collectif": {1: (0.55, "S", f"médiane de 73 immeubles de 1 à 4 niveaux, {_TIRAGE}"),
+                           5: (0.60, "S", f"médiane de 31 immeubles de 5 niveaux et plus, {_TIRAGE}")},
+}
+BAIES_SUR_HABITABLE = 1 / 6         # [S] arrêté du 26 octobre 2010 (RT2012), article 20 : un minimum du neuf
+PART_VITREE_PLAFOND = 1 / 3         # [S] même article : au moins 1/3 de la façade disponible quand elle est petite
+REGLE_DU_SIXIEME = "arrêté du 26 octobre 2010 (RT2012), article 20, lu le 20/12/2026 ; un minimum du neuf, pris par défaut"
 # [H] Hors de ces bornes, la part vitrée d'un DPE est jugée fausse et n'est pas reprise : les bornes du banc des
 # consommations mesurées (`verification/consommations_mesurees.py`, PART_VITREE_LUE). Le tirage en a vu dehors (de
 # 0,029 à 0,784 sur 160 DPE).
@@ -429,9 +472,11 @@ def type_de_logement(p: Dict[str, Any], lignes_dpe: Optional[list] = None) -> Tu
 
 
 def part_vitree_du_releve(p: Dict[str, Any], groupe: Optional[dict], lignes_dpe: Optional[list],
-                          taire: str) -> Tuple[float, str, str, List[str]]:
+                          taire: str) -> Tuple[Optional[float], str, str, List[str]]:
     """(part vitrée, provenance, détail, ce qui est à demander) sans part donnée : lue dans le DPE du groupe de la
-    BDNB, sinon supposée selon le type de logement, sinon `PART_VITREE_SUPPOSEE` (voir l'en-tête, « LA PART VITRÉE »).
+    BDNB, sinon `PART_VITREE_SUPPOSEE` pour le tertiaire et le type inconnu (voir l'en-tête, « LA PART VITRÉE »).
+    Pour un logement dont le type se lit, la part ne se décide qu'avec les façades libres : elle vaut None, et le
+    détail dit pour qui (« une maison (building « house ») ») ; `part_vitree_du_logement` la calcule ensuite.
     `taire` : « aucune base ne la dit », ou ce qu'en dit le fichier."""
     champ = "pourcentage_surface_baie_vitree_exterieur"
     sources = [(ligne.get(champ), f"DPE représentatif des logements du groupe {ligne.get('batiment_groupe_id') or ''} "
@@ -457,14 +502,50 @@ def part_vitree_du_releve(p: Dict[str, Any], groupe: Optional[dict], lignes_dpe:
         manques.append("part vitrée : le DPE du groupe de la BDNB ne la dit pas")
     type_, d_ou = type_de_logement(p, lignes_dpe)
     if type_:
-        part = PARTS_VITREES_PAR_TYPE[type_]
-        detail = f"part vitrée de {part:g} supposée pour {POUR[type_]} ({d_ou}) [D : {TIRAGE_PART_VITREE}]"
-        manques.append(f"part vitrée : {part:g} supposée sur chaque façade libre, pour {POUR[type_]} ({d_ou}) [D : "
-                       f"{TIRAGE_PART_VITREE}] ; à donner (--part-vitree), ou à relever")
-        return part, "supposee", detail, manques
+        return None, "supposee", f"{POUR[type_]} ({d_ou})", manques
     manques.append(f"part vitrée : {PART_VITREE_SUPPOSEE:g} supposée sur chaque façade libre, {taire}, ni le type de "
                    f"logement ; à donner (--part-vitree), ou à relever")
     return PART_VITREE_SUPPOSEE, "supposee", f"part vitrée de {PART_VITREE_SUPPOSEE:g} supposée [H], {taire}", manques
+
+
+def habitable_sur_emprise(type_: str, niveaux: int) -> Tuple[float, str, str]:
+    """(coefficient, marque, source) de surface habitable / (emprise × niveaux) pour un type de logement (« maison »,
+    « logement collectif ») et un nombre de niveaux : la ligne de `HABITABLE_SUR_EMPRISE` du plus grand nombre de
+    niveaux qui ne dépasse pas celui-ci."""
+    table = HABITABLE_SUR_EMPRISE[type_]
+    return table[max(k for k in table if k <= max(1, niveaux))]
+
+
+def part_vitree_du_logement(pour: str, aire_emprise_m2: float, niveaux: int, aire_libre_m2: float,
+                            type_: str = "maison") -> Tuple[float, str, List[str]]:
+    """(part vitrée, détail, ce qui est à demander) d'un logement sans part lue (en-tête, « LA PART VITRÉE »,
+    étape 3) : baies = `BAIES_SUR_HABITABLE` de la surface habitable estimée (emprise × niveaux × le coefficient de
+    `HABITABLE_SUR_EMPRISE` du type et du nombre de niveaux), réparties sur les façades libres au prorata de leur aire
+    brute, soit une même part sur chacune, plafonnée à `PART_VITREE_PLAFOND`. `pour` : « une maison (building
+    « house ») » ; `type_` : « maison » ou « logement collectif »."""
+    coefficient, marque, source = habitable_sur_emprise(type_, niveaux)
+    habitable = aire_emprise_m2 * niveaux * coefficient
+    baies = habitable * BAIES_SUR_HABITABLE
+    estimee = (f"surface habitable estimée à {habitable:.1f} m² = emprise {aire_emprise_m2:.1f} m² × {niveaux} "
+               f"niveau(x) × {coefficient:g} [{marque} : {source}]")
+    if aire_libre_m2 <= 0:
+        return 0.0, "", [f"part vitrée : aucune façade libre pour {pour}, aucun vitrage posé ; {estimee}"]
+    part = baies / aire_libre_m2
+    # Le détail d'une valeur est coupé à 300 caractères (`_v`) : la source entière est dans ce qui est à demander.
+    detail = (f"part vitrée de {min(part, PART_VITREE_PLAFOND):.3f} supposée pour {pour} : baies 1/6 [S : RT2012, art. "
+              f"20] de {habitable:.1f} m² habitables (emprise × {niveaux} × {coefficient:g} [{marque}]), "
+              f"{baies:.1f} m² sur {aire_libre_m2:.1f} m² de façades libres")
+    manques = [f"part vitrée : {min(part, PART_VITREE_PLAFOND):.3f} supposée sur chaque façade libre, pour {pour} : "
+               f"baies = 1/6 de la surface habitable [S : {REGLE_DU_SIXIEME}], {estimee} ; à donner (--part-vitree), "
+               f"ou à relever"]
+    if part > PART_VITREE_PLAFOND:
+        detail += ", plafonnée à 1/3"
+        manques.append(f"part vitrée : plafonnée à 1/3 de chaque façade libre [S : même article 20, 1/3 de la façade "
+                       f"disponible quand elle est petite] ; la règle du 1/6 donnait {part:.3f}, soit {baies:.1f} m² de "
+                       f"baies ramenés à {PART_VITREE_PLAFOND * aire_libre_m2:.1f} m² sur {aire_libre_m2:.1f} m² de "
+                       f"façades libres : à vérifier")
+        part = PART_VITREE_PLAFOND
+    return part, detail, manques
 
 
 def _version() -> str:
@@ -676,7 +757,8 @@ def decrire(retenu: Candidat, carte: Sequence[Candidat], origine: Origine, manqu
     else:
         part, origine_part, detail_part, dits_part = part_vitree_du_releve(p, groupe, dpe, o.taire("la"))
     hauteur_des_murs = hauteur or HAUTEUR_D_ETAGE_SUPPOSEE_M * bc["nombre_de_niveaux"]["valeur"]
-    facades, mitoyen_total = [], 0.0
+    # 1re passe : les côtés et leur mitoyenneté ; la 2e pose le vitrage, qui peut dépendre de l'aire des façades libres.
+    facades, libres, mitoyen_total = [], [], 0.0
     for k, (a, b) in enumerate(zip(anneau, anneau[1:] + anneau[:1])):
         longueur = math.dist(a, b)
         partage = 0.0
@@ -710,9 +792,17 @@ def decrire(retenu: Candidat, carte: Sequence[Candidat], origine: Origine, manqu
             if partage >= 1.0:
                 manques.append(f"façade f{k} : mitoyenne sur {partage:.1f} m de ses {longueur:.1f} m ; prise libre, "
                                f"avec son vitrage entier")
-            facade["vitrage_m2"] = _v(round(part * longueur * hauteur_des_murs, 2), origine_part,
-                                      f"{detail_part}, fois {longueur:.1f} m fois {hauteur_des_murs:g} m de haut")
+            libres.append((facade, longueur))
         facades.append(facade)
+    if part is None:            # un logement sans part lue : 1/6 de la surface habitable sur les façades libres
+        type_logement, _d = type_de_logement(p, dpe)
+        part, detail_part, dits = part_vitree_du_logement(
+            detail_part, forme.area, bc["nombre_de_niveaux"]["valeur"], sum(lg for _f, lg in libres) * hauteur_des_murs,
+            type_logement or "maison")
+        dits_part += dits
+    for facade, longueur in libres:
+        facade["vitrage_m2"] = _v(round(part * longueur * hauteur_des_murs, 2), origine_part,
+                                  f"{detail_part}, fois {longueur:.1f} m fois {hauteur_des_murs:g} m de haut")
     bc["facades"] = facades
     if o.voisins_connus:
         bc["longueur_mitoyenne_m"] = _v(round(mitoyen_total, 1), "deduite", f"côtés longés à moins de "

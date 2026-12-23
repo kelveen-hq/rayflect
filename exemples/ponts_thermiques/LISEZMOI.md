@@ -22,16 +22,22 @@ Pour la même étude sans ponts, retirer la table `[ponts_thermiques]` (2 lignes
 en tête du fichier. Le compte rendu dit les ponts en 1 ligne ; le détail, liaison par liaison, est dans
 `ponts_thermiques` de `resultats.json`.
 
-## Ce qu'elle rend (calcul du 10/12/2026, EnergyPlus 25.2)
+## Ce qu'elle rend (calcul du 19/12/2026, EnergyPlus 25.2)
 
 | | tel quel | murs isolés par l'extérieur |
 |---|---:|---:|
 | ponts thermiques, W/K | 370 | 130 |
-| part des ponts dans les pertes par l'enveloppe | 25 % | 12 % |
-| besoin de chauffage sans ponts, kWh | 29 925 | 25 166 |
-| besoin de chauffage avec ponts, kWh | 39 279 | 28 691 |
-| gain de l'isolation par l'extérieur, sans ponts | | 4 759 kWh (16 %) |
-| gain de l'isolation par l'extérieur, avec ponts | | 10 588 kWh (27 %) |
+| part des ponts dans les pertes par l'enveloppe | 27 % | 14 % |
+| besoin de chauffage sans ponts, kWh | 31 019 | 26 103 |
+| besoin de chauffage avec ponts, kWh | 40 553 | 29 723 |
+| gain de l'isolation par l'extérieur, sans ponts | | 4 916 kWh (16 %) |
+| gain de l'isolation par l'extérieur, avec ponts | | 10 830 kWh (27 %) |
+
+Rejoué le 19/12/2026 avec le plancher bas par défaut de ce jour : le plancher sur terre-plein prend le Ue de la 3CL
+contre la loi `air_amorti` (rayflect.exterieur), au lieu de Upb contre 18 °C. Le chauffage monte de 3 à 4 % ; la part
+des ponts monte de 25 à 27 % tel quel (12 à 14 % isolé), car les pertes des parois se lisent sur un plancher au Ue,
+plus bas que Upb. Le calcul du 10/12/2026 donnait 29 925 et 25 166 kWh sans ponts, 39 279 et 28 691 avec ;
+`[sol]` avec `loi = "constante"` le rend.
 
 La hauteur sous plafond du refend est, depuis le 10/12/2026, celle de la pièce du modèle moins 20 cm de plancher [H] :
 2,50 m au lieu de 2,70. Avant cette correction, les ponts faisaient 374 et 131 W/K, le chauffage avec ponts 39 372 et

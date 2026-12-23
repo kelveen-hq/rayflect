@@ -346,13 +346,13 @@ def test_un_releve_complet_et_un_releve_pauvre_ont_des_notes_nettement_ecartees(
     complet = da.construire(fictif(), part_vitree=0.3, le="2026-12-10")
     pauvre = da.construire(_pauvre(), le="2026-12-10")
     n_complet, n_pauvre = da.note_de_confiance(complet), da.note_de_confiance(pauvre)
-    # Poids sur le chauffage ou la surchauffe : 99 et 16 (99 et 18 sur le chauffage seul ; 98 et 30 avec les 6 poids
-    # supposés d'avant la mesure).
-    assert (n_complet["note"], n_pauvre["note"]) == (99, 16)
+    # Poids sur le chauffage ou la surchauffe : 99 et 15 (99 et 16 avant le plancher bas du 19/12/2026 ; 99 et 18 sur
+    # le chauffage seul ; 98 et 30 avec les 6 poids supposés d'avant la mesure).
+    assert (n_complet["note"], n_pauvre["note"]) == (99, 15)
     # La raison dit en clair ce qui fait perdre des points, le plus lourd d'abord.
-    assert n_pauvre["raison"].startswith("perd 25 points : année de construction (valeur supposée ou absente) ; "
-                                         "21 points : usage (valeur supposée ou absente) ; "
-                                         "20 points : hauteur (valeur supposée ou absente)")
+    assert n_pauvre["raison"].startswith("perd 25 points : usage (valeur supposée ou absente) ; "
+                                         "23 points : année de construction (valeur supposée ou absente) ; "
+                                         "18 points : hauteur (valeur supposée ou absente)")
     assert "sur le chauffage ou la surchauffe" in n_pauvre["raison"]
     for nom in ("hauteur", "niveaux", "usage", "vitrage"):
         assert f"{nom} (valeur supposée ou absente)" in n_pauvre["raison"]
@@ -373,12 +373,13 @@ def test_deux_sources_qui_se_contredisent_font_baisser_la_note():
     assert "année de construction (valeur contredite par 2 sources)" in n_contre["raison"]
     annee = next(v for v in n_contre["valeurs"] if v["nom"] == "année de construction")
     assert annee["contredite"] is True and annee["credit"] == 0 and annee["poids_source"].startswith("[D")
-    # Mérignac : 78 sans le DPE, 53 avec lui ; 74 et 49 avant le ticket 9, la part vitrée supposée (85 et 56 sur le
-    # chauffage seul). Sans le DPE, la part vitrée vient du champ du groupe de la BDNB, de même valeur.
+    # Mérignac : 74 sans le DPE, 51 avec lui (78 et 53 avant les poids remesurés le 19/12/2026) ; 74 et 49 avant le
+    # ticket 9, la part vitrée supposée (85 et 56 sur le chauffage seul). Sans le DPE, la part vitrée vient du champ
+    # du groupe de la BDNB, de même valeur.
     sans_dpe = merignac()
     sans_dpe.dpe = None
-    assert da.note_de_confiance(da.construire(sans_dpe, le="2026-12-10"))["note"] == 78
-    assert da.note_de_confiance(da.construire(merignac(), le="2026-12-10"))["note"] == 53
+    assert da.note_de_confiance(da.construire(sans_dpe, le="2026-12-10"))["note"] == 74
+    assert da.note_de_confiance(da.construire(merignac(), le="2026-12-10"))["note"] == 51
 
 
 def test_la_note_passe_au_releve_que_l_etude_ecrit_dans_ses_resultats(batiment):
@@ -418,8 +419,8 @@ def test_une_part_vitree_lue_compte_comme_lue_dans_la_note():
     assert all(f["vitrage_m2"]["provenance"] == "bdnb" for f in libres)
     assert libres[0]["vitrage_m2"]["valeur"] == pytest.approx(0.25 * 10.0 * 6.0, rel=1e-3)
     assert "vitrage" in da.completude(lue)["lue"] and "vitrage" in da.completude(suppose)["supposee"]
-    # 95 le vitrage supposé, 99 lu (la position et la mitoyenneté restent déduites).
-    assert (da.note_de_confiance(suppose)["note"], da.note_de_confiance(lue)["note"]) == (95, 99)
+    # 94 le vitrage supposé, 99 lu (la position et la mitoyenneté restent déduites).
+    assert (da.note_de_confiance(suppose)["note"], da.note_de_confiance(lue)["note"]) == (94, 99)
     # Une part donnée l'emporte sur celle du DPE.
     donne = da.construire(_avec_part(0.25), part_vitree=0.4, le="2026-12-10")
     assert {f["vitrage_m2"]["provenance"] for f in donne["facades"] if "vitrage_m2" in f} == {"saisie"}
@@ -443,21 +444,69 @@ def test_le_champ_du_groupe_sert_quand_le_dpe_ne_dit_pas_la_part():
     assert libre["vitrage_m2"]["provenance"] == "bdnb" and "groupe bdnb-bg-ESSA-IESS-AIES" in libre["vitrage_m2"]["detail"]
 
 
-def test_sans_part_lue_la_part_suit_le_type_de_logement():
+def _vitrage_total(bc) -> float:
+    return sum(f["vitrage_m2"]["valeur"] for f in bc["facades"] if "vitrage_m2" in f)
+
+
+def test_sans_part_lue_un_logement_recoit_le_sixieme_de_sa_surface_habitable():
+    """Le cas fictif : 10 × 10 m, 2 niveaux, 6 m de haut, mitoyen à l'est. Surface habitable estimée 100 × 2 × 0,55 =
+    110 m² (logement collectif de 1 à 4 niveaux, comme une maison à 2 niveaux), baies 110 / 6 = 18,3 m² sur 3 façades
+    libres de 60 m² : une part de 0,102 sur chacune, 6,11 m² (avant le 20/12/2026, × 0,8 : 26,7 m²)."""
     # Le type du DPE du groupe : un immeuble est un logement collectif.
     collectif = da.construire(_avec_part(type_dpe="immeuble"), le="2026-12-10")
-    libre = next(f for f in collectif["facades"] if "vitrage_m2" in f)
-    assert libre["vitrage_m2"]["provenance"] == "supposee"
-    assert libre["vitrage_m2"]["valeur"] == pytest.approx(0.19 * 10.0 * 6.0, rel=1e-3)
-    assert "[D : médiane de 80 DPE tirés dans la BDNB le 10/12/2026, pas un recensement]" in libre["vitrage_m2"]["detail"]
-    assert any(m.startswith("part vitrée : 0.19 supposée sur chaque façade libre, pour un logement collectif")
-               and "à donner (--part-vitree)" in m for m in collectif["manques"])
-    # Le nombre de logements du bâtiment (BD TOPO) passe avant le type du DPE de son groupe.
+    libres = [f for f in collectif["facades"] if "vitrage_m2" in f]
+    assert len(libres) == 3 and {f["vitrage_m2"]["provenance"] for f in libres} == {"supposee"}
+    assert libres[0]["vitrage_m2"]["valeur"] == pytest.approx(110 / 6 / 180 * 60, abs=0.01)
+    assert _vitrage_total(collectif) == pytest.approx(110 / 6, abs=0.02)
+    detail = libres[0]["vitrage_m2"]["detail"]
+    assert ("baies 1/6 [S : RT2012, art. 20] de 110.0 m² habitables (emprise × 2 × 0.55 [S]), 18.3 m² sur 180.0 m² de "
+            "façades libres, fois 10.0 m fois 6 m de haut") in detail and len(detail) < 300
+    dit = [m for m in collectif["manques"] if m.startswith("part vitrée : 0.102 supposée sur chaque façade libre, "
+                                                           "pour un logement collectif")]
+    assert len(dit) == 1 and "à donner (--part-vitree)" in dit[0]
+    assert "[S : arrêté du 26 octobre 2010 (RT2012), article 20, lu le 20/12/2026" in dit[0]
+    assert ("surface habitable estimée à 110.0 m² = emprise 100.0 m² × 2 niveau(x) × 0.55 [S : médiane de 73 immeubles "
+            "de 1 à 4 niveaux, BDNB 20/12/2026, script part_vitree_bdnb.py] ; à donner") in dit[0]
+    assert not any("plafonnée" in m for m in collectif["manques"])
+    # Le nombre de logements du bâtiment (BD TOPO) passe avant le type du DPE de son groupe ; une maison à 2 niveaux a
+    # le même coefficient, 0,55, mais le sien.
     maison = _avec_part(type_dpe="immeuble")
     maison.bdtopo["features"][0]["properties"]["nombre_de_logements"] = 1
     bc = da.construire(maison, le="2026-12-10")
-    assert next(f for f in bc["facades"] if "vitrage_m2" in f)["vitrage_m2"]["valeur"] == pytest.approx(0.14 * 60.0)
-    assert any("pour une maison (1 logement(s) pour le bâtiment)" in m for m in bc["manques"])
-    # Ni DPE ni nombre de logements (le tertiaire, ou un type inconnu) : 0,2 [H], comme avant.
-    assert "part vitrée de 0.2 supposée [H]" in next(
-        f for f in da.construire(fictif(), le="2026-12-10")["facades"] if "vitrage_m2" in f)["vitrage_m2"]["detail"]
+    assert _vitrage_total(bc) == pytest.approx(_vitrage_total(collectif))
+    assert any("pour une maison (1 logement(s) pour le bâtiment)" in m and "144 maisons à 2 niveaux" in m
+               for m in bc["manques"])
+
+
+@pytest.mark.parametrize("type_, niveaux, coefficient, effectif", [
+    ("maison", 1, 0.80, "109 maisons à 1 niveau"), ("maison", 2, 0.55, "144 maisons à 2 niveaux"),
+    ("maison", 3, 0.50, "84 maisons à 3 niveaux et plus"), ("maison", 7, 0.50, "84 maisons à 3 niveaux et plus"),
+    ("logement collectif", 1, 0.55, "73 immeubles de 1 à 4 niveaux"),
+    ("logement collectif", 4, 0.55, "73 immeubles de 1 à 4 niveaux"),
+    ("logement collectif", 5, 0.60, "31 immeubles de 5 niveaux et plus"),
+    ("logement collectif", 12, 0.60, "31 immeubles de 5 niveaux et plus")])
+def test_le_coefficient_habitable_sur_emprise_suit_le_type_et_les_niveaux(type_, niveaux, coefficient, effectif):
+    """Une classe de niveaux, un coefficient mesuré [S] (`verification/part_vitree_bdnb.py`, partie 4), et sa source."""
+    valeur, marque, source = da.habitable_sur_emprise(type_, niveaux)
+    assert (valeur, marque) == (coefficient, "S") and effectif in source and "20/12/2026" in source
+    part, detail, dits = da.part_vitree_du_logement("essai", 100.0, niveaux, 10_000.0, type_)
+    assert part == pytest.approx(100.0 * niveaux * coefficient / 6 / 10_000.0)
+    assert f"(emprise × {niveaux} × {coefficient:g} [S])" in detail
+    assert f"× {niveaux} niveau(x) × {coefficient:g} [S : médiane" in dits[0] and effectif in dits[0]
+
+
+def test_hors_logement_la_part_lue_la_part_donnee_et_le_tertiaire_ne_changent_pas():
+    # Ni DPE ni nombre de logements (le tertiaire, ou un type inconnu) : 0,2 [H] de chaque façade, comme avant.
+    tertiaire = da.construire(fictif(), le="2026-12-10")
+    libre = next(f for f in tertiaire["facades"] if "vitrage_m2" in f)
+    assert "part vitrée de 0.2 supposée [H]" in libre["vitrage_m2"]["detail"]
+    assert libre["vitrage_m2"]["valeur"] == pytest.approx(0.2 * 10.0 * 6.0)
+    # Une part lue dans le DPE d'une maison s'applique telle quelle, sans la surface habitable.
+    lue = _avec_part(0.25, type_dpe="maison")
+    bc = da.construire(lue, le="2026-12-10")
+    assert [f["vitrage_m2"]["valeur"] for f in bc["facades"] if "vitrage_m2" in f] == [pytest.approx(0.25 * 60.0)] * 3
+    assert not any("surface habitable" in m for m in bc["manques"])
+    # Une part donnée aussi, même pour une maison.
+    donne = da.construire(_avec_part(type_dpe="maison"), part_vitree=0.3, le="2026-12-10")
+    assert [f["vitrage_m2"]["valeur"] for f in donne["facades"] if "vitrage_m2" in f] == [pytest.approx(0.3 * 60.0)] * 3
+    assert {f["vitrage_m2"]["provenance"] for f in donne["facades"] if "vitrage_m2" in f} == {"saisie"}

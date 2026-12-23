@@ -34,11 +34,13 @@ LA FRAÎCHEUR PAR ÉVAPORATION des arbres, des pergolas et des grimpantes n'est 
 modules évaporent (rayflect.evaporation).
 
 À SAVOIR : la méthode rapide de calcul des ombres d'EnergyPlus (par la carte graphique) traite tout masque
-comme opaque. Avec de la végétation, `environnement.regler_le_calcul_des_ombres` garde la méthode géométrique.
+comme opaque. Avec de la végétation, une étude garde la méthode géométrique, et les reflets du soleil : sans eux, le mur
+derrière les feuilles recevrait tout le soleil renvoyé par le sol (`environnement.regler_pour_des_masques_transparents`).
 """
 
 from __future__ import annotations
 
+import hashlib
 import math
 from pathlib import Path
 from dataclasses import dataclass, replace
@@ -327,6 +329,9 @@ def calendrier(feuillage: Feuillage, racine: bool, deja: dict):
 
     `racine` : vrai pour une face de couronne d'arbre, que le rayon traverse 2 fois. Les jours de même
     transparence, arrondie à 5 % près, sont regroupés en périodes.
+
+    Le nom vient des valeurs, pas d'un rang : les arbres, la pergola et la grimpante d'un même scénario se posent à
+    part, et EnergyPlus s'arrête si 2 calendriers différents portent le même nom. 2 calendriers égaux n'en font qu'un.
     """
     from honeybee_energy.schedule.day import ScheduleDay
     from honeybee_energy.schedule.rule import ScheduleRule
@@ -336,8 +341,8 @@ def calendrier(feuillage: Feuillage, racine: bool, deja: dict):
     cle = (feuillage, racine)
     if cle in deja:
         return deja[cle]
-    nom = f"feuillage_{len(deja)}"
     annee = [round((math.sqrt(t) if racine else t) * 20.0) / 20.0 for t in feuillage.transparences_de_l_annee()]
+    nom = "feuillage_" + hashlib.sha256(" ".join(f"{v:.2f}" for v in annee).encode("ascii")).hexdigest()[:12]
     hiver = annee[0]
     regles, debut = [], None
     for jour in range(366):

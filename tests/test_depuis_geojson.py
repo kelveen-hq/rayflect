@@ -130,6 +130,73 @@ def test_un_mur_colle_a_une_autre_entite_du_fichier_est_mitoyen():
     assert len(commun.depuis(bc, "essai.json").mitoyens_m) == 1
 
 
+# ── Le vitrage d'un logement sans part lue : 1/6 de la surface habitable ───────
+
+def _rectangle(x0, y0, lx, ly):
+    """Un rectangle de `lx` m (est-ouest) sur `ly` m (nord-sud), coin sud-ouest à (x0, y0) m, en degrés."""
+    ky = 111_194.9
+    kx = ky * math.cos(math.radians(44.0))
+    coins = [(x0, y0), (x0 + lx, y0), (x0 + lx, y0 + ly), (x0, y0 + ly), (x0, y0)]
+    return {"type": "Polygon", "coordinates": [[[-0.5 + x / kx, 44.0 + y / ky] for x, y in coins]]}
+
+
+def _maison(lx, ly, niveaux, voisins=()):
+    entites = [{"type": "Feature", "id": "m", "geometry": _rectangle(0, 0, lx, ly),
+                "properties": {"height": 3.0 * niveaux, "building:levels": niveaux, "building": "house"}}]
+    entites += [{"type": "Feature", "id": f"v{i}", "geometry": _rectangle(*v), "properties": {"height": 6.0}}
+                for i, v in enumerate(voisins)]
+    return {"type": "FeatureCollection", "features": entites}
+
+
+def _vitrage(bc) -> float:
+    return sum(f["vitrage_m2"]["valeur"] for f in bc["facades"] if "vitrage_m2" in f)
+
+
+def test_une_maison_mitoyenne_garde_le_vitrage_de_sa_surface_habitable():
+    """6 × 10 m, R+1 : 60 × 2 × 0,55 = 66 m² habitables, 11 m² de baies, isolée ou mitoyenne de ses 2 longs côtés
+    (le 20/12/2026, avec 0,8 : 16 m² ; avant : 0,14 de chaque façade libre, 26,9 m² isolée et 10,1 m² mitoyenne)."""
+    isolee = dg.construire(_maison(6, 10, 2), "m.geojson", batiment="m", le=LE)
+    mitoyenne = dg.construire(_maison(6, 10, 2, voisins=[(-6, 0, 6, 10), (6, 0, 6, 10)]), "m.geojson",
+                              batiment="m", le=LE)
+    assert sorted(f["secteur"] for f in mitoyenne["facades"] if f["mitoyenne"]["valeur"]) == ["E", "O"]
+    assert _vitrage(isolee) == pytest.approx(11.0, abs=0.02) and _vitrage(mitoyenne) == pytest.approx(11.0, abs=0.02)
+    # La même aire de baies, sur moins de façade : 11 / 192 = 0,057 isolée, 11 / 72 = 0,153 mitoyenne.
+    assert any(m.startswith("part vitrée : 0.057 supposée") for m in isolee["manques"])
+    assert any(m.startswith("part vitrée : 0.153 supposée") for m in mitoyenne["manques"])
+
+
+def test_le_plafond_d_un_tiers_de_la_facade_joue_et_se_dit():
+    """20 × 20 m, R+2, mitoyenne de 3 côtés : 20 × 20 × 3 × 0,50 = 600 m² habitables, 100 m² de baies pour 180 m² de
+    façade libre (0,556) : la part est plafonnée à 1/3, 60 m²."""
+    voisins = [(-20, 0, 20, 20), (20, 0, 20, 20), (0, 20, 20, 20)]
+    bc = dg.construire(_maison(20, 20, 3, voisins=voisins), "m.geojson", batiment="m", le=LE)
+    assert [f["secteur"] for f in bc["facades"] if "vitrage_m2" in f] == ["S"]
+    assert _vitrage(bc) == pytest.approx(60.0, abs=0.02)
+    plafond = [m for m in bc["manques"] if m.startswith("part vitrée : plafonnée à 1/3")]
+    assert len(plafond) == 1 and "la règle du 1/6 donnait 0.556, soit 100.0 m² de baies ramenés à 60.0 m²" in plafond[0]
+    # Sans façade libre, pas de vitrage, et c'est dit.
+    voisins.append((0, -20, 20, 20))
+    enclose = dg.construire(_maison(20, 20, 3, voisins=voisins), "m.geojson", batiment="m", le=LE)
+    assert _vitrage(enclose) == 0
+    assert any(m.startswith("part vitrée : aucune façade libre pour une maison") for m in enclose["manques"])
+
+
+@pytest.mark.parametrize("building, niveaux, coefficient", [
+    ("house", 1, 0.80), ("house", 2, 0.55), ("house", 3, 0.50), ("house", 4, 0.50),
+    ("apartments", 4, 0.55), ("apartments", 5, 0.60)])
+def test_le_vitrage_d_un_logement_isole_suit_sa_classe_de_niveaux(building, niveaux, coefficient):
+    """10 × 10 m isolé, 3 m par niveau : baies = 100 × niveaux × coefficient / 6, sans plafond (au plus 50 m² de baies
+    pour 600 m² de façade)."""
+    bc = dg.construire(_maison(10, 10, niveaux) if building == "house" else {"type": "FeatureCollection", "features": [
+        {"type": "Feature", "id": "m", "geometry": _rectangle(0, 0, 10, 10),
+         "properties": {"height": 3.0 * niveaux, "building:levels": niveaux, "building": building}}]},
+        "m.geojson", batiment="m", le=LE)
+    assert _vitrage(bc) == pytest.approx(100.0 * niveaux * coefficient / 6, abs=0.02)
+    dit = next(m for m in bc["manques"] if m.startswith("part vitrée : ") and "supposée sur chaque" in m)
+    assert f"× {niveaux} niveau(x) × {coefficient:g} [S : médiane" in dit
+    assert not any("plafonnée" in m for m in bc["manques"])
+
+
 # ── Les attributs ──────────────────────────────────────────────────────────────
 
 def test_les_attributs_portent_leur_provenance_et_leur_nom():
@@ -138,10 +205,14 @@ def test_les_attributs_portent_leur_provenance_et_leur_nom():
     assert bc["hauteur_m"] == {"valeur": 12.0, "provenance": "autre_source",
                                "detail": "attribut HEIGHT, fichier osm.geojson, entité 0"}
     assert bc["nombre_de_niveaux"]["detail"].startswith("attribut building:levels")
-    # Ticket 9 : des appartements, la part vitrée supposée d'un logement collectif.
+    # Des appartements : la part vitrée supposée d'un logement collectif, 1/6 de la surface habitable estimée (1390 m²
+    # × 4 × 0,55 = 3058 m², 510 m² de baies) sur 1956 m² de façade libre : 0,261. Avec l'ancien 0,8 (741 m²), elle
+    # était plafonnée à 1/3, le bâtiment étant profond ; elle ne l'est plus.
     vitrage = next(f for f in bc["facades"] if "vitrage_m2" in f)["vitrage_m2"]
     assert vitrage["provenance"] == "supposee"
-    assert "0.19 supposée pour un logement collectif (building « apartments »)" in vitrage["detail"]
+    assert "part vitrée de 0.261 supposée pour un logement collectif (building « apartments »)" in vitrage["detail"]
+    assert "(emprise × 4 × 0.55 [S])" in vitrage["detail"] and "plafonnée" not in vitrage["detail"]
+    assert not any(m.startswith("part vitrée : plafonnée à 1/3") for m in bc["manques"])
     assert bc["enveloppe"]["periode"]["valeur"] == "1949_1974"
     assert bc["usage"] == {"valeur": "logement", "provenance": "autre_source", "confirmee": False,
                            "detail": "attribut building « apartments », fichier osm.geojson, entité 0"}

@@ -96,9 +96,12 @@ niveaux, la période et les murs mitoyens sont lus ou déduits. La part vitrée 
 libre) se donne (`--part-vitree`) ; sinon elle est lue dans le DPE du groupe de la BDNB quand il la porte
 (`pourcentage_surface_baie_vitree_exterieur`, baies / (murs opaques + baies + portes) : le même dénominateur, recalculé
 sur 32 DPE), comptée lue et dite à confirmer, car c'est celle d'un logement ou de l'immeuble du groupe ; sinon elle
-est supposée et demandée : 0,14 pour une maison, 0,19 pour un logement collectif (médianes de 80 DPE chacun tirés dans
-la BDNB le 10/12/2026, pas un recensement, `verification/part_vitree_bdnb.py`), 0,2 [H] pour le tertiaire ou un type
-inconnu. Quand l'adresse désigne plusieurs bâtiments, le plus grand est
+est supposée et demandée : pour une maison ou un logement collectif, les baies valent 1/6 de la surface habitable [S :
+arrêté du 26 octobre 2010 (RT2012), article 20, un minimum du neuf pris par défaut], estimée à emprise × niveaux × un
+coefficient mesuré par type et par nombre de niveaux [S : tirage de la BDNB du 20/12/2026 ; maison 0,80 à 1 niveau,
+0,55 à 2, 0,50 à 3 et plus ; logement collectif 0,55 de 1 à 4 niveaux, 0,60 au-delà], réparties sur les façades libres au prorata de leur aire et plafonnées à 1/3 de la façade (une maison mitoyenne
+garde ainsi les baies de sa surface habitable ; repère, `verification/part_vitree_bdnb.py`) ; 0,2 [H] de chaque façade
+pour le tertiaire ou un type inconnu. Quand l'adresse désigne plusieurs bâtiments, le plus grand est
 pris et les autres sont listés (`--batiment` pour en choisir un). Voir l'en-tête de `io/depuis_adresse.py`.
 
 Une emprise GeoJSON (un polygone en WGS 84, longitude puis latitude, comme les données ouvertes de bâtiments en
@@ -106,7 +109,7 @@ diffusent) donne le même bâtiment commun, par le même chemin et sans réseau 
 lus la hauteur (`hauteur` de la BD TOPO, `height` d'OpenStreetMap), les niveaux (`nombre_d_etages`, `building:levels`,
 `nb_niveau` de la BDNB), l'année (`date_d_apparition`, `start_date`, `annee_construction`), l'usage (`usage_1`,
 `building`, `usage_niveau_1_txt`), le nombre de logements (`nombre_de_logements`, `building:flats`, qui avec `building`
-dit le type de logement de la part vitrée supposée) et l'altitude du sol (`altitude_minimale_sol`) ; ce qui manque est à demander, avec
+dit le type de logement, d'où la part vitrée supposée) et l'altitude du sol (`altitude_minimale_sol`) ; ce qui manque est à demander, avec
 les noms à ajouter au fichier. Ces valeurs ont la provenance « autre_source » (le détail nomme le fichier et
 l'attribut) et comptent comme données dans la note de confiance. Un fichier de plusieurs bâtiments est refusé tant que
 `--batiment` n'en désigne pas un ; les autres disent alors ses murs mitoyens. Des coordonnées qui ne sont pas des degrés
@@ -213,7 +216,8 @@ Ce qui n'est pas encore fait, et par quel moyen le faire, est dans [docs/FEUILLE
 | `dalle.py` | Les 16 cas de dalle sur terre-plein, avec le sol calculé d'EnergyPlus | 3 solutions numériques vérifiées | de -2,3 % à +3,5 % selon le cas |
 | `ouvrants.py` | Le débit d'air des fenêtres ouvertes, sur une façade puis en traversant | Les formules de `rayflect.aeration`, recalculées à la main à chaque pas de temps | 0,2 % au plus sur l'année |
 | `reponse_thermique.py` | Un essai de réponse thermique sur une sonde géothermique seule, 3 sols | La conductivité du sol donnée, à retrouver sur la pente | de +2,6 % à +3,9 % |
-| `maisons_jumelles.py`, `maisons_jumelles_phases.py` | La maison N2 de Holzkirchen (annexe 71 de l'AIE), 2018-2019 : 3 contrôles sans EnergyPlus, puis la chauffe constante et la phase « occupants 1 » en 2 zones ; les mesures ne sont pas dans le dépôt | Le chauffage et les températures mesurés, critères fixés d'avance dans `verification/maisons_jumelles/LISEZMOI.md` | chauffe constante 1,073 ; occupants 1 : 0,785, ne tient pas |
+| `maisons_jumelles.py`, `maisons_jumelles_phases.py` | La maison N2 de Holzkirchen (annexe 71 de l'AIE), 2018-2019 : 3 contrôles sans EnergyPlus, puis la chauffe constante et la phase « occupants 1 » en 2 zones ; les mesures ne sont pas dans le dépôt | Le chauffage et les températures mesurés, critères fixés d'avance dans `verification/maisons_jumelles/LISEZMOI.md` | chauffe constante : énergie 0,925, tient, coefficient de déperdition 0,875, ne tient pas ; occupants 1 : énergie 0,925, tient, températures et écart type horaire ne tiennent pas |
+| `etes_mesures.py`, `etes_mesures_calcul.py` | Une maison d'essai inoccupée de Loughborough, du 01/06 au 30/09/2021, sans chauffage ni fenêtre ouverte ; les mesures ne sont pas dans le dépôt | Les températures mesurées de chaque niveau, 7 critères fixés d'avance dans `verification/etes_mesures/LISEZMOI.md` | étage : 5 critères sur 7, 165 °C.h au-dessus de 26 °C contre 307 mesurés ; rez-de-chaussée : 1 sur 7, ne tient pas |
 | `trombe_los_alamos.py` | Un mur Trombe à lame fermée, cellule d'essai de Los Alamos, février 1982 | Les températures mesurées des 2 faces du mur ; les mesures ne sont pas dans le dépôt | 1 °C en moyenne, flux à travers le mur +14 % |
 
 Les lignes `ouvrants.py` et `reponse_thermique.py` contrôlent un montage contre sa formule : elles ne remplacent pas une mesure. Les 8 premiers cas se jouent avec la série courante ; les autres par `pytest -m lent`. `prototype/` contient les scripts d'essai de bout en bout.

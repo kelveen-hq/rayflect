@@ -51,6 +51,20 @@ nom = "au nord"
 [[scenario.element]]
 type = "mur_trombe"
 orientations = ["N"]
+[[scenario]]
+nom = "volets et trombe"
+[[scenario.element]]
+type = "fermeture"
+fermeture = "volet_roulant_pvc"
+[[scenario.element]]
+type = "mur_trombe"
+[[scenario]]
+nom = "trombe et volets"
+[[scenario.element]]
+type = "mur_trombe"
+[[scenario.element]]
+type = "fermeture"
+fermeture = "volet_roulant_pvc"
 '''
 
 
@@ -73,6 +87,12 @@ def test_au_sud_le_mur_baisse_le_chauffage_et_rechauffe_l_ete(bilan):
     mur = bilan["extensions"]["trombe"]["mur_trombe"][0]
     assert mur["aire_m2"] == 17.0 and mur["donne_a_la_piece_en_saison_de_chauffe_kwh"] > 0
     assert mur["lame_au_plus_chaud_c"] > 40.0
+
+
+def test_des_volets_roulants_sur_les_fenetres_n_arretent_pas_le_calcul_et_l_ordre_ne_compte_pas(bilan):
+    besoin = bilan["chauffage_kwh"]
+    assert besoin["volets et trombe"] == besoin["trombe et volets"]
+    assert 0.9 * besoin["trombe"] < besoin["volets et trombe"] < besoin["trombe"]
 
 
 def test_la_tablette_coupe_le_soleil_d_ete_et_un_peu_de_celui_d_hiver(bilan):

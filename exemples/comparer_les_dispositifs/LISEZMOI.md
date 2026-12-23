@@ -25,7 +25,11 @@ rayflect etude exemples/comparer_les_dispositifs/confort.toml
 
 Les ombres sont recalculées chaque jour. Pour un premier essai, `ombres_tous_les_n_jours = 30` va plus vite.
 
-Tous les chiffres de cette page sont calculés [M] : le 17/12/2026, EnergyPlus 25.2, réglages par défaut. Un prix public
+Tous les chiffres de cette page sont calculés [M] : le 19/12/2026, EnergyPlus 25.2, réglages par défaut, dont le
+plancher bas au Ue de la 3CL contre la loi `air_amorti` (rayflect.exterieur), sauf les 6 autres cas du tableau « Le
+classement tient-il ailleurs ? », calculés le 17/12/2026 avec l'ancien plancher bas (Upb contre 18 °C) et pas
+rejoués. Une table `[sol]` avec `loi = "constante"` rend les chiffres du 17/12/2026 (tel quel sans climatisation :
+511 °C.h ; climatisé : 4 204 kWh de froid). Un prix public
 porte sa source.
 
 ## Comment trier
@@ -42,30 +46,34 @@ L'étage, le niveau le plus chaud. Lumière : la part des heures d'occupation à
 
 | Dispositif | Inconfort, °C.h | Écart | Chauffage, kWh/an | Lumière |
 |---|---:|---:|---:|---:|
-| tel quel | 511 | | 20 572 | 74 % |
-| plante grimpante adulte, tous les murs | 273 | -47 % | 23 211 | 74 % |
-| murs plantés arrosés, tous les murs | 308 | -40 % | 20 281 | 74 % |
-| toit clair vieilli | 312 | -39 % | 22 503 | 74 % |
-| BSO automatiques au sud | 314 | -39 % | 20 590 | 50 % |
-| pergola plantée au sud, adulte | 318 | -38 % | 22 103 | 72 % |
-| nuits ouvertes, 18 h à 8 h | 321 | -37 % | 20 573 | 74 % |
-| casquette au sud | 382 | -25 % | 21 880 | 73 % |
-| toiture végétalisée arrosée | 400 | -22 % | 18 794 | |
-| toiture végétalisée, pluie seule | 417 | -18 % | 18 794 | |
-| serre au sud, ouverte et ombrée | 428 | -16 % | 19 721 | |
-| toit isolé, 20 cm | 444 | -13 % | 15 064 | 74 % |
-| murs isolés dehors, 14 cm | 512 | 0 % | 13 209 | 74 % |
-| serre au sud, ouverte sans store | 519 | +2 % | 19 721 | |
-| mur Trombe au sud | 523 | +2 % | 18 390 | 74 % |
-| murs isolés dedans, 14 cm | 600 | +17 % | 14 529 | 74 % |
+| tel quel | 646 | | 21 679 | 74 % |
+| plante grimpante adulte, tous les murs | 358 | -45 % | 24 506 | 74 % |
+| nuits ouvertes, 18 h à 8 h | 366 | -43 % | 21 685 | 74 % |
+| BSO automatiques au sud | 406 | -37 % | 21 707 | 50 % |
+| pergola plantée au sud, adulte | 411 | -36 % | 23 379 | 72 % |
+| murs plantés arrosés, tous les murs | 411 | -36 % | 21 460 | 74 % |
+| toit clair vieilli | 412 | -36 % | 23 676 | 74 % |
+| casquette au sud | 490 | -24 % | 23 132 | 73 % |
+| toiture végétalisée arrosée | 525 | -19 % | 19 881 | |
+| serre au sud, ouverte et ombrée | 540 | -16 % | 21 582 | |
+| toiture végétalisée, pluie seule | 546 | -15 % | 19 881 | |
+| toit isolé, 20 cm | 595 | -8 % | 16 048 | 74 % |
+| serre au sud, ouverte sans store | 663 | +3 % | 21 582 | |
+| mur Trombe au sud | 664 | +3 % | 19 393 | 74 % |
+| murs isolés dehors, 14 cm | 699 | +8 % | 14 054 | 74 % |
+| murs isolés dedans, 14 cm | 780 | +21 % | 15 345 | 74 % |
 
-La serre est devant le rez-de-chaussée : c'est lui qu'elle protège, de 298 à 147 °C.h avec son store.
+La serre est devant le rez-de-chaussée : c'est lui qu'elle protège, de 526 à 355 °C.h avec son store.
 
 **Les ventilateurs de plafond se lisent à part.** Ils ne refroidissent pas la pièce, ils la rendent plus supportable.
-L'inconfort ressenti tombe à 287 °C.h, et à 158 avec les nuits ouvertes ; la température seule, chaleur des moteurs
-comprise, donne 568 et 358. Ils consomment 1 432 kWh par an (48 appareils de 45 W, une hypothèse de l'étude).
+L'inconfort ressenti tombe à 385 °C.h, et à 187 avec les nuits ouvertes ; la température seule, chaleur des moteurs
+comprise, donne 717 et 407. Ils consomment 1 589 kWh par an (48 appareils de 45 W, une hypothèse de l'étude).
 
 ## Le classement tient-il ailleurs ?
+
+**Calculé le 17/12/2026, pas rejoué depuis le plancher bas du 19/12/2026**, colonne de Bordeaux comprise : elle
+se compare aux 6 autres, pas au premier tableau. Rejoué à Bordeaux, l'ordre bouge peu ; les nuits ouvertes passent de
+-37 à -43 %, les murs isolés dehors de 0 à +8 %, le toit isolé de -13 à -8 %.
 
 L'écart au bâtiment tel quel, au niveau le plus haut :
 
@@ -97,20 +105,20 @@ Ces 7 cas partagent la même construction, de 1975 à 1988. Un bâtiment neuf ou
 
 | Dispositif | Froid, kWh/an | Chauffage, kWh/an | Évité, €/an | Prix maximal, € | Au m² |
 |---|---:|---:|---:|---:|---|
-| tel quel | 4 204 | 19 133 | | | |
-| murs isolés dehors | 4 149 | 12 365 | 802 | 16 040 | 40 €/m² de mur |
-| toit isolé | 3 946 | 14 023 | 626 | 12 520 | 35 €/m² de toit |
-| murs isolés dedans | 4 489 | 13 604 | 625 | 12 500 | 31 €/m² de mur |
-| toiture végétalisée, pluie seule | 3 840 | 17 460 | 231 | 4 620 | 13 €/m² de toit |
-| mur Trombe au sud | 4 287 | 17 094 | 233 | 4 660 | |
-| serre ouverte et ombrée | 3 626 | 18 355 | 145 | 2 900 | |
-| murs plantés arrosés | 3 124 | 18 923 | 125 | 2 500 | 6 €/m² de mur |
-| BSO au sud | 3 090 | 19 148 | 101 | 2 020 | 34 €/m² de baie |
-| serre ouverte sans store | 4 407 | 18 355 | 73 | 1 460 | |
-| pergola plantée | 3 050 | 20 584 | -64 | aucun | |
-| casquette | 3 452 | 20 368 | -76 | aucun | |
-| toit clair vieilli | 3 351 | 20 958 | -136 | aucun | |
-| plante grimpante | 2 912 | 21 634 | -175 | aucun | |
+| tel quel | 5 281 | 20 385 | | | |
+| murs isolés dehors | 5 421 | 13 310 | 820 | 16 400 | 41 €/m² de mur |
+| murs isolés dedans | 5 758 | 14 532 | 645 | 12 900 | 32 €/m² de mur |
+| toit isolé | 5 045 | 15 134 | 640 | 12 800 | 36 €/m² de toit |
+| mur Trombe au sud | 5 393 | 18 227 | 244 | 4 880 | |
+| toiture végétalisée, pluie seule | 4 861 | 18 684 | 239 | 4 780 | 13 €/m² de toit |
+| murs plantés arrosés | 3 879 | 20 257 | 145 | 2 900 | 7 €/m² de mur |
+| BSO au sud | 3 761 | 20 409 | 136 | 2 720 | 45 €/m² de baie |
+| serre ouverte et ombrée | 4 488 | 20 335 | 79 | 1 580 | |
+| serre ouverte sans store | 5 600 | 20 335 | -24 | aucun | |
+| pergola plantée | 3 725 | 22 012 | -49 | aucun | |
+| casquette | 4 287 | 21 772 | -72 | aucun | |
+| toit clair vieilli | 4 189 | 22 288 | -123 | aucun | |
+| plante grimpante | 3 547 | 23 088 | -158 | aucun | |
 
 À rapprocher des prix publics que Rayflect cite ([exemples/couts_de_reference](../couts_de_reference/LISEZMOI.md)) :
 isolation des murs par l'extérieur, 148 €/m² en médiane, par l'intérieur, 55 €/m² [S : ADEME, 2018, logement] ; toiture
@@ -121,23 +129,23 @@ confort d'été, l'entretien que l'on aurait fait de toute façon et les aides n
 
 | Combinaison, sans climatisation | Inconfort, °C.h | Écart | Chauffage, kWh/an |
 |---|---:|---:|---:|
-| tel quel | 511 | | 20 559 |
-| murs et toit isolés + BSO + nuits | 102 | -80 % | 7 885 |
-| BSO + toit clair + nuits | 110 | -78 % | 22 506 |
-| murs et toit isolés + casquette + nuits | 142 | -72 % | 8 843 |
-| murs et toit isolés + BSO | 186 | -64 % | 7 885 |
-| BSO + nuits | 203 | -60 % | 20 577 |
-| pergola + nuits | 207 | -59 % | 22 092 |
-| casquette + nuits | 245 | -52 % | 21 869 |
-| murs isolés dehors + BSO | 275 | -46 % | 13 228 |
-| murs isolés dehors + nuits | 292 | -43 % | 13 213 |
+| tel quel | 646 | | 21 651 |
+| murs et toit isolés + BSO + nuits | 132 | -80 % | 8 582 |
+| BSO + toit clair + nuits | 134 | -79 % | 23 675 |
+| murs et toit isolés + casquette + nuits | 183 | -72 % | 9 657 |
+| BSO + nuits | 235 | -64 % | 21 679 |
+| pergola + nuits | 239 | -63 % | 23 355 |
+| casquette + nuits | 281 | -57 % | 23 111 |
+| murs et toit isolés + BSO | 313 | -52 % | 8 582 |
+| murs isolés dehors + nuits | 342 | -47 % | 14 052 |
+| murs isolés dehors + BSO | 395 | -39 % | 14 070 |
 
 | Combinaison, avec climatisation | Froid, kWh/an | Chauffage, kWh/an | Évité, €/an | Prix maximal, € |
 |---|---:|---:|---:|---:|
-| murs et toit isolés + BSO | 2 611 | 7 380 | 1 531 | 30 620 |
-| murs et toit isolés + casquette | 3 047 | 8 281 | 1 385 | 27 700 |
-| murs isolés dehors + BSO | 2 908 | 12 385 | 914 | 18 280 |
-| BSO + toit clair | 2 446 | 20 960 | -53 | aucun |
+| murs et toit isolés + BSO | 3 331 | 8 138 | 1 621 | 32 420 |
+| murs et toit isolés + casquette | 4 033 | 9 164 | 1 435 | 28 700 |
+| murs isolés dehors + BSO | 3 654 | 13 326 | 979 | 19 580 |
+| BSO + toit clair | 2 944 | 22 283 | -9 | aucun |
 
 ## Ce qu'on en retient
 
@@ -149,8 +157,11 @@ confort d'été, l'entretien que l'on aurait fait de toute façon et les aides n
 
 ## Ce que ces chiffres ne disent pas
 
-- **Aucun été mesuré ne les confirme.** Rayflect n'a pas encore été confronté à des températures mesurées l'été dans un
-  bâtiment réel.
+- **Un seul été mesuré les éprouve, et à moitié.** Dans une maison d'essai inoccupée de Loughborough (été 2021), l'étage
+  tient 5 critères sur 7, et le calcul y compte moins de chaleur que la mesure (165 °C.h au-dessus de 26 °C contre
+  307) ; le rez-de-chaussée tient 1 critère sur 7 :
+  [verification/etes_mesures](../../verification/etes_mesures/LISEZMOI.md). Aucune protection solaire ni fenêtre
+  ouverte n'y est confrontée à une mesure.
 - **Les BSO et les nuits ouvertes sont au mieux** : automatiques, sans panne ni oubli. À la main, voir
   [exemples/comportements](../comportements/LISEZMOI.md).
 - **Les plantes sont adultes.** Une grimpante de 2 ans fait 441 °C.h, pas 273. Le chauffage des plantes caduques est

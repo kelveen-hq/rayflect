@@ -223,6 +223,28 @@ def regler_le_calcul_des_ombres(parametres, modele=None) -> str:
     return methode
 
 
+def regler_pour_des_masques_transparents(parametres, sans_reflets: bool = False) -> None:
+    """Règle EnergyPlus pour des masques qui laissent passer le soleil : store banne, lames de saison, feuillage.
+
+    LA MÉTHODE GÉOMÉTRIQUE, toujours : celle de la carte graphique les prend pour opaques (voir plus haut).
+
+    `sans_reflets`, POUR LES MASQUES QUI S'EFFACENT (store banne, lames de saison) : le calcul des reflets d'EnergyPlus
+    prend un masque pour un obstacle plein, quelle que soit sa transmission. Mesuré le 21/12/2026 (EnergyPlus 25.2,
+    bureau de 200 m² à Bordeaux, froid sensible) : un store banne jamais déployé ôtait 74 kWh de froid sur 4 424, des
+    lames effacées 104 ; sans les reflets, l'écart est nul. Le prix, mesuré le 22/12/2026 : les lames en place laissent
+    passer tout le soleil renvoyé par le sol, et leur froid évité passe de 1 480 à 1 422 kWh (-4 %).
+
+    PAS POUR LES PLANTES, posées toute l'année devant le mur ou la baie : sans les reflets, EnergyPlus donne au mur
+    tout le soleil renvoyé par le sol, comme si rien ne le cachait. Mesuré le 21/12/2026, mur sud, de juin à août :
+    58 kWh/m² derrière une plante grimpante ou un mur végétalisé, contre 26 et 28 avec les reflets, 53 mur nu.
+
+    À poser sur tous les scénarios d'une étude, ou sur aucun.
+    """
+    parametres.shadow_calculation.calculation_method = "PolygonClipping"
+    if sans_reflets:
+        parametres.shadow_calculation.solar_distribution = "FullExterior"
+
+
 @dataclass(frozen=True)
 class Calage:
     """Où la maquette se pose sur la carte : le décalage à lui appliquer, et la confiance qu'on peut y mettre."""

@@ -104,7 +104,7 @@ def test_la_note_de_confiance_d_un_releve_par_adresse_suit_le_format():
           "hauteur_m": {"valeur": 6.0, "provenance": "bd_topo"}, "desaccords": ["hauteur : 6 m ou 9 m"]}
     avec_la_note = bilan_minimal()
     avec_la_note["confiance_du_releve"] = confiance.note(bc)
-    assert avec_la_note["confiance_du_releve"]["note"] == 13            # l'emprise seule : 0,62 sur 4,75 de poids
+    assert avec_la_note["confiance_du_releve"]["note"] == 12            # l'emprise seule : 0,61 sur 4,93 de poids
     assert resultats.erreurs(avec_la_note) == []
     avec_la_note["confiance_du_releve"]["en_plus"] = 1
     assert resultats.erreurs(avec_la_note) == ["resultats.confiance_du_releve.en_plus : clé hors du format"]

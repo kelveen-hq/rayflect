@@ -95,6 +95,41 @@ def test_les_arbres_identiques_partagent_leur_calendrier():
     assert len({id(o.properties.energy.transmittance_schedule) for o in ombres}) == 1
 
 
+def _calendriers_des_ombres(modele) -> dict:
+    """Les calendriers de transparence écrits dans le fichier d'EnergyPlus : nom, puis les valeurs qui le portent."""
+    noms = {}
+    for planning in modele.properties.energy.schedules:
+        if planning.identifier.startswith(("feuillage_", "lames_saison_")):
+            noms.setdefault(planning.identifier, []).append(tuple(planning.values()))
+    return noms
+
+
+def test_des_plantes_differentes_dans_un_scenario_ont_chacune_leur_calendrier(salle):
+    """Un arbre et une pergola donnaient 2 calendriers « feuillage_0 » : EnergyPlus s'arrêtait."""
+    salle.add_shades(veg.masques([veg.Arbre(4, -8)]))
+    veg.poser(salle, veg.Pergola())
+    veg.poser(salle, veg.Grimpante(feuillage=veg.LIERRE, orientations=("N",)))
+    noms = _calendriers_des_ombres(salle)
+    assert len(noms) == 3 and all(len(valeurs) == 1 for valeurs in noms.values())
+    assert len({valeurs[0] for valeurs in noms.values()}) == 3
+
+
+def test_2_plantes_du_meme_feuillage_partagent_un_calendrier(salle):
+    veg.poser(salle, veg.Pergola(feuillage=veg.VIGNE_OU_GLYCINE))
+    veg.poser(salle, veg.Grimpante(feuillage=veg.VIGNE_OU_GLYCINE, orientations=("N",)))
+    noms = _calendriers_des_ombres(salle)
+    assert len(noms) == 1 and all(len(valeurs) == 1 for valeurs in noms.values())
+
+
+def test_2_jeux_de_lames_de_saison_aux_dates_differentes_ont_chacun_leur_calendrier(salle):
+    from rayflect import protections_solaires as ps
+
+    ps.poser(salle, ps.LamesSaisonnieres(orientations=("S",)))
+    ps.poser(salle, ps.LamesSaisonnieres(orientations=("O",), debut_saison_chaude=(6, 1), fin_saison_chaude=(8, 31)))
+    noms = _calendriers_des_ombres(salle)
+    assert len(noms) >= 2 and all(len(valeurs) == 1 for valeurs in noms.values())
+
+
 @pytest.fixture()
 def salle():
     pytest.importorskip("honeybee_energy")
@@ -145,6 +180,35 @@ def test_avec_du_feuillage_les_ombres_gardent_la_methode_geometrique():
     arbore = Model("arbore", rooms=[Room.from_box("salle2", 8, 6, 3)], orphaned_shades=veg.masques([veg.Arbre(4, -6)]))
     assert env.regler_le_calcul_des_ombres(SimulationParameter(), opaque) == "PixelCounting"
     assert env.regler_le_calcul_des_ombres(SimulationParameter(), arbore) == "PolygonClipping"
+
+
+@pytest.mark.parametrize("sans_reflets, attendu", [(True, "FullExterior"), (False, "FullExteriorWithReflections")])
+def test_le_reglage_des_masques_transparents(sans_reflets, attendu):
+    pytest.importorskip("honeybee_energy")
+    from honeybee_energy.simulation.parameter import SimulationParameter
+    from rayflect import environnement as env
+
+    p = SimulationParameter()
+    env.regler_pour_des_masques_transparents(p, sans_reflets=sans_reflets)
+    assert p.shadow_calculation.solar_distribution == attendu
+    assert p.shadow_calculation.calculation_method == "PolygonClipping"
+
+
+def test_les_plantes_gardent_les_reflets_les_bannes_et_les_lames_de_saison_les_coupent():
+    """Sans les reflets, le mur derrière une plante reçoit tout le soleil renvoyé par le sol : mesuré dans EnergyPlus."""
+    pytest.importorskip("honeybee_energy")
+    from rayflect import etude, fermetures
+    from rayflect import protections_solaires as ps
+
+    reglage = etude._reglage_des_masques
+    for plante in (veg.Arbre(4, -6), veg.Pergola(), veg.Grimpante()):
+        assert reglage([plante]) == (True, False, False), plante
+    assert reglage([veg.MurVegetal()]) == (False, False, False)
+    for efface in (fermetures.StoreToile(), ps.LamesSaisonnieres()):
+        assert reglage([efface, ps.Casquette()]) == (True, True, True), efface
+        for plante in (veg.Pergola(), veg.MurVegetal()):
+            assert reglage([efface, plante]) == (True, True, False), (efface, plante)
+    assert reglage([ps.Casquette(), ps.BSO(), fermetures.StoreToile(pose="vertical")]) == (False, False, False)
 
 
 def _plan_du_mur(ombre):

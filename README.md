@@ -69,15 +69,15 @@ Quelle entrée suffit pour quelle question (chiffres, emprise et hauteur, maquet
 
 Extrait de [exemples/ponts_thermiques](exemples/ponts_thermiques/LISEZMOI.md) : 16 logements sur 4 niveaux à
 Bordeaux, construits entre 1989 et 2000, tels quels puis avec les murs isolés par 12 cm à l'extérieur (calcul du
-10/12/2026, EnergyPlus 25.2).
+19/12/2026, EnergyPlus 25.2).
 
 | | tel quel | murs isolés par l'extérieur |
 |---|---:|---:|
 | ponts thermiques, W/K | 370 | 130 |
-| besoin de chauffage sans ponts, kWh | 29 925 | 25 166 |
-| besoin de chauffage avec ponts, kWh | 39 279 | 28 691 |
-| gain de l'isolation par l'extérieur, sans ponts | | 4 759 kWh (16 %) |
-| gain de l'isolation par l'extérieur, avec ponts | | 10 588 kWh (27 %) |
+| besoin de chauffage sans ponts, kWh | 31 019 | 26 103 |
+| besoin de chauffage avec ponts, kWh | 40 553 | 29 723 |
+| gain de l'isolation par l'extérieur, sans ponts | | 4 916 kWh (16 %) |
+| gain de l'isolation par l'extérieur, avec ponts | | 10 830 kWh (27 %) |
 
 Compter les ponts double le gain de l'isolation par l'extérieur dans cet immeuble. Le compte rendu dit aussi ce qui
 est supposé, comme la place des fenêtres dans le mur, marquée `[H]`.
@@ -87,7 +87,8 @@ est supposé, comme la place des fenêtres dans le mur, marquée `[H]`.
 - **Il n'atteste pas.** C'est un outil pour choisir, pas un calcul réglementaire : il donne l'ordre de grandeur des
   indicateurs de la RE2020, jamais une attestation.
 - **Son calcul absolu s'écarte des consommations relevées.** Sur le gaz de 30 bâtiments de Gironde, la médiane du
-  rapport calculé / mesuré est 0,44 et 20 % des bâtiments tiennent le critère posé avant le calcul :
+  rapport calculé / mesuré est 0,44 et 20 % des bâtiments tiennent le critère posé avant le calcul (pas rejoué depuis
+  le plancher bas du 19/12/2026) :
   [verification/consommations_mesurees](verification/consommations_mesurees/LISEZMOI.md). Lire les chiffres
   absolus comme un ordre de grandeur, et comparer les scénarios entre eux.
 - **Ses années réelles par défaut sous-estiment la chaleur d'été.** Les années d'Open-Meteo donnent 0,56 à 0,98 fois

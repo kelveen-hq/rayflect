@@ -22,38 +22,40 @@ va plus vite ; les chiffres du niveau 1 bougent alors de 0 à 3 °C.h.
 
 ## Ce qu'elle rend
 
-Les chiffres de cet exemple sont ceux du calcul du 16/12/2026, EnergyPlus 25.2, avec les réglages par défaut : ponts
-thermiques comptés et plancher entre niveaux qui conduit la chaleur (rayflect.ponts_thermiques, `planchers_adiabatiques`).
-Pour retrouver ceux du 07/12/2026 (780 °C.h tel quel à l'étage), écrire `ponts_thermiques = false` et
-`planchers_adiabatiques = true` en tête de l'étude ; pour ceux du 10/12/2026 (1204), `planchers_adiabatiques = true`
-seul. Ces 2 retours n'ont pas été rejoués le 16/12/2026.
+Les chiffres de cet exemple sont ceux du calcul du 19/12/2026, EnergyPlus 25.2, avec les réglages par défaut : ponts
+thermiques comptés, plancher entre niveaux qui conduit la chaleur (rayflect.ponts_thermiques, `planchers_adiabatiques`)
+et plancher sur terre-plein au Ue de la 3CL contre la loi `air_amorti` (rayflect.exterieur). Pour retrouver ceux du
+16/12/2026 (511 °C.h tel quel à l'étage), écrire une table `[sol]` avec `loi = "constante"`. Pour retrouver ceux du
+07/12/2026 (780 °C.h tel quel à l'étage), écrire en plus `ponts_thermiques = false` et `planchers_adiabatiques = true`
+en tête de l'étude ; pour ceux du 10/12/2026 (1204), `planchers_adiabatiques = true` seul avec cette table. Ces 2 retours
+n'ont pas été rejoués.
 
 L'étage (niveau 1, sous le toit), en degrés-heures d'inconfort à la façon de la RE2020 (ordre de grandeur) et en
-heures d'occupation au-dessus de 26 °C, classés par écart au bâtiment tel quel. Calculé le 16/12/2026, EnergyPlus 25.2,
+heures d'occupation au-dessus de 26 °C, classés par écart au bâtiment tel quel. Calculé le 19/12/2026, EnergyPlus 25.2,
 ombres chaque jour.
 
 | Scénario | Degrés-heures (°C.h) | Écart | Heures > 26 °C | Écart |
 |---|---:|---:|---:|---:|
-| nuits ouvertes, toutes | 321 | -190 | 386 | -108 |
-| nuits ouvertes, part mesurée en canicule (50 %) | 344 | -167 | 397 | -97 |
-| nuits ouvertes, part mesurée en été classique (37 %) | 355 | -156 | 403 | -91 |
-| nuits ouvertes, 1 sur 2 | 384 | -127 | 423 | -71 |
-| nuits ouvertes, 2 sur 7 | 430 | -81 | 446 | -48 |
-| **tel quel** | **511** | 0 | **494** | 0 |
-| nuits jamais ouvertes | 511 | 0 | 494 | 0 |
-| en journée, même plus chaud dehors | 511 | 0 | 494 | 0 |
-| un appareil le soir (2 kW, 18 h à 22 h, juin à août) | 531 | +20 | 503 | +9 |
-| des machines en journée (3 kW, jours ouvrés) | 651 | +140 | 556 | +62 |
-| en journée, ouvrants oscillo-battants (20 % de la baie) | 797 | +286 | 615 | +121 |
-| l'après-midi seulement, s'il fait plus frais dehors | 818 | +307 | 647 | +153 |
-| l'après-midi seulement, même plus chaud dehors | 839 | +328 | 648 | +154 |
-| jamais ouvertes | 1374 | +863 | 753 | +259 |
+| nuits ouvertes, toutes | 366 | -280 | 407 | -150 |
+| nuits ouvertes, part mesurée en canicule (50 %) | 396 | -250 | 420 | -137 |
+| nuits ouvertes, part mesurée en été classique (37 %) | 411 | -235 | 432 | -125 |
+| nuits ouvertes, 1 sur 2 | 453 | -193 | 464 | -93 |
+| nuits ouvertes, 2 sur 7 | 518 | -128 | 486 | -71 |
+| **tel quel** | **646** | 0 | **557** | 0 |
+| nuits jamais ouvertes | 646 | 0 | 557 | 0 |
+| en journée, même plus chaud dehors | 646 | 0 | 557 | 0 |
+| un appareil le soir (2 kW, 18 h à 22 h, juin à août) | 672 | +26 | 572 | +15 |
+| des machines en journée (3 kW, jours ouvrés) | 813 | +167 | 621 | +64 |
+| en journée, ouvrants oscillo-battants (20 % de la baie) | 1112 | +466 | 685 | +128 |
+| l'après-midi seulement, s'il fait plus frais dehors | 1132 | +486 | 690 | +133 |
+| l'après-midi seulement, même plus chaud dehors | 1146 | +500 | 690 | +133 |
+| jamais ouvertes | 2014 | +1368 | 819 | +262 |
 
 ## La fourchette
 
 | | Parfait | Mesuré | Jamais |
 |---|---:|---:|---:|
-| La nuit, en plus de la journée (°C.h) | 321 (toutes les nuits) | 344 à 355 (50 % et 37 % des fenêtres) | 511 |
+| La nuit, en plus de la journée (°C.h) | 366 (toutes les nuits) | 396 à 411 (50 % et 37 % des fenêtres) | 646 |
 
 Les parts mesurées viennent du catalogue de Rayflect (`src/rayflect/comportements.py`), chacune avec sa source. Les
 parts de nuit ont été mesurées en logement collectif (CSTB, RENOPTIM, 76 logements, été 2023) : sur ces bureaux, elles
@@ -62,38 +64,39 @@ sont transposées, et le compte rendu le dit.
 ## Ce qu'on en lit
 
 - **Une part des fenêtres chaque nuit rend presque autant que toutes.** 37 % des fenêtres ouvertes chaque nuit
-  retirent 156 °C.h, toutes en retirent 190 : la nuit, le débit qui suffit à décharger les murs est vite atteint. Ouvrir
-  toutes les fenêtres 1 nuit sur 2 en retire moins (127), pour plus de fenêtres-nuits (0,5 contre 0,37) : mieux vaut un peu
+  retirent 235 °C.h, toutes en retirent 280 : la nuit, le débit qui suffit à décharger les murs est vite atteint. Ouvrir
+  toutes les fenêtres 1 nuit sur 2 en retire moins (193), pour plus de fenêtres-nuits (0,5 contre 0,37) : mieux vaut un peu
   chaque nuit que tout une nuit sur deux.
-- **La nuit ouverte vaut d'abord par l'assiduité.** Toutes les nuits, l'étage perd 190 °C.h ; 1 nuit sur 2 en garde
-  127, 2 nuits sur 7 en garde 81. Le gain annoncé pour « nuits ouvertes » suppose qu'on y pense chaque soir.
-- **Ne jamais ouvrir coûte plus que tout le reste** : 1374 °C.h, près de 3 fois (2,7) le bâtiment tel quel, qui ouvre ses
+- **La nuit ouverte vaut d'abord par l'assiduité.** Toutes les nuits, l'étage perd 280 °C.h ; 1 nuit sur 2 en garde
+  193, 2 nuits sur 7 en garde 128. Le gain annoncé pour « nuits ouvertes » suppose qu'on y pense chaque soir.
+- **Ne jamais ouvrir coûte plus que tout le reste** : 2014 °C.h, plus de 3 fois (3,1) le bâtiment tel quel, qui ouvre ses
   fenêtres aux heures de bureau selon la règle de la RE2020.
-- **L'idée fausse coûte peu ici.** Ouvrir l'après-midi même quand il fait plus chaud dehors ajoute 21 °C.h aux mêmes
-  heures ouvertes avec une règle juste (839 contre 818). En journée, elle ne change rien à l'étage : sous
+- **L'idée fausse coûte peu ici.** Ouvrir l'après-midi même quand il fait plus chaud dehors ajoute 14 °C.h aux mêmes
+  heures ouvertes avec une règle juste (1146 contre 1132). En journée, elle ne change rien à l'étage : sous
   cette météo, aucune de ses heures de bureau ne voit le dehors à plus de 3 °C au-dessus de dedans quand il fait plus de
   24 °C dedans, et la référence ouvre déjà jusqu'à 3 °C de plus dehors. Ce qui coûte, c'est de n'ouvrir que
-  l'après-midi : 328 °C.h de plus que le bâtiment tel quel. Sous un été plus chaud, elle peut peser davantage, non calculé
+  l'après-midi : 500 °C.h de plus que le bâtiment tel quel. Sous un été plus chaud, elle peut peser davantage, non calculé
   ici : à rejouer avec `[lieu] climat = "ete_le_plus_chaud"`.
 - **Le type d'ouvrant pèse autant que le comportement.** Les mêmes fenêtres, ouvertes aux mêmes heures, mais en
-  oscillo-battant (20 % de la baie, Th-BCE 2020) au lieu d'à la française (80 %) : 797 °C.h au lieu de 511.
-- **Les appareils** : 736 kWh apportés l'été au soir ajoutent 20 °C.h ; 7 530 kWh de machines dans l'année en
-  ajoutent 140, et retirent 2 363 kWh au chauffage (20 559 kWh tel quel, 18 196 avec les machines).
+  oscillo-battant (20 % de la baie, Th-BCE 2020) au lieu d'à la française (80 %) : 1112 °C.h au lieu de 646.
+- **Les appareils** : 736 kWh apportés l'été au soir ajoutent 26 °C.h ; 7 530 kWh de machines dans l'année en
+  ajoutent 167, et retirent 2 414 kWh au chauffage (21 651 kWh tel quel, 19 237 avec les machines).
 
 ## Sous l'été le plus chaud
 
 `ete_le_plus_chaud.toml` rejoue les nuits ouvertes sur le même bâtiment, sous l'été réel le plus chaud depuis 2000 à
 Bordeaux : 2022 au 07/12/2026. Le compte rendu de la météo y trouve 14 jours de canicule, par les indicateurs
 biométéorologiques de la Gironde (seuils de 2005 : 21 et 35 °C) : du 17 au 19 juin, du 15 au 19 juillet, du 8 au
-13 août. L'année type n'en porte aucun. Rejoué le 16/12/2026, EnergyPlus 25.2, étage (niveau 1), comme le tableau ci-dessus.
+13 août. L'année type n'en porte aucun. Rejoué le 19/12/2026, EnergyPlus 25.2, étage (niveau 1), comme le tableau ci-dessus
+(le 16/12/2026, avec l'ancien plancher bas : 1507 °C.h tel quel, 996 toutes les nuits).
 
 | Scénario | Degrés-heures (°C.h) | Écart | Heures > 26 °C | Écart |
 |---|---:|---:|---:|---:|
-| nuits ouvertes, toutes | 996 | -511 | 651 | -138 |
-| nuits ouvertes, 50 % (part mesurée en canicule) | 1071 | -436 | 663 | -126 |
-| nuits ouvertes, 37 ou 50 % selon la canicule | 1102 | -405 | 669 | -120 |
-| nuits ouvertes, 37 % (part mesurée en été classique) | 1111 | -396 | 669 | -120 |
-| **tel quel** | **1507** | 0 | **789** | 0 |
+| nuits ouvertes, toutes | 1112 | -757 | 676 | -165 |
+| nuits ouvertes, 50 % (part mesurée en canicule) | 1216 | -653 | 702 | -139 |
+| nuits ouvertes, 37 ou 50 % selon la canicule | 1258 | -611 | 718 | -123 |
+| nuits ouvertes, 37 % (part mesurée en été classique) | 1270 | -599 | 719 | -122 |
+| **tel quel** | **1869** | 0 | **841** | 0 |
 
 La part qui suit la canicule se place entre les 2 parts fixes, plus près de 37 % : 14 nuits sur l'été prennent 50 %.
 Rayflect repère ces canicules par les indicateurs biométéorologiques, la source par la méthode d'Ouzeau et al. [H].
@@ -116,31 +119,33 @@ Rayflect repère ces canicules par les indicateurs biométéorologiques, la sour
 rayflect etude exemples/comportements/fourchette.toml
 ```
 
-12 simulations d'une année. Calculé le 16/12/2026, EnergyPlus 25.2, ombres chaque jour, ponts thermiques comptés,
+12 simulations d'une année. Calculé le 19/12/2026, EnergyPlus 25.2, ombres chaque jour, ponts thermiques comptés,
+plancher bas au Ue de la 3CL contre `air_amorti`,
 l'étage (niveau 1, pièce la plus chaude) ; « mesuré », puis [jamais ; toujours] :
 
 | Scénario | Chauffage (kWh) | Degrés-heures (°C.h) | Heures > 26 °C |
 |---|---|---|---|
-| tel quel | 20 554 [20 548 ; 20 559] | 784 [1374 ; 511] | 607 [753 ; 494] |
-| nuits ouvertes | 20 555 [20 548 ; 20 559] | 473 [1374 ; 321] | 503 [753 ; 386] |
-| BSO manuels au sud | 24 531 [20 548 ; 20 581], hors de l'étendue | 551 [1374 ; 344] | 529 [753 ; 407] |
-| casquette au sud | 22 837 [22 833 ; 22 840] | 493 [816 ; 338] | 511 [649 ; 401] |
+| tel quel | 21 644 [21 633 ; 21 651] | 1058 [2014 ; 646] | 686 [819 ; 557] |
+| nuits ouvertes | 21 651 [21 633 ; 21 657] | 569 [2014 ; 366] | 550 [819 ; 407] |
+| BSO manuels au sud | 26 043 [21 633 ; 21 681], hors de l'étendue | 759 [2014 ; 444] | 593 [819 ; 469] |
+| casquette au sud | 24 183 [24 174 ; 24 188] | 686 [1276 ; 437] | 577 [709 ; 468] |
 
-Le rez-de-chaussée (niveau 0), en degrés-heures : tel quel 488 [949 ; 299] ; nuits ouvertes 226 [949 ; 151] ; BSO
-manuels 272 [949 ; 153] ; casquette 226 [417 ; 147].
+Le rez-de-chaussée (niveau 0), en degrés-heures : tel quel 972 [2065 ; 528] ; nuits ouvertes 417 [2065 ; 243] ; BSO
+manuels 628 [2065 ; 312] ; casquette 550 [1184 ; 311]. Le calcul du 16/12/2026, Upb contre 18 °C, donnait à l'étage
+784 [1374 ; 511], 473 [1374 ; 321], 551 [1374 ; 344] et 493 [816 ; 338] °C.h.
 
-- **Les nuits ouvertes contre la casquette.** Comme mesuré, les nuits ouvertes font un peu mieux (473 °C.h contre 493,
-  503 h contre 511) ; quand personne ne manœuvre, la casquette fait nettement mieux (816 contre 1374, 649 h contre 753) :
+- **Les nuits ouvertes contre la casquette.** Comme mesuré, les nuits ouvertes font mieux (569 °C.h contre 686,
+  550 h contre 577) ; quand personne ne manœuvre, la casquette fait nettement mieux (1276 contre 2014, 709 h contre 819) :
   elle agit sans les occupants, les nuits ouvertes n'agissent que par eux. Le compte rendu le dit : le classement s'inverse.
-- **Les BSO manuels et le chauffage.** La valeur mesurée sort de l'étendue : 24 531 kWh, quand ni « jamais »
-  (20 548) ni « toujours » (20 581) ne dépassent 20 581. La population mesurée des bureaux garde 25 % des BSO baissés
+- **Les BSO manuels et le chauffage.** La valeur mesurée sort de l'étendue : 26 043 kWh, quand ni « jamais »
+  (21 633) ni « toujours » (21 681) ne dépassent 21 681. La population mesurée des bureaux garde 25 % des BSO baissés
   en permanence, hiver compris ; « à chaque occasion » ne baisse que s'il fait chaud. Rien n'impose jamais ≤ mesuré ≤
   toujours, et l'outil ne l'impose pas.
 
 ### En option : la loi de Rijal dans les bureaux non climatisés
 
 **Les chiffres de cette section datent du 10/12/2026, avant que le plancher entre 2 niveaux conduise la chaleur.**
-**Ils ne sont pas rejoués et ne se comparent pas aux tableaux ci-dessus.** Les « défaut » entre parenthèses sont ceux
+**Ils ne sont pas rejoués, ni depuis le plancher bas du 19/12/2026, et ne se comparent pas aux tableaux ci-dessus.** Les « défaut » entre parenthèses sont ceux
 du 10/12/2026 aussi.
 
 `fourchette_bureaux_loi_de_rijal = true`, en tête d'une étude de bureau non climatisé avec la fourchette, remplace au

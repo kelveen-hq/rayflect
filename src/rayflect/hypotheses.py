@@ -429,6 +429,91 @@ def parois_de_la_periode(periode: str, zone: Optional[str] = None) -> Dict[str, 
                 q4pa=Q4PA_PAR_PERIODE[periode])
 
 
+# LE PLANCHER BAS SUR TERRE-PLEIN : le U posé contre le sol n'est pas celui de la dalle seule (Upb) mais Ue, qui compte
+# le sol sous elle. [S] Méthode 3CL-DPE 2021, annexe 1 de l'arrêté du 31 mars 2021, §3.2.2 (p. 17 et 18 de la copie
+# lue) : sur vide sanitaire, sous-sol non chauffé ou terre-plein, les déperditions se comptent avec Ue « en
+# remplacement de Upb », donné par tableaux selon Upb et 2S/P (S, aire du plancher bas ; P, son périmètre donnant sur
+# l'extérieur ou un local non chauffé ; 2S/P arrondi à l'entier le plus proche) ; les valeurs absentes s'obtiennent
+# « par interpolation et extrapolation » en droites. Tableaux « Si le plancher donne sur terre-plein », p. 18 :
+# colonnes de Upb, lignes de 2S/P.
+# Pourquoi ce choix : verification/plancher_bas/LISEZMOI.md (Upb contre 18 °C sous-estimait le chauffage de 13 % face
+# au sol calculé de Kiva). La 3CL compte en plus le pont thermique plancher bas / mur (§3.4.1) : rayflect.ponts_thermiques
+# le compte déjà, comme avant.
+UE_TERRE_PLEIN_AVANT_2001 = ((3.4, 1.5, 0.85, 0.6, 0.46, 0.37, 0.31), {
+    3: (0.7, 0.6, 0.49, 0.39, 0.33, 0.28, 0.25), 4: (0.65, 0.55, 0.45, 0.36, 0.31, 0.26, 0.23),
+    5: (0.58, 0.5, 0.42, 0.34, 0.29, 0.25, 0.22), 6: (0.52, 0.45, 0.38, 0.32, 0.27, 0.24, 0.21),
+    7: (0.48, 0.42, 0.36, 0.3, 0.26, 0.23, 0.2), 8: (0.45, 0.39, 0.33, 0.28, 0.25, 0.22, 0.2),
+    9: (0.39, 0.35, 0.31, 0.27, 0.24, 0.21, 0.19), 10: (0.38, 0.34, 0.3, 0.26, 0.23, 0.2, 0.18),
+    12: (0.35, 0.31, 0.27, 0.23, 0.21, 0.19, 0.17), 14: (0.3, 0.27, 0.24, 0.21, 0.19, 0.17, 0.16),
+    16: (0.26, 0.24, 0.22, 0.2, 0.18, 0.16, 0.15), 18: (0.25, 0.24, 0.21, 0.18, 0.17, 0.15, 0.14),
+    20: (0.23, 0.21, 0.19, 0.17, 0.16, 0.14, 0.13)})
+UE_TERRE_PLEIN_DEPUIS_2001 = ((3.4, 1.5, 0.85, 0.59, 0.46), {
+    3: (0.78, 0.56, 0.43, 0.35, 0.3), 4: (0.68, 0.51, 0.4, 0.33, 0.28), 5: (0.6, 0.46, 0.38, 0.32, 0.27),
+    6: (0.54, 0.43, 0.35, 0.3, 0.26), 7: (0.49, 0.39, 0.33, 0.28, 0.25), 8: (0.45, 0.37, 0.31, 0.27, 0.24),
+    9: (0.42, 0.34, 0.29, 0.26, 0.23), 10: (0.39, 0.32, 0.28, 0.24, 0.22), 12: (0.35, 0.29, 0.25, 0.22, 0.2),
+    14: (0.31, 0.26, 0.23, 0.2, 0.19), 16: (0.28, 0.24, 0.21, 0.19, 0.17), 18: (0.26, 0.22, 0.2, 0.18, 0.16),
+    20: (0.24, 0.21, 0.18, 0.17, 0.15)})
+PERIODES_DEPUIS_2001 = ("2001_2005", "2006_2012", "2013_2020", "2021_et_apres")
+SOURCE_UE = ("3CL-DPE 2021, annexe 1, §3.2.2, tableau « Si le plancher donne sur terre-plein », p. 18 de la copie lue")
+
+
+def _droite(x: float, xs, ys) -> float:
+    """Interpolation linéaire entre les 2 points voisins ; hors des bornes, la droite des 2 points du bout."""
+    points = sorted(zip(xs, ys))
+    if x <= points[0][0]:
+        a, b = points[0], points[1]
+    elif x >= points[-1][0]:
+        a, b = points[-2], points[-1]
+    else:
+        a, b = next((p, q) for p, q in zip(points, points[1:]) if p[0] <= x <= q[0])
+    return a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0])
+
+
+@dataclass(frozen=True)
+class UeTerrePlein:
+    """Le Ue d'un plancher bas sur terre-plein et comment il a été lu."""
+    ue: float
+    upb: float
+    deux_s_sur_p: int                       # arrondi et borné, la ligne lue
+    tableau: str                            # « avant 2001 » ou « à partir de 2001 »
+    remarques: Tuple[str, ...] = ()         # ce qui sort du tableau : bornes, extrapolation
+
+
+def ue_terre_plein(upb: float, aire_m2: float, perimetre_m: float, periode: str) -> UeTerrePlein:
+    """Le Ue de la 3CL d'un plancher sur terre-plein [S : SOURCE_UE].
+
+    - Le tableau : « bâtiment construit avant 2001 » ou « à partir de 2001 », selon la période de construction (un
+      plancher isolé après coup garde le tableau de sa construction, comme dans la 3CL).
+    - 2S/P arrondi à l'entier le plus proche [S] ; borné à 3 et 20, les lignes extrêmes du tableau [H : la 3CL n'en dit
+      rien] ; une ligne absente (11, 13...) interpolée entre ses voisines [S : « par interpolation »]. Sans périmètre
+      exposé (tout mitoyen), la ligne 20.
+    - Upb entre 2 colonnes : interpolé ; au-delà des colonnes du bout : extrapolé par la droite des 2 dernières [S :
+      « et extrapolation »]. Ue n'est jamais pris au-dessus de Upb : le sol ajoute une résistance, il n'en retire pas
+      [D] ; quand la droite le donnerait, Ue = Upb, et c'est dit.
+    Lève ValueError pour un Upb ou une aire qui ne sont pas positifs."""
+    if not upb > 0 or not aire_m2 > 0 or perimetre_m < 0:
+        raise ValueError(f"Ue : Upb {upb!r}, aire {aire_m2!r} m², périmètre {perimetre_m!r} m")
+    depuis_2001 = periode in PERIODES_DEPUIS_2001
+    colonnes, lignes = UE_TERRE_PLEIN_DEPUIS_2001 if depuis_2001 else UE_TERRE_PLEIN_AVANT_2001
+    remarques = []
+    brut = 2.0 * aire_m2 / perimetre_m if perimetre_m > 0 else float("inf")
+    rang = int(brut + 0.5) if brut != float("inf") else 20
+    if rang < 3 or rang > 20:
+        remarques.append(f"2S/P {brut:.1f} hors du tableau (3 à 20) : ligne {min(20, max(3, rang))} [H]")
+        rang = min(20, max(3, rang))
+    if upb > colonnes[0] or upb < colonnes[-1]:
+        remarques.append(f"Upb {upb:.2f} hors des colonnes ({colonnes[-1]:g} à {colonnes[0]:g}) : extrapolé en "
+                         f"droite [S]")
+    par_ligne = {n: _droite(upb, colonnes, v) for n, v in lignes.items()}
+    rangs = sorted(par_ligne)
+    ue = _droite(rang, rangs, [par_ligne[n] for n in rangs])
+    if ue >= upb:
+        remarques.append(f"la droite donnerait Ue {ue:.2f} ≥ Upb : Ue = Upb [D]")
+        ue = upb
+    return UeTerrePlein(round(ue, 4), upb, rang, "à partir de 2001" if depuis_2001 else "avant 2001",
+                        tuple(remarques))
+
+
 # L'OUVERTURE DES FENÊTRES PAR LES OCCUPANTS. [S] RE2020, Th-BCE §5.13, gestion manuelle (p. 255-269) : hors
 # saison de chauffe, l'ouverture va de 23 à 25 °C de température ressentie dedans (figure 62) ; rien sous 10 °C
 # dehors, tout à 18 °C (figure 61) ; les occupants gardent ouvert tant qu'il ne fait pas plus de 3 °C de plus
@@ -857,32 +942,34 @@ def parois_retenues(periode: str, parois: Parois, zone: Optional[str] = None) ->
 
 # LE POIDS DES HYPOTHÈSES LOURDES, quand l'étude ne les donne pas : de combien le chauffage et les degrés-heures bougent
 # si on divise l'hypothèse par 2 puis qu'on la double (l'inertie : lourde puis légère) [D : verification/
-# poids_des_hypotheses.py, bureaux de 1975 à 1988 à Bordeaux, remesuré sous PVGIS 5.3 le 01/12/2026, après PVGIS 5.2 le
-# 24/11/2026]. Le compte rendu les cite pour que le poids d'un défaut se voie, pas seulement sa source. Ceux qui pèsent
-# moins de 15 % (le plancher : 3 % au plus) ne sont pas cités.
+# poids_des_hypotheses.py, bureaux de 1975 à 1988 à Bordeaux, remesuré sous PVGIS 5.3 le 19/12/2026 avec le plancher bas
+# par défaut de ce jour (Ue de la 3CL contre air_amorti), après le 01/12/2026 et PVGIS 5.2 le 24/11/2026]. Le compte
+# rendu les cite pour que le poids d'un défaut se voie, pas seulement sa source. Ceux qui pèsent moins de 15 % (le
+# plancher : 8 % au plus) ne sont pas cités.
 # Sur un autre usage ou un autre climat, les poids changent ; leur ordre de grandeur reste.
 # clé : (en clair, chauffage (÷2, ×2), degrés-heures (÷2, ×2), comment le donner)
 POIDS_DES_HYPOTHESES = {
-    "etancheite": ("l'étanchéité à l'air", (-0.19, 0.41), (0.14, -0.21), "[parois] n50"),
-    "apports": ("les apports intérieurs", (0.34, -0.48), (-0.38, 1.02), "[usage_regle] apports_w_m2"),
-    "inertie": ("l'inertie", (0.15, 0.15), (1.15, 1.15), "[parois] inertie (lourde ou legere)"),
-    "u_mur": ("le U des murs", (-0.27, 0.47), (0.11, -0.07), "[parois] u_mur ou isolant_des_murs_cm"),
-    "u_toit": ("le U du toit", (-0.18, 0.32), (-0.05, 0.14), "[parois] u_toit ou isolant_du_toit_cm"),
+    "etancheite": ("l'étanchéité à l'air", (-0.18, 0.38), (0.12, -0.18), "[parois] n50"),
+    "apports": ("les apports intérieurs", (0.34, -0.50), (-0.44, 1.24), "[usage_regle] apports_w_m2"),
+    "inertie": ("l'inertie", (0.10, 0.10), (1.40, 1.40), "[parois] inertie (lourde ou legere)"),
+    "u_mur": ("le U des murs", (-0.27, 0.46), (0.08, -0.02), "[parois] u_mur ou isolant_des_murs_cm"),
+    "u_toit": ("le U du toit", (-0.17, 0.30), (-0.06, 0.16), "[parois] u_toit ou isolant_du_toit_cm"),
 }
 POIDS_SOURCE = "verification/poids_des_hypotheses.py, bureaux à Bordeaux"
 
 # LE POIDS DE LA GÉOMÉTRIE, sur le même banc et à la même convention [D : verification/poids_des_hypotheses.py, bureaux
-# de 1975 à 1988 à Bordeaux, mesuré sous PVGIS 5.3 le 10/12/2026 ; les 5 poids ci-dessus y sont redonnés à l'identique].
+# de 1975 à 1988 à Bordeaux, mesuré sous PVGIS 5.3 le 10/12/2026, remesuré le 19/12/2026 avec le plancher bas par
+# défaut de ce jour ; les 5 poids ci-dessus y sont redonnés à l'identique].
 # Ce n'est pas une hypothèse par défaut d'une étude (le bâtiment se donne) : c'est ce que pèse une erreur sur une valeur
 # relevée, que la note de confiance d'un relevé par adresse pondère (rayflect.io.confiance). Une seule chose change à la
 # fois, le vitrage gardé en m² hors de sa variante. Le mur mitoyen et la position n'ont qu'une variante.
 # clé : (en clair, chauffage (÷2, ×2), degrés-heures (÷2, ×2))
 POIDS_DE_LA_GEOMETRIE = {
-    "emprise": ("l'emprise, à forme égale", (-0.38, 0.62), (0.00, 0.17)),
-    "hauteur_d_etage": ("la hauteur d'étage, à niveaux égaux", (-0.42, 0.94), (0.46, -0.38)),
-    "niveaux": ("le nombre de niveaux (1 ou 4 pour 2)", (-0.33, 0.62), (-0.51, 0.15)),
-    "part_vitree": ("la part vitrée de chaque façade", (0.07, -0.11), (-0.02, 0.19)),
-    "mitoyen": ("la façade est mitoyenne (10 × 6 m) contre aucune", (-0.15,), (0.02,)),
+    "emprise": ("l'emprise, à forme égale", (-0.38, 0.61), (0.06, 0.14)),
+    "hauteur_d_etage": ("la hauteur d'étage, à niveaux égaux", (-0.43, 0.90), (0.45, -0.35)),
+    "niveaux": ("le nombre de niveaux (1 ou 4 pour 2)", (-0.29, 0.59), (-0.06, 0.15)),
+    "part_vitree": ("la part vitrée de chaque façade", (0.08, -0.13), (-0.09, 0.28)),
+    "mitoyen": ("la façade est mitoyenne (10 × 6 m) contre aucune", (-0.16,), (0.03,)),
     "position": ("le point déplacé de 111 m vers le nord", (0.00,), (-0.01,)),
 }
 

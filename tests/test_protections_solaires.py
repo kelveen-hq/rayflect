@@ -49,7 +49,7 @@ def test_un_entraxe_plus_serre_donne_plus_de_lames(salle):
 def test_les_lames_saisonnieres_n_existent_que_pendant_leur_saison(salle):
     ps.poser(salle, ps.LamesSaisonnieres(orientations=("S",)))
     calendriers = {o.properties.energy.transmittance_schedule.identifier for o in salle.shades}
-    assert calendriers == {"lames_saison_chaude"}
+    assert calendriers == {"lames_saison_chaude_0501_0930"}
     planning = salle.shades[0].properties.energy.transmittance_schedule
     valeurs = planning.values()
     assert valeurs[200 * 24] == 0.0        # juillet : la lame est là, rien ne passe
@@ -60,7 +60,7 @@ def test_deux_positions_donnent_deux_jeux_de_lames(salle):
     ps.poser(salle, ps.LamesSaisonnieres(ps.LamesVerticales(0.6, 0.6), ps.LamesVerticales(0.6, 0.6, 60),
                                         orientations=("E",)))
     calendriers = {o.properties.energy.transmittance_schedule.identifier for o in salle.shades}
-    assert calendriers == {"lames_saison_chaude", "lames_saison_froide"}
+    assert calendriers == {"lames_saison_chaude_0501_0930", "lames_saison_froide_0501_0930"}
 
 
 @pytest.mark.parametrize("pilotage, attendu", [("chaleur", "OnIfHighZoneAirTemperature"),

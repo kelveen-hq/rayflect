@@ -177,6 +177,23 @@ def constructions(fiche: MurTrombe) -> str:
             "Through: 9/30, For: AllDays, Until: 24:00, 1, Through: 12/31, For: AllDays, Until: 24:00, 0;\n\n")
 
 
+def vitre_du_batiment(nom: str, vitrage) -> str:
+    """La vitre du mur, du même verre que les fenêtres, écrite en entier sous son propre nom.
+
+    Une fenêtre à fermeture ou à store vertical a 2 états, et Honeybee écrit chaque état sous un autre nom que celui de
+    la fenêtre : le reprendre arrêtait EnergyPlus. Une fenêtre à BSO porte ses lames dans sa construction. La vitre du
+    mur prend l'état ouvert, sans les lames : ces protections couvrent les fenêtres, pas le mur.
+    """
+    vitrage = getattr(vitrage, "constructions", (vitrage,))[0]
+    vitrage = getattr(vitrage, "window_construction", vitrage)
+    verres = [verre.duplicate() for verre in vitrage.materials]
+    for rang, verre in enumerate(verres):
+        verre.unlock()
+        verre.identifier = f"{nom}_{rang}"
+    return ("\n\n".join(verre.to_idf() for verre in verres)
+            + f"\n\nConstruction,\n  {nom}, " + ", ".join(verre.identifier for verre in verres) + ";\n\n")
+
+
 def _mur_a_equiper(face, hauteur_m: float) -> Optional[Tuple[Point, Point, Point, float]]:
     """(pied gauche, pied droit, normale vers le dehors, hauteur) d'un mur droit, ou None s'il ne s'y prête pas."""
     sommets = [(p.x, p.y, p.z) for p in face.geometry.boundary]
@@ -216,11 +233,12 @@ def poser(modele, fiche: MurTrombe, contexte: dict) -> str:
     etiquettes = getattr(contexte.get("rendu"), "etiquettes", {})
     vitrage = "trombe_vitre_simple"
     if fiche.vitrage == "du_batiment":
-        des_baies = [baie.properties.energy.construction.identifier for baie in modele.apertures]
-        if not des_baies:
+        if not modele.apertures:
             raise ValueError("mur Trombe : le bâtiment n'a pas de vitrage à reprendre ; demander vitrage = \"simple\"")
-        vitrage = des_baies[0]
+        vitrage = "trombe_vitre_du_batiment"
     texte, poses, ecartes = constructions(fiche), [], 0
+    if fiche.vitrage == "du_batiment":
+        texte += vitre_du_batiment(vitrage, modele.apertures[0].properties.energy.construction)
     for piece in modele.rooms:
         rang = etiquettes.get(piece.identifier, (None,))[0]
         if fiche.niveaux is not None and rang not in fiche.niveaux:

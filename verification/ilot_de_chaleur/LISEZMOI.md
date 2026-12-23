@@ -6,6 +6,11 @@ centre ne mesurent pas le rayonnement. Ce banc mesure l'écart entre la station 
 villes et 5 ans, cherche d'autres mesures de ville en licence ouverte, et fait l'état de 3 pistes pour approcher la
 météo de la ville sans mesure de ville. Mesuré le 12/12/2026 ; rien dans `src/` n'a changé.
 
+**Pas rejoué depuis le plancher bas du 19/12/2026.** Depuis ce jour, une étude sans `[sol]` ni local sous le
+plancher prend pour le plancher sur terre-plein le Ue de la 3CL contre la loi `air_amorti` (rayflect.exterieur), au
+lieu de Upb contre 18 °C. Les chiffres calculés ici par Rayflect datent d'avant ; une table `[sol]` avec
+`loi = "constante"` dans l'étude les rend. Les mesures des stations ne changent pas.
+
 - Le script, rejouable : `verification/ilot_de_chaleur.py` (environ 5 minutes au 1er passage, puis 2 minutes depuis le
   cache, dont les 4 études EnergyPlus). `--epw DOSSIER` ajoute la partie EnergyPlus ; prendre un dossier au chemin
   court (EnergyPlus échoue à 260 caractères). Toutes les valeurs ci-dessous sont [M] et sortent de ce script, sauf

@@ -1,0 +1,232 @@
+# La maison West (209 Ashby Road, Loughborough), été 2021 : l'étude de la partie 4 du plan (LISEZMOI.md).
+# Aucune donnée mesurée ici : les températures mesurées du comble et de la maison East, l'infiltration du traceur
+# et les masques sont posés par `verification/etes_mesures_calcul.py` (élément « ajouts_loughborough », déclaré par
+# ce script : l'étude ne se lit pas sans lui). Sources : « guide 2019 » = Guidance for modellers v1 (DOI
+# 10.17028/rd.lboro.8094575), pages imprimées ; « guide 2022 » = IMPROVE Guidance v2.0 (DOI 10.17028/rd.lboro.19308299).
+#
+# Les baies : chaque baie est ramenée à sa part vitrée, 0,69 [S : guide 2019, tableau 1.25], largeur et hauteur
+# multipliées par 0,8307 (racine de 0,69) autour de son centre [D], parce que Rayflect pose une baie sans cadre, le
+# vitrage simple système sur toute l'aire (rayflect.hypotheses, EnergyWindowMaterialSimpleGlazSys ; décidé le
+# 18/12/2026). Les baies en saillie sont remises à plat dans la façade, même largeur développée [H : plan, partie 4].
+# Allèges : guide 2019, tableau 1.4 (mesurées depuis le sol intérieur) ; dimensions : guide 2019, figures 1.11 à 1.24 ;
+# positions : centre relevé sur les plans DXF (External_Ground, Internal_Ground, Internal_First), écrit en bord
+# gauche vu du dehors depuis le bout gauche de la façade, comme Rayflect le lit [D].
+
+usage = "logement"
+periode = "avant_1948"                  # années 1930 [S : guide 2019, chap. 1] ; ne sert qu'aux valeurs non données
+fenetres = "fermees"                    # West inoccupée, aucune fenêtre ouverte [S : guide 2022, p. 6]
+voisins = false                         # la BD TOPO ne couvre pas l'Angleterre ; les masques viennent du plan de site
+terrain = "Suburbs"                     # [H : plan, partie 4]
+ponts_thermiques = false                # le forfait de la 3CL demande ΔU = 0,69 W/m².K sur ce mur et est refusé par
+                                        # Rayflect (plus que sa lame d'air) ; le U de 1,57 est mesuré en partie courante
+                                        # [S : guide 2022, p. 5] : aucun pont ajouté [H ; précisé le 18/12/2026 avant calcul]
+
+[lieu]
+meteo = "../meteo/loughborough/loughborough_2021.epw"   # écrit par verification/etes_mesures.py, hors dépôt
+latitude = 52.771071                    # [S : guide 2019, p. 4]
+longitude = -1.224264
+fuseau = "Europe/London"
+albedo_du_sol = 0.2                     # [H : plan, partie 4]
+
+[batiment]
+longueur_m = 6.2                        # façade avant, du nu extérieur du pignon ouest à l'axe du mur mitoyen [D : External_Ground.dxf]
+largeur_m = 8.61                        # de la façade avant (sans la baie en saillie) à l'arrière [D : id.]
+niveaux = 2
+hauteurs_d_etage_m = [2.638, 2.4]       # 2,5 m sous plafond + 0,138 m de plancher ; 2,4 m sous plafond [S : guide 2019, p. 9 et 24 ; D]
+azimut_avant_deg = 160                  # [S : guide 2019, p. 4]
+mitoyennes = ["E"]                      # le mur mitoyen regarde vers 70° [D] ; l'autre face reçoit la maison East (script)
+
+[[batiment.baie]]
+nom = "séjour"                          # baie en saillie 520 + 2 130 + 520 mm × 1 620 mm, allège 0,76 m
+orientation = "S"
+niveau = 0
+largeur_m = 2.633
+hauteur_m = 1.346
+allege_m = 0.897
+position_m = 2.884
+
+[[batiment.baie]]
+nom = "grande chambre"                  # baie en saillie 530 + 2 130 + 530 mm × 1 330 mm, allège 0,75 m
+orientation = "S"
+niveau = 1
+largeur_m = 2.650
+hauteur_m = 1.105
+allege_m = 0.8625
+position_m = 2.875
+
+[[batiment.baie]]
+nom = "petite chambre"                  # petite baie 375 + 345 + 375 mm × 1 180 mm, allège 0,9 m
+orientation = "S"
+niveau = 1
+largeur_m = 0.910
+hauteur_m = 0.980
+allege_m = 1.0
+position_m = 0.868
+
+[[batiment.baie]]
+nom = "cuisine"                         # 1 140 × 1 190 mm, allège 1,18 m
+orientation = "N"
+niveau = 0
+largeur_m = 0.947
+hauteur_m = 0.988
+allege_m = 1.281
+position_m = 4.567
+
+[[batiment.baie]]
+nom = "salle à manger, fenêtre ouest"   # 537 × 1 530 mm, allège 0,9 m
+orientation = "N"
+niveau = 0
+largeur_m = 0.446
+hauteur_m = 1.271
+allege_m = 1.0295
+position_m = 2.4605
+
+[[batiment.baie]]
+nom = "salle à manger, porte vitrée"    # 930 × 2 450 mm depuis le sol
+orientation = "N"
+niveau = 0
+largeur_m = 0.7725
+hauteur_m = 2.035
+allege_m = 0.2075
+position_m = 1.564
+
+[[batiment.baie]]
+nom = "salle à manger, fenêtre est"     # 537 × 1 530 mm, allège 0,9 m
+orientation = "N"
+niveau = 0
+largeur_m = 0.446
+hauteur_m = 1.271
+allege_m = 1.0295
+position_m = 0.9935
+
+[[batiment.baie]]
+nom = "chambre arrière"                 # 1 700 × 1 190 mm, allège 0,9 m
+orientation = "N"
+niveau = 1
+largeur_m = 1.412
+hauteur_m = 0.988
+allege_m = 1.001
+position_m = 1.301
+
+[[batiment.baie]]
+nom = "salle de bains"                  # 1 140 × 1 190 mm, allège 0,9 m
+orientation = "N"
+niveau = 1
+largeur_m = 0.947
+hauteur_m = 0.988
+allege_m = 1.001
+position_m = 4.4135
+
+[parois]
+u_vitrage = 1.2                         # Ug [S : guide 2019, tableau 1.24]
+g_vitrage = 0.72                        # facteur solaire du vitrage [S : id., tableau 1.25 ; décidé le 18/12/2026]
+n50 = 15.3                              # [S : guide 2019, tableau 1.28] ; l'infiltration est remplacée par le script
+
+[[parois.paroi]]
+quoi = "mur"
+nom = "mur creux non rempli"            # [S : guide 2019, tableau 1.23] ; conductivités et masses [H]
+u_source = 1.57                         # mesuré [S : guide 2022, p. 5]
+[[parois.paroi.couches]]
+nom = "plâtre"
+epaisseur_m = 0.013
+conductivite_w_m_k = 0.57
+masse_volumique_kg_m3 = 1300
+chaleur_massique_j_kg_k = 1000
+[[parois.paroi.couches]]
+nom = "brique intérieure"
+epaisseur_m = 0.105
+conductivite_w_m_k = 0.77
+masse_volumique_kg_m3 = 1700
+chaleur_massique_j_kg_k = 800
+[[parois.paroi.couches]]
+nom = "lame d'air de 70 mm"
+resistance_m2k_w = 0.18
+[[parois.paroi.couches]]
+nom = "brique extérieure"
+epaisseur_m = 0.105
+conductivite_w_m_k = 0.77
+masse_volumique_kg_m3 = 1700
+chaleur_massique_j_kg_k = 800
+
+[[parois.paroi]]
+quoi = "toit"
+nom = "plafond de l'étage sous le comble"   # [S : guide 2019, tableau 1.23] ; l'autre face : le comble mesuré (script)
+[[parois.paroi.couches]]
+nom = "plaque de plâtre"
+epaisseur_m = 0.013
+conductivite_w_m_k = 0.21
+masse_volumique_kg_m3 = 700
+chaleur_massique_j_kg_k = 1000
+[[parois.paroi.couches]]
+nom = "laine minérale, 100 mm entre solives et 200 mm dessus"
+epaisseur_m = 0.3
+conductivite_w_m_k = 0.044              # [S : guide 2019, p. 23] ; les solives ne sont pas comptées [H]
+masse_volumique_kg_m3 = 12
+chaleur_massique_j_kg_k = 840
+
+[[parois.paroi]]
+quoi = "plancher"
+nom = "plancher suspendu en bois"       # [S : guide 2019, tableau 1.23] ; la dalle de la cuisine n'est pas distinguée [H]
+[[parois.paroi.couches]]
+nom = "moquette"
+epaisseur_m = 0.005
+conductivite_w_m_k = 0.06
+masse_volumique_kg_m3 = 200
+chaleur_massique_j_kg_k = 1300
+[[parois.paroi.couches]]
+nom = "plancher bois"
+epaisseur_m = 0.02
+conductivite_w_m_k = 0.13
+masse_volumique_kg_m3 = 500
+chaleur_massique_j_kg_k = 1600
+
+[[parois.paroi]]
+quoi = "plancher_intermediaire"
+nom = "plancher bois sur solives"       # du haut vers le bas [S : guide 2019, tableau 1.23] ; valeurs [H]
+niveau = 1
+[[parois.paroi.couches]]
+nom = "moquette"
+epaisseur_m = 0.005
+conductivite_w_m_k = 0.06
+masse_volumique_kg_m3 = 200
+chaleur_massique_j_kg_k = 1300
+[[parois.paroi.couches]]
+nom = "plancher bois"
+epaisseur_m = 0.02
+conductivite_w_m_k = 0.13
+masse_volumique_kg_m3 = 500
+chaleur_massique_j_kg_k = 1600
+[[parois.paroi.couches]]
+nom = "vide entre solives"
+resistance_m2k_w = 0.18
+[[parois.paroi.couches]]
+nom = "plaque de plâtre"
+epaisseur_m = 0.013
+conductivite_w_m_k = 0.21
+masse_volumique_kg_m3 = 700
+chaleur_massique_j_kg_k = 1000
+
+[sol]
+loi = "air_amorti"                      # le vide sanitaire ventilé, non mesuré [H : plan, partie 4]
+
+[usage_regle]
+apports_w_m2 = 0.0                      # West inoccupée, aucun apport [S : guide 2022, p. 6]
+air_neuf_m3_h_m2 = 0.0                  # aucune extraction, entrées d'air fermées [S : id.]
+chauffage_c = 5.0                       # hors d'atteinte : chaudière arrêtée [S : id. ; H : la valeur]
+
+[[air_entre_niveaux]]
+nom = "trémie de l'escalier"            # portes intérieures ouvertes [S : guide 2022, p. 6]
+niveaux = [0, 1]
+largeur_m = 0.9                         # [H : lu sur les plans, non coté]
+longueur_m = 2.6                        # [H : id.]
+
+[[scenario]]
+nom = "base"
+[[scenario.element]]
+type = "casquette"                      # le débord du toit : sous-face 0,27 + gouttière 0,11 m [S : guide 2019, p. 8]
+profondeur_m = 0.38
+orientations = ["S", "N"]               # les 2 murs d'égout (faîtage le long de la façade) [S : élévation ouest]
+niveaux = [1]
+au_dessus_m = 0.42                      # du haut des baies de l'étage au haut de l'étage [D]
+[[scenario.element]]
+type = "ajouts_loughborough"            # les 9 ajouts du plan, partie 4 (verification/etes_mesures_calcul.py)

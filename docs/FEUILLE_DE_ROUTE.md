@@ -384,7 +384,9 @@ Ce qui manque, avec le moyen connu :
 - La puissance de froid un jour de canicule : la pointe rendue est celle d'un été ordinaire. Un jour de base
   d'été demande que les plannings des protections et des feuillages y soient réglés un par un.
 - La température du sol sous la dalle par le calcul (préprocesseur de dalle d'EnergyPlus, ou ISO 13370) : elle
-  est donnée, ou prise à 18 °C.
+  est donnée, ou, depuis le 19/12/2026, prise par la loi `air_amorti` derrière le Ue de la 3CL du terre-plein, le
+  couple le plus proche de Kiva sur le banc `verification/plancher_bas` (chauffage -7 %, froid -13 % en moyenne) ;
+  Kiva dans les études reste ouvert (+26 % de temps de calcul mesuré).
 - La vapeur d'eau condensée par la climatisation : elle sort d'un air soufflé à 13 °C, réglage par défaut du
   système idéal, et pèse la moitié du froid sensible sur un immeuble de bureaux à Bordeaux. À relier à une
   machine réelle.
@@ -629,8 +631,13 @@ Pas fait, ou limites :
 
 - La part vitrée, ticket [9](../../../issues/9). Fait le 10/12/2026 : `pourcentage_surface_baie_vitree_exterieur` du
   DPE représentatif du groupe de la BDNB est repris (lu, à confirmer) ; recalculé sur 32 DPE, c'est baies / (murs
-  opaques + baies + portes), le dénominateur de Rayflect. Sans lui : 0,14 pour une maison, 0,19 pour un logement
-  collectif [D : médianes d'un tirage de 80 DPE chacun, pas un recensement], 0,2 [H] sinon. Reste : c'est la part
+  opaques + baies + portes), le dénominateur de Rayflect. Sans lui, depuis le 20/12/2026 : pour un logement, des baies
+  de 1/6 de la surface habitable [S : RT2012, article 20] estimée à emprise × niveaux × un coefficient par type et
+  par nombre de niveaux [S : tirage de la BDNB du 20/12/2026, de 0,50 à 0,80], réparties sur les façades libres et
+  plafonnées à 1/3 (avant : 0,14 pour une maison, 0,19 pour un logement collectif, de chaque façade) ; 0,2 [H] sinon.
+  Reste, pour ce coefficient : ses niveaux sont ceux des fichiers fonciers, pas ceux de la BD TOPO que Rayflect lit
+  d'abord (définition non relue, champ non comparé) ; le supplément des maisons de 3 niveaux est tiré dans l'ordre des
+  identifiants. Reste : c'est la part
   d'un logement ou de l'immeuble du groupe, la même sur chaque façade libre, et ses baies horizontales y sont
   comptées ; le tertiaire n'a pas de source française (repère américain seulement, voir `docs/DONNEES.md`) ; la
   période pèse peu dans le tirage, elle n'est pas prise.
@@ -745,7 +752,8 @@ logements récents, et un bureau de 1850 à ×5.
   d'une autre année (de 2018 à 2024) ; d'autres départements, d'autres climats.
 - La surface habitable plutôt que le plancher brut dans le modèle ; les voisins qui font de l'ombre ; les bâtiments qui
   ne sont pas des pavés.
-- Le froid, le confort d'été, les protections solaires : aucun relevé public de bâtiment entier n'a été trouvé pour eux.
+- Le froid, les protections solaires : aucun relevé public de bâtiment entier n'a été trouvé pour eux. Le confort
+  d'été a un premier cas, une maison d'essai inoccupée : `verification/etes_mesures`.
 
 **Reste aussi :**
 

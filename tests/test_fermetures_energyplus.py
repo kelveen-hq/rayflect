@@ -74,6 +74,11 @@ type = "store_toile"
 deploiement = "saison"
 orientations = ["S"]
 [[scenario]]
+nom = "store banne jamais deploye"
+[[scenario.element]]
+type = "store_toile"
+seuil_soleil_w_m2 = 100000.0
+[[scenario]]
 nom = "balcon"
 [[scenario.element]]
 type = "balcon"
@@ -124,6 +129,14 @@ def test_fermes_le_jour_en_ete_ils_baissent_le_froid(calcul):
           f"{froid['store banne']} kWh ; volets la nuit {froid['volets la nuit']} kWh")
     assert froid["volets le jour en ete"] < 0.95 * froid["sans"]
     assert froid["store banne"] < froid["sans"]
+
+
+def test_un_store_banne_jamais_deploye_ne_change_rien(calcul):
+    """Sa surface reste dans le modèle, transmission 1 : les reflets, eux, la prendraient pour un obstacle."""
+    bilan, _sortie = calcul
+    for besoin in ("chauffage_kwh", "froid_kwh"):
+        # 1 kWh d'écart permis : l'arrondi.
+        assert abs(bilan[besoin]["store banne jamais deploye"] - bilan[besoin]["sans"]) <= 1, besoin
 
 
 def test_le_pont_thermique_du_balcon_monte_le_chauffage(calcul):

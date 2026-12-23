@@ -291,6 +291,41 @@ def test_le_pont_thermique_va_dans_la_couche_la_plus_isolante_des_couches_donnee
     assert degradee.u_factor == pytest.approx(construction.u_factor + 0.05, abs=1e-6)
 
 
+def _mur_creux():
+    """Un mur creux non isolé (Loughborough, 18/12/2026) : 2 briques, une lame d'air de 0,18 m².K/W, du plâtre."""
+    from honeybee_energy.construction.opaque import OpaqueConstruction
+    from honeybee_energy.material.opaque import EnergyMaterial, EnergyMaterialNoMass
+    return OpaqueConstruction("creux", [
+        EnergyMaterial("brique_dehors", 0.1025, 0.77, 1700, 800),
+        EnergyMaterialNoMass("lame", 0.18),
+        EnergyMaterial("brique_dedans", 0.1025, 0.77, 1700, 800),
+        EnergyMaterial("platre", 0.013, 0.57, 1300, 1000)])
+
+
+def test_un_pont_plus_fort_que_la_lame_d_air_prend_le_reste_dans_les_briques():
+    creux = _mur_creux()
+    degradee = degrader(creux, 0.69, "pont", "des ponts thermiques")
+    assert degradee.u_factor == pytest.approx(creux.u_factor + 0.69, abs=1e-6)
+    r = {m.identifier.removesuffix("_pont"): m.r_value for m in degradee.materials}
+    assert r["lame"] == pytest.approx(0.001)                 # la plus résistante vidée la première
+    assert r["platre"] == pytest.approx(creux.materials[3].r_value)    # la moins résistante pas touchée
+    assert r["brique_dehors"] < creux.materials[0].r_value          # la 2e, à égalité, par le premier rang
+    assert r["brique_dedans"] == pytest.approx(creux.materials[2].r_value)
+
+
+def test_quand_la_couche_la_plus_isolante_suffit_rien_ne_change():
+    creux = _mur_creux()
+    degradee = degrader(creux, 0.5, "pont")
+    changees = [m.identifier for m, n in zip(creux.materials, degradee.materials) if m.r_value != n.r_value]
+    assert changees == ["lame"]
+    assert degradee.u_factor == pytest.approx(creux.u_factor + 0.5, abs=1e-6)
+
+
+def test_un_pont_plus_fort_que_tout_le_mur_reste_refuse():
+    with pytest.raises(ValueError, match="plus que la résistance des couches"):
+        degrader(_mur_creux(), 50.0, "pont")
+
+
 def test_l_isolant_ajoute_se_compte_face_par_face():
     avant = hyp.Parois(paroi=[{"quoi": "mur", "orientations": ["N"], "u": 0.8}])
     apres = hyp.Parois(paroi=[{"quoi": "mur", "orientations": ["N"], "u": 0.4}])

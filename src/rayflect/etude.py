@@ -90,9 +90,10 @@ Le sol, le vent sur les parois et la météo se règlent aussi :
     terrain = "Suburbs"                     # ce qui freine le vent autour du bâtiment : Country (dégagé), Suburbs,
                                             # City (le défaut), Ocean ou Urban
 
-    [sol]
+    [sol]                                   # sans [sol] ni local : Ue de la 3CL sur terre-plein contre air_amorti
     temperatures_c = [10, 10, 11, 13, 15, 17, 18, 18, 17, 15, 12, 11]    # de janvier à décembre
-    # ou : loi = "constante" avec temperature_c = 18.0, ou loi = "air_amorti"
+    # ou : loi = "constante" avec temperature_c = 18.0, ou loi = "air_amorti" ; [sol] donné, le plancher garde son
+    # Upb (le calcul d'avant le 19/12/2026 : loi = "constante" seule). Voir rayflect.exterieur, LE DÉFAUT
 
     [local_sous_le_plancher]                # à la place de [sol] : une cave, un vide sanitaire, un parking
     nom = "cave"                            # ce qu'est le local, pour le compte rendu
@@ -225,7 +226,8 @@ Le bâtiment se décrit plus finement, et ses besoins se convertissent en énerg
     isolant_du_toit_cm = 20
     vitrage = "double_peu_emissif"          # simple, double, double_peu_emissif, triple, controle_solaire
     inertie = "lourde"                      # lourde ou legere
-    # ou directement : u_mur, u_toit, u_plancher, u_vitrage, g_vitrage, n50
+    # ou directement : u_mur, u_toit, u_plancher, u_vitrage, g_vitrage, n50 ; u_plancher est un Upb, la dalle
+    # seule : sans [sol] ni local, il passe par le tableau Ue de la 3CL du terre-plein (rayflect.exterieur)
     absorption_interieure = 0.3             # facultatif : la face intérieure de toutes les parois opaques
     [[parois.paroi]]                        # facultatif : un mur, un toit ou un plancher donné par ses couches
     quoi = "mur"                            # mur, toit ou plancher
@@ -535,7 +537,7 @@ from rayflect import consignes_horaires  # noqa: F401    importé pour déclarer
 from rayflect import appareils             # déclare le type « appareil » ; ses appareils électriques consomment
 from rayflect import ventilateur_de_plafond as ventilateurs   # déclare le type « ventilateur_de_plafond »
 from rayflect import canicule as canicules
-from rayflect import fermetures  # noqa: F401    déclare les types « fermeture » et « store_toile »
+from rayflect import fermetures              # déclare les types « fermeture » et « store_toile »
 from rayflect import capteur_solaire_a_air as capteurs
 from rayflect import comportements
 from rayflect import cache, climat, emetteur as emetteurs, energie as energies, exterieur, extensions, hypotheses as hyp
@@ -582,6 +584,21 @@ TYPES = {
     "capteur_solaire_a_air": capteurs.CapteurSolaireAAir, "toiture_vegetalisee": tveg.ToitureVegetalisee,
 }
 _VEGETAL = (vegetation.Arbre, vegetation.Pergola, vegetation.Grimpante)
+
+
+def _s_efface(element) -> bool:
+    """L'élément pose-t-il une surface d'ombre qui s'efface à certaines heures, en restant dans le modèle ?"""
+    return (isinstance(element, ps.LamesSaisonnieres)
+            or isinstance(element, fermetures.StoreToile) and element.pose == "banne")
+
+
+def _reglage_des_masques(elements) -> Tuple[bool, bool, bool]:
+    """Pour les éléments de tous les scénarios : (un masque laisse passer le soleil, un masque s'efface, les reflets se
+    coupent). Des plantes devant les murs les font garder : voir environnement.regler_pour_des_masques_transparents."""
+    elements = list(elements)
+    s_efface = any(_s_efface(e) for e in elements)
+    plantes = any(isinstance(e, _VEGETAL + (vegetation.MurVegetal,)) for e in elements)
+    return s_efface or any(isinstance(e, _VEGETAL) for e in elements), s_efface, s_efface and not plantes
 
 
 CALCULS_AU_PLUS = 64                        # [H] garde-fou de saisie, pas une limite du moteur
@@ -1601,7 +1618,7 @@ class _Cadre:
     base: Any                               # la température extérieure de base, voir rayflect.puissance
     le_sol: Any
     carte: Optional[dict]                   # la carte des voisins, ou None
-    feuillage_quelque_part: bool
+    masques: Tuple[bool, bool, bool]        # voir _reglage_des_masques, sur tous les scénarios
     horloge: Any = None                     # l'heure et les jours fériés des horaires humains (rayflect.horloge)
     canicule: Any = None                    # les jours de canicule de la météo jouée (rayflect.canicule)
     local: Any = None                       # le local sous le plancher (rayflect.exterieur.Local), ou None : le sol
@@ -1737,9 +1754,9 @@ def _cadrer(etude: Etude, sortie, dire: Callable[[str], None],
     carte = _carte_des_voisins(lieu.latitude, lieu.longitude, 200.0) if etude.voisins else None
     # Un seul réglage des ombres pour tous les scénarios comparés : sinon l'écart entre 2 méthodes se lit
     # comme un effet de la protection. La méthode rapide prend tout masque pour opaque : dès qu'un scénario
-    # porte un feuillage ou des lames effacées l'hiver, tous passent par la méthode géométrique.
-    feuillage_quelque_part = any(isinstance(e, _VEGETAL + (ps.LamesSaisonnieres,))
-                                 for s in etude.scenarios for e in s.elements)
+    # porte un feuillage, des lames de saison ou un store banne, tous passent par la méthode géométrique ; et sans les
+    # reflets pour les 2 derniers, sauf si l'étude porte aussi des plantes.
+    masques = _reglage_des_masques(e for s in etude.scenarios for e in s.elements)
     base = puissance.base_du_lieu(epw, etude.temperature_de_base_c)
     du_lieu = climat.temperature_de_base(lieu.departement, lieu.altitude_m)
     if etude.temperature_de_base_c is None and du_lieu is not None:
@@ -1747,7 +1764,9 @@ def _cadrer(etude: Etude, sortie, dire: Callable[[str], None],
         base = puissance.Base(du_lieu[0], du_lieu[1], f"température extérieure de base : {du_lieu[0]:g} °C pris "
                                                       f"pour le {du_lieu[1]}")
     try:
-        le_sol = exterieur.sol(epw, **etude.sol)
+        # Sans [sol] ni local : air_amorti derrière le Ue de la 3CL (posé par scénario, exterieur.poser_le_terre_plein).
+        le_sol = (exterieur.sol(epw, **etude.sol) if etude.sol or etude.local_sous_le_plancher
+                  else exterieur.sol_par_defaut(epw))
     except (TypeError, ValueError) as erreur:
         raise EtudeInvalide(f"[sol] : {erreur}") from erreur
     local = None
@@ -1765,7 +1784,7 @@ def _cadrer(etude: Etude, sortie, dire: Callable[[str], None],
     # Les heures occupées que le calcul joue, à l'heure des plannings : celles que les sorties relisent.
     occupe = hyp.heures_occupees(choix.l_usage(), horloge=horloge)
     return _Cadre(etude, sortie, releve, lieu, chemin_epw, controle, epw, choix, occupe, vmc, base, le_sol, carte,
-                  feuillage_quelque_part, horloge, la_canicule, local, albedo)
+                  masques, horloge, la_canicule, local, albedo)
 
 
 def annee_de_la_meteo(meteo_donnee: Optional[Path], autre: Optional[climats.Climat]) -> Tuple[Optional[int], str]:
@@ -1803,8 +1822,8 @@ def _construire(cadre: _Cadre, scenario: Scenario, contexte: Dict[str, Any]):
     reglages.terrain_type = etude.le_terrain
     if cadre.carte is not None:
         environnement.regler_le_calcul_des_ombres(reglages)
-        if cadre.feuillage_quelque_part:
-            reglages.shadow_calculation.calculation_method = "PolygonClipping"
+    if cadre.masques[0]:
+        environnement.regler_pour_des_masques_transparents(reglages, sans_reflets=cadre.masques[2])
     # Un mur Trombe ou une serre demande de suivre le soleil jusqu'au mur. Dès qu'un scénario en porte un, tous sont calculés
     # ainsi : sinon l'écart entre 2 répartitions du soleil se lirait comme un effet du mur.
     if any(isinstance(e, (trombe.MurTrombe, serres.Serre)) for s in etude.scenarios for e in s.elements):
@@ -1861,6 +1880,14 @@ def _construire(cadre: _Cadre, scenario: Scenario, contexte: Dict[str, Any]):
     if cadre.local is not None and not exterieur.poser_le_local(modele):
         raise EtudeInvalide("[local_sous_le_plancher] : le bâtiment n'a aucun plancher posé sur le sol à mettre sur ce "
                             "local")
+    # Le défaut, sans [sol] ni local : le plancher sur terre-plein porté de Upb à son Ue de la 3CL (verification/plancher_bas).
+    if cadre.local is None and not etude.sol:
+        try:
+            terre_plein = exterieur.poser_le_terre_plein(modele, etude.periode, tuple(rendu.non_chauffees))
+        except ValueError as erreur:
+            raise EtudeInvalide(f"scénario « {scenario.nom} », plancher sur terre-plein : {erreur}") from erreur
+        if terre_plein is not None:
+            contexte.setdefault("terre_plein", {})[scenario.nom] = terre_plein
     if etude.ponts_thermiques is not None:
         try:
             # Un balcon qui porte son propre pont l'emporte sur la liaison plancher / mur sous sa dalle.
@@ -2475,13 +2502,30 @@ def _assembler(cadre: _Cadre, version, ensemble: int, prets: Dict[str, _Pret], l
     if etude.terrain is None and propose is not None and propose[0] != etude.le_terrain:
         a_demander.append(f"terrain autour du bâtiment : « {etude.le_terrain} » est pris par défaut ; « {propose[0]} » "
                           f"conviendrait mieux ({propose[1]}) [H]. Le fixer par terrain = \"{propose[0]}\"")
+    terre_plein = contexte.get("terre_plein", {})
+    for nom in ordre[1:]:
+        if nom in terre_plein and ordre[0] in terre_plein and terre_plein[nom].ue.ue != terre_plein[ordre[0]].ue.ue:
+            ici, la = (f"{terre_plein[n].ue.ue:.2f}".replace(".", ",") for n in (nom, ordre[0]))
+            changements.setdefault(nom, []).append(f"plancher sur terre-plein : Ue {ici} ici, {la} dans « {ordre[0]} »")
     du_dehors = [
         exterieur.dire_le_local(cadre.local) if cadre.local is not None else
         "sol sous le plancher, de janvier à décembre : " + ", ".join(f"{t:g}" for t in le_sol.temperatures_c)
-        + f" °C ; {le_sol.origine}", exterieur.dire_la_convection(etude.convection_exterieure, etude.le_terrain),
+        + f" °C ; {le_sol.origine}"]
+    if ordre[0] in terre_plein:
+        du_dehors.append(exterieur.dire_le_terre_plein(terre_plein[ordre[0]]))
+    du_dehors += [
+        exterieur.dire_la_convection(etude.convection_exterieure, etude.le_terrain),
         exterieur.dire_l_albedo(etude.albedo_du_sol)
         + ("" if cadre.albedo is None else " ; " + exterieur.dire_l_albedo_horaire(cadre.albedo)),
         moteur.dire_les_reglages(du_calcul, connues)]
+    if cadre.masques[1] and cadre.carte is None:
+        du_dehors.append(
+            "reflets du soleil non comptés, dans aucun scénario : l'un d'eux porte un store banne ou des lames de saison, "
+            "qu'EnergyPlus prendrait pour un obstacle plein même effacés ; les chiffres d'une étude sans eux, reflets "
+            "comptés, ne se comparent pas à ceux-ci" if cadre.masques[2] else
+            "à savoir : un store banne ou des lames de saison, même effacés, arrêtent dans ce calcul une part du soleil "
+            "renvoyé par le sol (de l'ordre de 2 % du froid) ; les reflets sont gardés pour les plantes de l'étude. Pour "
+            "l'éviter, mettre les plantes et ces protections dans 2 études")
     voisinage = None
     if cadre.releve.provenances:
         du_dehors.append("d'où vient le bâtiment : " + " ; ".join(

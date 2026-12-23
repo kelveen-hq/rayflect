@@ -10,8 +10,21 @@ températures de sol non perturbé « are too extreme for the soil under a condi
 mieux « for typical commercial buildings in the USA, a reasonable default value is 2 °C less than the average
 indoor space temperature ». Sans rien donner, EnergyPlus prend 18 °C toute l'année [S : son fichier de
 définition, valeur par défaut de chaque mois], ce qui revient à cette règle pour un local tenu vers 20 °C.
-Le calcul juste est celui d'un préprocesseur de dalle ou de la norme ISO 13370 ; il n'est pas fait ici.
-3 façons de régler cette température, dans la table [sol] :
+Le calcul juste est celui d'un préprocesseur de dalle (Kiva) ou de la norme ISO 13370 ; il n'est pas fait ici.
+
+LE DÉFAUT, DEPUIS LE 19/12/2026 : une étude sans [sol] ni [local_sous_le_plancher] pose son plancher bas sur
+terre-plein avec le Ue de la 3CL (rayflect.hypotheses.ue_terre_plein : tableau selon Upb et 2S/P, S l'aire du plancher
+bas, P le pied des murs sur le dehors ou une pièce non chauffée, les mitoyennetés exclues) contre la loi `air_amorti`.
+Upb est le U de la dalle seule, celui de la période, de `u_plancher` ou de la paroi donnée : il passe par le tableau
+dans tous les cas. Le Ue est posé par une couche sans masse côté sol (`poser_le_terre_plein`). Pourquoi : face au sol
+calculé par Kiva sur 18 cas, Upb contre 18 °C sous-estimait le chauffage de 13 % et le froid de 24 % ; ce couple
+ramène l'écart à 7 et 13 % (verification/plancher_bas/LISEZMOI.md). Le compte rendu dit le Ue retenu et sa source.
+L'ANCIEN CALCUL (Upb contre 18 °C) : `[sol] loi = "constante"`, qui rend le même fichier d'EnergyPlus qu'avant.
+Une étude qui donne [sol] ou [local_sous_le_plancher] garde exactement son calcul : Upb contre la température donnée.
+Limites : le tableau « vide sanitaire » ou « sous-sol non chauffé » de la 3CL n'est pas pris par défaut, un tel
+plancher se donne par [local_sous_le_plancher] ; le tableau est lu pour le plancher bas entier, pas pièce par pièce.
+
+3 façons de régler cette température, dans la table [sol] (le Ue n'est alors pas posé) :
   - `temperatures_c` : 12 valeurs, de janvier à décembre, quand on les connaît ;
   - `loi = "constante"` : une seule valeur toute l'année, `temperature_c` (18 °C si elle n'est pas donnée) ;
   - `loi = "air_amorti"` : la moyenne annuelle de l'air, plus une part de l'écart du mois précédent à cette
@@ -84,7 +97,7 @@ from __future__ import annotations
 import csv
 from dataclasses import dataclass
 from pathlib import Path
-from typing import List, Optional, Sequence, Tuple
+from typing import Any, List, Optional, Sequence, Tuple
 
 from rayflect import apports
 
@@ -163,6 +176,110 @@ def sol(epw, temperatures_c: Optional[Sequence[float]] = None, loi: Optional[str
     return Sol(tuple(round(v, 1) for v in valeurs),
                f"air amorti : moyenne annuelle de l'air ({annee:.1f} °C) plus {AMORTISSEMENT_DU_SOL:g} fois "
                f"l'écart du mois précédent [H]")
+
+
+def sol_par_defaut(epw) -> Sol:
+    """Le sol d'une étude qui ne dit rien de son sol ni d'un local sous le plancher : la loi `air_amorti`, derrière un
+    plancher bas porté à son Ue de la 3CL (`poser_le_terre_plein`). Le couple vient du banc
+    verification/plancher_bas.py, face au sol calculé de Kiva."""
+    amorti = sol(epw, loi="air_amorti")
+    return Sol(amorti.temperatures_c,
+               amorti.origine + " ; le défaut depuis le 19/12/2026, derrière le Ue de la 3CL du plancher sur terre-plein "
+               "(ligne suivante)")
+
+
+@dataclass(frozen=True)
+class TerrePlein:
+    """Le plancher bas posé sur terre-plein par défaut : ce qui a été lu et posé."""
+    aire_m2: float
+    perimetre_expose_m: float
+    ue: Any                                 # rayflect.hypotheses.UeTerrePlein
+    constructions: Tuple[str, ...]          # les constructions portées à Ue
+
+
+def _perimetre_expose(pieces_et_planchers, non_chauffees: Sequence[str] = ()) -> float:
+    """P de la 3CL : la longueur du pied des murs donnant sur le dehors ou sur une pièce non chauffée, au niveau des
+    planchers posés sur le sol [S : SOURCE_UE, « donnant sur l'extérieur ou un local non chauffé »]. Un mur mitoyen
+    (adiabatique) ou une cloison vers une pièce chauffée ne comptent pas : les mitoyennetés sortent ainsi de P."""
+    tolerance = 0.01
+    total = 0.0
+    for piece, planchers in pieces_et_planchers:
+        hauteurs = {round(f.geometry.min.z, 2) for f in planchers}
+        for face in piece.faces:
+            limite = face.boundary_condition
+            vers_non_chauffee = (limite.name == "Surface"
+                                 and limite.boundary_condition_objects[-1] in non_chauffees)
+            if face.type.name != "Wall" or not (limite.name == "Outdoors" or vers_non_chauffee):
+                continue
+            for segment in face.geometry.boundary_segments:
+                if (abs(segment.p1.z - segment.p2.z) < tolerance
+                        and any(abs(segment.p1.z - z) < tolerance for z in hauteurs)):
+                    total += segment.length
+    return total
+
+
+def poser_le_terre_plein(modele, periode: str, non_chauffees: Sequence[str] = ()) -> Optional[TerrePlein]:
+    """Porte chaque plancher posé sur le sol (Ground) à son Ue de la 3CL : une couche sans masse « sol » de résistance
+    1/Ue - 1/Upb est ajoutée côté sol, sous les couches posées (celles de la période, `u_plancher` ou la paroi donnée :
+    toutes sont un Upb, celui de la dalle seule). Upb = 1 / (R des couches + 0,17), la convention de
+    rayflect.hypotheses (R_SURFACES). S et P : le plancher bas des pièces chauffées (`non_chauffees` exclues, sauf s'il
+    n'y a qu'elles) ; le Ue qui en sort vaut pour tous les planchers sur le sol, ceux des pièces non chauffées compris.
+    Rend None quand aucun plancher n'est posé sur le sol."""
+    from honeybee.boundarycondition import Ground
+    from honeybee_energy.construction.opaque import OpaqueConstruction
+    from honeybee_energy.material.opaque import EnergyMaterialNoMass
+
+    from rayflect import hypotheses as hyp
+
+    pieces = []
+    for piece in modele.rooms:
+        planchers = [f for f in piece.faces if f.type.name == "Floor" and isinstance(f.boundary_condition, Ground)]
+        if planchers:
+            pieces.append((piece, planchers))
+    if not pieces:
+        return None
+    faces = [f for _p, planchers in pieces for f in planchers]
+    chauffees = [(p, planchers) for p, planchers in pieces if p.identifier not in non_chauffees] or pieces
+    aire = sum(f.area for _p, planchers in chauffees for f in planchers)
+    perimetre = _perimetre_expose(chauffees, non_chauffees)
+    # Le Ue de chaque construction, sur le 2S/P du plancher bas entier ; le premier rendu est celui que l'on dit.
+    par_construction, poses, premier = {}, [], None
+    for face in faces:
+        construction = face.properties.energy.construction
+        cle = construction.identifier
+        if cle not in par_construction:
+            lu = hyp.ue_terre_plein(1.0 / (construction.r_value + hyp.R_SURFACES), aire, perimetre, periode)
+            premier = premier or lu
+            r_sol = 1.0 / lu.ue - 1.0 / lu.upb
+            if r_sol > 1e-6:
+                nouvelle = OpaqueConstruction(
+                    f"{cle}_terre_plein", [EnergyMaterialNoMass(f"sol_terre_plein_{cle}", r_sol)]
+                    + list(construction.materials))
+            else:
+                nouvelle = construction
+            par_construction[cle] = nouvelle
+            poses.append(cle)
+        face.properties.energy.construction = par_construction[cle]
+    return TerrePlein(aire, perimetre, premier, tuple(poses))
+
+
+def dire_le_terre_plein(terre_plein: TerrePlein) -> str:
+    """La ligne du compte rendu : le Ue retenu, sa source, et comment retrouver l'ancien calcul."""
+    def fr(v: float, format_: str = ".2f") -> str:
+        return format(v, format_).replace(".", ",")
+
+    ue = terre_plein.ue
+    return (f"plancher bas sur terre-plein : Ue {fr(ue.ue)} W/m².K pour Upb {fr(ue.upb)} (la dalle seule), 2S/P "
+            f"{ue.deux_s_sur_p} ({fr(terre_plein.aire_m2, '.0f')} m², {fr(terre_plein.perimetre_expose_m, '.1f')} m "
+            f"exposés), bâtiment construit {ue.tableau} [S : {_source_ue()}]"
+            + "".join(f" ; {r}" for r in ue.remarques)
+            + " ; le sol derrière : loi air_amorti. L'ancien calcul (Upb contre 18 °C, avant le 19/12/2026) : "
+              "[sol] loi = \"constante\"")
+
+
+def _source_ue() -> str:
+    from rayflect import hypotheses as hyp
+    return hyp.SOURCE_UE
 
 
 def texte_du_sol(le_sol: Sol) -> str:

@@ -36,6 +36,8 @@ largeur_m = 10.0
 niveaux = 1
 hauteur_d_etage_m = 3.0
 vitrage_m2 = {{ S = 20.0, N = 12.0 }}
+[sol]
+loi = "constante"                           # le plancher d'avant le 19/12/2026 : l'essai porte sur l'air, pas sur le sol
 [[scenario]]
 nom = "fermées"
 [[scenario]]
