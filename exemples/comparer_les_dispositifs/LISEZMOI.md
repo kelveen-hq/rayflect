@@ -26,9 +26,8 @@ rayflect etude exemples/comparer_les_dispositifs/confort.toml
 Les ombres sont recalculées chaque jour. Pour un premier essai, `ombres_tous_les_n_jours = 30` va plus vite.
 
 Tous les chiffres de cette page sont calculés [M] : le 19/12/2026, EnergyPlus 25.2, réglages par défaut, dont le
-plancher bas au Ue de la 3CL contre la loi `air_amorti` (rayflect.exterieur), sauf les 6 autres cas du tableau « Le
-classement tient-il ailleurs ? », calculés le 17/12/2026 avec l'ancien plancher bas (Upb contre 18 °C) et pas
-rejoués. Une table `[sol]` avec `loi = "constante"` rend les chiffres du 17/12/2026 (tel quel sans climatisation :
+plancher bas au Ue de la 3CL contre la loi `air_amorti` (rayflect.exterieur). Les 6 autres cas du tableau « Le
+classement tient-il ailleurs ? » et la grimpante de 2 ans sont calculés le 24/12/2026, aux mêmes réglages. Une table `[sol]` avec `loi = "constante"` rend les chiffres du 17/12/2026 (tel quel sans climatisation :
 511 °C.h ; climatisé : 4 204 kWh de froid). Un prix public
 porte sa source.
 
@@ -71,30 +70,28 @@ comprise, donne 717 et 407. Ils consomment 1 589 kWh par an (48 appareils de 45 
 
 ## Le classement tient-il ailleurs ?
 
-**Calculé le 17/12/2026, pas rejoué depuis le plancher bas du 19/12/2026**, colonne de Bordeaux comprise : elle
-se compare aux 6 autres, pas au premier tableau. Rejoué à Bordeaux, l'ordre bouge peu ; les nuits ouvertes passent de
--37 à -43 %, les murs isolés dehors de 0 à +8 %, le toit isolé de -13 à -8 %.
+Calculé le 24/12/2026, dans l'ordre de Bordeaux, dont la colonne est celle du premier tableau.
 
 L'écart au bâtiment tel quel, au niveau le plus haut :
 
 | Dispositif | Bordeaux | Été 2022 | Façade ouest | Logement, sud | Logement, ouest | Strasbourg | Marseille |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| plante grimpante | -47 % | -29 % | -35 % | -63 % | -54 % | -57 % | -46 % |
-| murs plantés arrosés | -40 % | -25 % | -30 % | -61 % | -52 % | -47 % | -40 % |
-| toit clair vieilli | -39 % | -24 % | -34 % | -52 % | -48 % | -46 % | -39 % |
-| BSO | -39 % | -25 % | -37 % | -32 % | -35 % | -46 % | -37 % |
-| pergola | -38 % | -23 % | -28 % | -32 % | -32 % | -47 % | -35 % |
-| nuits ouvertes | -37 % | -34 % | -41 % | déjà là | déjà là | -41 % | -51 % |
-| casquette | -25 % | -16 % | -15 % | -22 % | -18 % | -36 % | -25 % |
-| toit isolé | -13 % | -7 % | -8 % | -38 % | -33 % | -17 % | -18 % |
-| murs isolés dehors | 0 % | +1 % | +10 % | -30 % | -18 % | -1 % | +2 % |
-| mur Trombe | +2 % | +2 % | -1 % | +1 % | +5 % | +2 % | +1 % |
-| murs isolés dedans | +17 % | +9 % | +20 % | +14 % | +15 % | +21 % | +7 % |
+| plante grimpante | -45 % | -28 % | -34 % | -62 % | -53 % | -55 % | -41 % |
+| nuits ouvertes | -43 % | -40 % | -48 % | déjà là | déjà là | -47 % | -56 % |
+| BSO | -37 % | -25 % | -37 % | -32 % | -34 % | -44 % | -32 % |
+| pergola | -36 % | -23 % | -27 % | -32 % | -32 % | -45 % | -31 % |
+| murs plantés arrosés | -36 % | -23 % | -28 % | -60 % | -50 % | -43 % | -33 % |
+| toit clair vieilli | -36 % | -23 % | -32 % | -51 % | -47 % | -43 % | -33 % |
+| casquette | -24 % | -16 % | -15 % | -22 % | -18 % | -34 % | -22 % |
+| toit isolé | -8 % | -3 % | -4 % | -37 % | -32 % | -12 % | -10 % |
+| mur Trombe | +3 % | +2 % | -1 % | +1 % | +5 % | +2 % | +1 % |
+| murs isolés dehors | +8 % | +7 % | +17 % | -28 % | -17 % | +5 % | +10 % |
+| murs isolés dedans | +21 % | +12 % | +23 % | +14 % | +16 % | +23 % | +12 % |
 
 - **Été 2022** : `climat = 2022` et `source_de_l_annee_reelle = "station"`.
 - **Façade ouest** : le bâtiment tourné d'un quart de tour, les protections à l'ouest.
 - **Logement** : `usage = "logement"`, 3 niveaux ; ses fenêtres s'ouvrent déjà la nuit dans le cas de base.
-- Ces variantes recalculent les ombres tous les 10 jours.
+- Ces 6 variantes recalculent les ombres tous les 10 jours, Bordeaux chaque jour.
 
 Ces 7 cas partagent la même construction, de 1975 à 1988. Un bâtiment neuf ou en pierre peut donner un autre ordre.
 
@@ -151,7 +148,8 @@ confort d'été, l'entretien que l'on aurait fait de toute façon et les aides n
 
 - **L'isolation et la protection solaire ne se remplacent pas.** L'isolation fait l'hiver, l'ombre et l'air de la nuit
   font l'été. Ensemble, elles gagnent sur les 2 saisons.
-- **Isoler par l'intérieur aggrave l'été dans les 7 cas.** Prévoir une protection avec.
+- **Isoler les murs par l'intérieur aggrave l'été dans les 7 cas.** Par l'extérieur aussi dans les 5 cas de bureaux, de 5
+  à 17 % ; dans les 2 logements, dont les fenêtres s'ouvrent la nuit, il l'améliore. Prévoir une protection avec.
 - **Ouvrir la nuit fait autant qu'une protection**, sans travaux sur l'enveloppe, si quelqu'un ou un automate ouvre.
 - **La casquette fait moins que les BSO**, mais elle marche sans personne et laisse la lumière.
 
@@ -164,7 +162,7 @@ confort d'été, l'entretien que l'on aurait fait de toute façon et les aides n
   ouverte n'y est confrontée à une mesure.
 - **Les BSO et les nuits ouvertes sont au mieux** : automatiques, sans panne ni oubli. À la main, voir
   [exemples/comportements](../comportements/LISEZMOI.md).
-- **Les plantes sont adultes.** Une grimpante de 2 ans fait 441 °C.h, pas 273. Le chauffage des plantes caduques est
+- **Les plantes sont adultes.** Une grimpante de 2 ans laisse 556 °C.h, pas 358. Le chauffage des plantes caduques est
   surestimé de 2 à 4 % ; leur fraîcheur par évaporation n'est pas comptée, sauf pour les murs plantés et la toiture.
 - **La toiture végétalisée pèse** environ 120 kg/m² gorgée d'eau, sans le drainage : la structure est à faire vérifier.
 - **L'année type de PVGIS sous-estime la chaleur** à Bordeaux : `climat = "type_mesuree"` donne des étés plus proches des

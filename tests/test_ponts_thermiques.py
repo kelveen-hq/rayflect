@@ -136,6 +136,48 @@ def test_la_pose_ajoute_psi_fois_l_au_u_fois_a_des_murs():
     assert "W/K" in dit[0] and any("refend / mur : ψ = 0.73" in d for d in dit)
 
 
+@pytest.mark.parametrize("periode, ratio, texte", [
+    ("2013_2020", 0.28, "RT2012"), ("2021_et_apres", 0.33, "RE2020")])
+def test_apres_2012_la_norme_borne_les_ponts(periode, ratio, texte):
+    """RT2012 (art. 19 et 16) et RE2020 (art. 22, II), lus le 29/12/2026 : 0,6 W/m.K au plancher intermédiaire, puis
+    0,28 ou 0,33 W/K par m² sur l'ensemble. ITI après 2001 : sol 0,71, intermédiaire 0,92, haut 0,75, menuiserie 0."""
+    def pose(**dit_de_l_etude):
+        modele = _immeuble(2)
+        hyp.appliquer(modele, hyp.Hypotheses(usage="logement", periode=periode))
+        avant = pt.deperditions_des_parois(modele)
+        dit, decompte = pt.poser(modele, pt.PontsThermiques(**dit_de_l_etude), periode, hyp.Parois(), "logement")
+        assert pt.deperditions_des_parois(modele) == pytest.approx(avant + decompte["ponts"], rel=1e-3)
+        return dit, decompte
+    dit, decompte = pose()
+    somme = (0.71 + 0.6 + 0.75) * 32
+    assert somme > ratio * 120 and decompte["ponts"] == pytest.approx(ratio * 120)      # 2 niveaux de 60 m²
+    assert decompte["plancher_haut"] == pytest.approx(0.75 * 32 * ratio * 120 / somme)
+    assert f"bornés par la {texte}" in dit[0] and "atteinte, les 66 W/K" in dit[-1]
+    assert any("ψ = 0.6 W/m.K (plafond [S]" in d and "au lieu de 0,92" in d for d in dit)
+    dit, decompte = pose(plafond_de_la_norme=False)                                      # la 3CL seule
+    assert decompte["ponts"] == pytest.approx((0.71 + 0.92 + 0.75) * 32) and "bornés" not in dit[0]
+
+
+def test_sous_la_limite_seul_le_plancher_intermediaire_est_borne():
+    modele = Model("grand", rooms=[])
+    for n in range(2):
+        piece = Room.from_box(f"niveau_{n}", 40, 30, 3, origin=Point3D(0, 0, 3 * n))
+        for face in piece.faces:
+            if face.type.name == "Floor":
+                face.boundary_condition = limites.ground if n == 0 else limites.adiabatic
+            elif face.type.name == "RoofCeiling":
+                face.boundary_condition = limites.outdoors if n == 1 else limites.adiabatic
+        modele.add_room(piece)
+    hyp.appliquer(modele, hyp.Hypotheses(usage="bureau", periode="2013_2020"))
+    dit, decompte = pt.poser(modele, pt.PontsThermiques(), "2013_2020", hyp.Parois(), "bureau")
+    assert decompte["ponts"] == pytest.approx((0.71 + 0.6 + 0.75) * 140) and dit[-1].endswith("non atteinte")
+
+
+@pytest.mark.parametrize("periode", ["avant_1948", "1975_1988", "2001_2005", "2006_2012"])
+def test_avant_2013_rien_n_est_borne(periode):
+    assert pt.norme(pt.PontsThermiques(), periode) is None
+
+
 def test_sans_logements_le_refend_n_est_pas_compte_et_le_dit():
     modele = _immeuble(2)
     hyp.appliquer(modele, hyp.Hypotheses(usage="logement", periode="1949_1974"))
@@ -167,6 +209,7 @@ def test_un_balcon_qui_porte_son_pont_l_emporte_sur_la_liaison_sous_sa_dalle():
 
 @pytest.mark.parametrize("donnee, message", [
     ({"murs": "isole"}, "murs"), ({"dormant_cm": 7}, "5 ou 10"), ({"logements": 0}, "logements"),
+    ({"plafond_de_la_norme": "non"}, "plafond_de_la_norme"),
     ({"psi": 0.5}, "clé inconnue"), ("oui", "true, false"),
 ])
 def test_la_cle_refuse_ce_qu_elle_ne_connait_pas(donnee, message):

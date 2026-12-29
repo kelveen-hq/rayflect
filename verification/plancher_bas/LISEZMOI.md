@@ -7,6 +7,10 @@ que Rayflect pose sous le plancher bas est-il juste ?
 
 Repères : [S] source lue ; [H] hypothèse ; [D] déduit ; [M] mesuré ou calculé ici.
 
+**Depuis le 29/12/2026**, les ponts thermiques d'une étude d'après 2012 sont bornés par la norme (rayflect.ponts_thermiques,
+PLAFONDS) : les lignes `2013_2020` de cette page datent d'avant, et n'ont pas été rejouées. Le script joue maintenant ces
+bâtiments avec moins de ponts ; `plafond_de_la_norme = false` dans `[ponts_thermiques]` rend les conditions de cette page.
+
 ## 1. Le but
 
 Mesurer l'erreur du plancher bas des études, été comme hiver, contre un calcul détaillé du sol (Foundation:Kiva

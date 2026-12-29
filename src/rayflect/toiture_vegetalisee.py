@@ -26,9 +26,9 @@ L'EAU. Le substrat n'évapore que l'eau qu'il a. 3 cas, à choisir (`eau`) :
     L'eau ne manque jamais en saison : c'est la BORNE HAUTE du gain d'été. Avec `pluie_mm_par_mois`, la pluie s'ajoute.
 
 LES BORNES MESURÉES dans EnergyPlus, sur le bureau de docs/INSTALLATION.md §4 à Bordeaux, année type de PVGIS
-[M : verification/toiture_vegetalisee.py, 16/12/2026], par an : sèche, 0 mm de pluie, 4 mm évaporés, le substrat à sa
+[M : verification/toiture_vegetalisee.py, 24/12/2026], par an : sèche, 0 mm de pluie, 4 mm évaporés, le substrat à sa
 teneur résiduelle (0,01) dès février ; pluie de Mérignac (925 mm), 659 mm évaporés, 287 ruisselés, la teneur des racines
-de 0,44 l'hiver à 0,05 en juillet ; arrosée, 514 mm d'arrosage, 529 évaporés, teneur de 0,14 à 0,17 d'avril à octobre.
+de 0,44 l'hiver à 0,05 en juillet ; arrosée, 518 mm d'arrosage, 531 évaporés, teneur de 0,14 à 0,17 d'avril à octobre.
 La pluie seule laisse donc le substrat presque sec en juillet et août : l'été, elle est plus près de la borne sèche.
 
 LES RÉGLAGES PAR DÉFAUT, une toiture extensive à sédums :
@@ -57,7 +57,7 @@ LES LIMITES DU MODÈLE, dites au compte rendu :
   - les propriétés du substrat restent celles du substrat SEC : le suivi de la conductivité avec l'eau n'est pas codé
     dans EnergyPlus (instable avec les fonctions de transfert) [S : Engineering Reference, §4.2.1]. Un substrat
     mouillé conduit 2 fois plus [S : Mahmoodzadeh et al. 2020, tableau 5, 0,21 à 0,41 W/m.K] : l'hiver, l'isolation du
-    substrat est surestimée. Rejoué avec le substrat saturé de cette source, le chauffage évité baisse de 28 % sur le
+    substrat est surestimée. Rejoué avec le substrat saturé de cette source, le chauffage évité baisse de 29 % sur le
     bureau de docs/INSTALLATION.md, l'été ne bouge pas [M : verification/toiture_vegetalisee/LISEZMOI.md] ;
   - seulement l'algorithme des fonctions de transfert (CTF, celui de Rayflect), un seul matériau planté par calcul
     [S : Input Output Reference, Material:RoofVegetation] ; un seul élément par scénario, sur tous les toits ;

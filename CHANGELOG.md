@@ -4,6 +4,45 @@ Les versions de Rayflect, de la plus récente à la plus ancienne. Le texte comp
 version GitHub, liée en titre. Pour retrouver les chiffres d'une étude faite avec une version précédente, citer et
 installer cette version.
 
+## [0.7.1](../../releases/tag/v0.7.1), 29/12/2026
+
+**Des chiffres changent dans 1 cas** : une étude de période `2013_2020` ou `2021_et_apres`, ponts thermiques comptés.
+`plafond_de_la_norme = false` dans `[ponts_thermiques]` rend l'ancien calcul. Le reste met à jour des pages d'exemples et
+les bancs de vérification, et corrige un texte du compte rendu.
+
+- **Changement de défaut, des chiffres changent : après 2012, les ponts thermiques sont bornés par la norme.** La 3CL ne
+  distingue pas après 2001 et donnait à un bâtiment neuf les ponts d'un bâtiment de 2005. Le ψ plancher intermédiaire /
+  mur ne dépasse plus 0,6 W/m.K, ni l'ensemble des ponts 0,28 W/K par m² de plancher chauffé (RT2012 [S : arrêtés du
+  26/10/2010, article 19, et du 28/12/2012, article 16]) ou 0,33 (RE2020 [S : arrêté du 04/08/2021, article 22, II]).
+  La surface de rapport est une hypothèse [H], un peu haute face à la Sref. Une liste de liaisons données n'est pas
+  bornée. Effet à Bordeaux, année type de PVGIS, le 29/12/2026 [M] :
+
+  | Étude de 2013 à 2020 | Ponts, W/K | Chauffage de l'année, kWh |
+  |---|---|---|
+  | logements, 25 × 20 m, 4 niveaux | 380 puis 293 | 25 702 puis 23 600 (-8 %) |
+  | bureaux, 30 × 12 m, 2 niveaux | 200 puis 173 | 4 877 puis 4 380 (-10 %) |
+  | maison, 10 × 6 m, 2 niveaux | 76 puis 34 | 4 247 puis 3 171 (-25 %) |
+
+  Depuis 2021, seule la maison diffère : 40 W/K et 3 327 kWh (-22 %).
+  Les lignes `2013_2020` de `verification/plancher_bas` datent d'avant et ne sont pas rejouées (dit dans la page).
+- **Les exemples encore marqués « pas rejoué » le sont, le 24/12/2026**, avec les réglages par défaut de la 0.7.0
+  (ponts thermiques, plancher entre niveaux conducteur, plancher bas au Ue de la 3CL) : volets roulants, capteur solaire
+  à air, variantes du toit frais, 2 anciens calculs des systèmes, loi de Rijal et retours aux anciens calculs des
+  comportements, 6 autres cas du comparatif, et les 2 bancs de `verification/toit_frais`.
+- **Une lecture change** : isoler les murs par l'extérieur aggrave un peu l'été dans les 5 cas de bureaux du comparatif
+  (de 5 à 17 %). Avec l'ancien plancher bas, l'écart y allait de -1 à +10 %.
+- **Une erreur de texte corrigée** : `planchers_adiabatiques = true` avec l'ancien plancher bas rend 739 °C.h, pas 1204,
+  dans l'exemple des comportements.
+- **Le compte rendu ne dit plus « la mesure n'évite pas de CO2 » quand elle en évite** sans rien ajouter au bâtiment
+  (fermer des volets déjà là, ouvrir la nuit) : il dit qu'il n'y a pas de retour à calculer (`rayflect.carbone.dire`).
+- **Les bancs de vérification le sont aussi, le 24/12/2026** : `toiture_vegetalisee`, `ilot_de_chaleur` et
+  `consommations_mesurees`, ce dernier sur les 60 bâtiments. Tel que Rayflect se lance, la médiane du rapport
+  calculé / mesuré est 0,53 en Gironde et 0,90 en Loire-Atlantique ; 27 % et 30 % des bâtiments tiennent le critère,
+  pour 50 % visés : le banc ne tient toujours pas (partie 11 de son LISEZMOI ; ses 7 bâtiments d'après 2012 sont
+  rejoués le 29/12/2026 avec les ponts bornés). Les README citaient 0,44 et 20 %, le
+  calcul sans ponts thermiques du 09/12/2026 ; sans ponts, ce chiffre serait aujourd'hui 0,45 et 20 %.
+- **Reste d'avant le 19/12/2026**, et le dit : la ligne de La Rochelle du toit frais (PVGIS en maintenance).
+
 ## [0.7.0](../../releases/tag/v0.7.0), 23/12/2026
 
 **Des chiffres changent dans 3 cas.** Une étude au plancher bas sur terre-plein sans `[sol]` ni

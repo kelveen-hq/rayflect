@@ -52,14 +52,13 @@ lui en laisse que 0,41 (colonne des machines de plus de 100 kW ; 0,36 en dessous
 réglementaire pour une machine sans essai, pénalisante par construction, donc un majorant, pas une estimation
 (`puissance_par_la_convention = true` la prend pour le calcul). La fiche d'essai de la machine retenue tranche. Avant
 le 10/12/2026, la courbe d'une PAC air-air d'EnergyPlus, empruntée [H] (0,65 par -5 °C, quel que soit le départ),
-servait de valeur de calcul ; `puissance_par_la_courbe_air_air = true` la rend : 87,26 kW (80,35 sans ponts thermiques)
-dans le bâtiment tel quel et 73,14 kW (68,51) murs isolés (calcul du 16/12/2026, pas rejoué depuis le plancher bas
-du 19/12/2026). Le chauffage acheté ne change pas : la machine, dimensionnée sur le jour
+servait de valeur de calcul ; `puissance_par_la_courbe_air_air = true` la rend : 88,82 kW (81,85 sans ponts thermiques)
+dans le bâtiment tel quel et 74,56 kW (70,06) murs isolés (calcul du 24/12/2026). Le chauffage acheté ne change pas : la machine, dimensionnée sur le jour
 de base, couvre toutes les heures sans appoint dans les 2 calculs, et le niveau de son COP reste réglé sur le SCOP. Les
 BSO ne changent pas la puissance de chauffage (le jour de base se joue sans soleil) mais baissent l'électricité de la
 climatisation de 32 %. Sans ponts thermiques, avec l'ancienne clé `pac` (rendement fixe 3 [H]) et le rendement de
-climatisation fixe 3 [H], le même bâtiment tel quel achèterait 5 334 kWh de chauffage et 2 345 kWh de froid [D] (calcul du 16/12/2026, pas
-rejoué depuis le plancher bas du 19/12/2026).
+climatisation fixe 3 [H], le même bâtiment tel quel achèterait 5 718 kWh de chauffage et 3 129 kWh de froid (calcul du
+24/12/2026).
 
 Le COP saisonnier vaut 2,80 dans le bâtiment tel quel parce que le niveau de la courbe y est réglé sur le SCOP par défaut
 de la 3CL-DPE 2021 pour cette PAC (2,8) : la loi de Ruhnau et al. ne donne que la forme selon l'heure et le départ d'eau.

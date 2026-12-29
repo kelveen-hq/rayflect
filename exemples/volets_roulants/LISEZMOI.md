@@ -32,34 +32,31 @@ rayflect etude exemples/volets_roulants/etude.toml
 
 ## Ce qu'elle rend
 
-Les chiffres de cet exemple datent d'avant le 10/12/2026, quand Rayflect ne comptait pas les ponts thermiques ; ils ne
-sont pas rejoués, ni depuis le plancher bas du 19/12/2026. Pour les retrouver, écrire `ponts_thermiques = false` en
-tête de l'étude et ajouter `[sol]` avec `loi = "constante"` (le plancher bas d'avant le 19/12/2026, Upb contre 18 °C) ;
-sans ces lignes, les ponts sont comptés (rayflect.ponts_thermiques), le plancher bas sur terre-plein prend le Ue de la
-3CL contre la loi `air_amorti` (rayflect.exterieur), et les besoins changent.
-
-Calculé le 09/12/2026, EnergyPlus 25.2, ombres tous les 30 jours.
+Calculé le 24/12/2026 avec la version 0.7.0, EnergyPlus 25.2, ombres tous les 30 jours : ponts thermiques comptés
+(rayflect.ponts_thermiques), plancher entre les 2 niveaux qui conduit la chaleur, plancher bas sur terre-plein au Ue de
+la 3CL contre la loi `air_amorti` (rayflect.exterieur). Les chiffres publiés jusqu'à la 0.7.0 dataient du 09/12/2026,
+avant ces 3 changements : 17 811 kWh de chauffage volets ouverts, 684 kWh de moins fermés la nuit.
 
 | | Volets ouverts | Fermés la nuit | Fermés la nuit et à la chaleur |
 |---|---:|---:|---:|
-| Besoin de chauffage, kWh par an | 17 811 | 17 127 (−684, −3,8 %) | 17 132 |
-| Gaz acheté, kWh par an | 19 790 | 19 030 | 19 036 |
-| Dépense, euros par an | 2 959 | 2 845 | 2 846 |
-| Pertes des baies par conduction, kWh par an | −5 364 | −3 924 | −4 317 |
+| Besoin de chauffage, kWh par an | 21 274 | 20 580 (−694, −3,3 %) | 20 585 |
+| Gaz acheté, kWh par an | 23 638 | 22 867 | 22 872 |
+| Dépense, euros par an | 3 534 | 3 419 | 3 420 |
+| Pertes des baies par conduction, kWh par an | −5 377 | −3 936 | −4 325 |
 | Soleil entré par les baies, kWh par an | 16 672 | 16 598 | 14 800 |
-| Heures au-dessus de 26 °C, niveau 0 / niveau 1 | 374 / 821 | 384 / 845 | 253 / 716 |
-| Degrés-heures d'inconfort (RE2020), °C.h, niveau 0 / niveau 1 | 52 / 585 | 55 / 599 | 10 / 353 |
-| Puissance de chauffage au jour de base, kW | 22,27 | 22,24 | 22,24 |
+| Heures au-dessus de 26 °C, niveau 0 / niveau 1 | 618 / 774 | 628 / 791 | 494 / 675 |
+| Degrés-heures d'inconfort (RE2020), °C.h, niveau 0 / niveau 1 | 289 / 581 | 297 / 596 | 106 / 354 |
+| Puissance de chauffage au jour de base, kW | 25,51 | 25,50 | 25,50 |
 
 À LA MAIN, les volets fermés la nuit devraient éviter au plus 62 m² × (2,6 − 1,74) W/m².K × 26 706 K.h (les
-degrés-heures sous 19 °C des heures fermées, à la météo de l'étude) = 1 423 kWh. Le calcul en trouve 684, soit 48 % :
+degrés-heures sous 19 °C des heures fermées, à la météo de l'étude) = 1 423 kWh. Le calcul en trouve 694, soit 49 % :
 la nuit n'est pas toujours chauffée (la chaleur du jour stockée dans les murs la couvre souvent), et le U qu'EnergyPlus
 donne à une baie « simple système » ouverte, vent et rayonnement de nuit compris, est plus bas que sa valeur nominale.
 L'essai tests/test_fermetures_energyplus.py mesure le même rapport à Denver : 0,51.
 
-L'ÉTÉ, des volets fermés seulement la nuit réchauffent un peu le logement (+10 et +24 heures au-dessus de 26 °C) : ils
+L'ÉTÉ, des volets fermés seulement la nuit réchauffent un peu le logement (+10 et +17 heures au-dessus de 26 °C) : ils
 gardent dedans la chaleur que les vitres auraient rendue au ciel de la nuit. Fermés aussi le jour quand il fait chaud,
-ils ôtent 11 % du soleil de l'année et 32 % des heures au-dessus de 26 °C au rez-de-chaussée, 13 % à l'étage. Toutes les
+ils ôtent 11 % du soleil de l'année et 20 % des heures au-dessus de 26 °C au rez-de-chaussée, 13 % à l'étage. Toutes les
 baies sont manœuvrées : c'est une borne haute. Des occupants réels en ferment moins ; `part_des_occupants =
 "renoptim_protections_canicule"` n'en manœuvre que 35 %.
 

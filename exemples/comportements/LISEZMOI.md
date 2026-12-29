@@ -27,8 +27,9 @@ thermiques comptés, plancher entre niveaux qui conduit la chaleur (rayflect.pon
 et plancher sur terre-plein au Ue de la 3CL contre la loi `air_amorti` (rayflect.exterieur). Pour retrouver ceux du
 16/12/2026 (511 °C.h tel quel à l'étage), écrire une table `[sol]` avec `loi = "constante"`. Pour retrouver ceux du
 07/12/2026 (780 °C.h tel quel à l'étage), écrire en plus `ponts_thermiques = false` et `planchers_adiabatiques = true`
-en tête de l'étude ; pour ceux du 10/12/2026 (1204), `planchers_adiabatiques = true` seul avec cette table. Ces 2 retours
-n'ont pas été rejoués.
+en tête de l'étude ; pour ceux du 10/12/2026 (739), `planchers_adiabatiques = true` seul avec cette table. Ces 3 retours
+sont rejoués le 24/12/2026 : ils rendent bien 511, 780 et 739 °C.h. (Cette page annonçait 1204 pour le 10/12/2026 :
+c'était le point « mesuré » de la fourchette des occupants, pas le tel quel de cette étude.)
 
 L'étage (niveau 1, sous le toit), en degrés-heures d'inconfort à la façon de la RE2020 (ordre de grandeur) et en
 heures d'occupation au-dessus de 26 °C, classés par écart au bâtiment tel quel. Calculé le 19/12/2026, EnergyPlus 25.2,
@@ -144,10 +145,6 @@ manuels 628 [2065 ; 312] ; casquette 550 [1184 ; 311]. Le calcul du 16/12/2026, 
 
 ### En option : la loi de Rijal dans les bureaux non climatisés
 
-**Les chiffres de cette section datent du 10/12/2026, avant que le plancher entre 2 niveaux conduise la chaleur.**
-**Ils ne sont pas rejoués, ni depuis le plancher bas du 19/12/2026, et ne se comparent pas aux tableaux ci-dessus.** Les « défaut » entre parenthèses sont ceux
-du 10/12/2026 aussi.
-
 `fourchette_bureaux_loi_de_rijal = true`, en tête d'une étude de bureau non climatisé avec la fourchette, remplace au
 point mesuré, aux heures d'occupation, les 60 % des jours ouverts par la loi de Rijal et al. 2008, mesurée dans des
 bureaux du Royaume-Uni en toutes saisons : la part des fenêtres ouvertes selon la température opérative de chaque
@@ -155,37 +152,37 @@ pièce et celle du dehors, évaluée par EnergyPlus à chaque pas de temps, sans
 sa part mesurée ; les 2 bornes ne changent pas. Elle est refusée sans fourchette, hors bureau ou sous climatisation
 (la source exclut ses bâtiments climatisés).
 
-Résultat de l'option sur la même étude, calcul du 10/12/2026, point mesuré seul. Les bornes du 10/12/2026
-(« jamais » et « toujours », en °C.h à l'étage) : tel quel 2197 et 739, nuits ouvertes 2197 et 413, BSO manuels
-2197 et 536, casquette 1524 et 528 :
+Résultat de l'option sur la même étude, point mesuré seul, calculé le 24/12/2026, EnergyPlus 25.2, ombres chaque jour,
+réglages par défaut. Les « défaut » entre parenthèses et les 2 bornes sont ceux du tableau ci-dessus :
 
 | Scénario | Chauffage (kWh) | Degrés-heures (°C.h) | Heures > 26 °C |
 |---|---|---|---|
-| tel quel | 31 449 (défaut 20 837) | 733 (défaut 1204) | 559 (défaut 694) |
-| nuits ouvertes | 31 454 (défaut 20 838) | 462 (défaut 663) | 447 (défaut 563) |
-| BSO manuels au sud | 35 654 (défaut 24 688) | 565 (défaut 916) | 501 (défaut 625) |
-| casquette au sud | 34 040 (défaut 23 023) | 522 (défaut 841) | 489 (défaut 612) |
+| tel quel | 32 256 (défaut 21 644) | 634 (défaut 1058) | 532 (défaut 686) |
+| nuits ouvertes | 32 265 (défaut 21 651) | 401 (défaut 569) | 417 (défaut 550) |
+| BSO manuels au sud | 36 855 (défaut 26 043) | 469 (défaut 759) | 468 (défaut 593) |
+| casquette au sud | 35 089 (défaut 24 183) | 427 (défaut 686) | 453 (défaut 577) |
 
-Le rez-de-chaussée, en degrés-heures : tel quel 113, nuits ouvertes 85, BSO manuels 53, casquette 44.
+Le rez-de-chaussée, en degrés-heures : tel quel 515, nuits ouvertes 278, BSO manuels 342, casquette 300.
 
 - **La loi ouvre peu l'hiver, beaucoup l'été.** Relevé dans le calcul, aux heures où elle joue, sur le bâtiment tel
-  quel : 14 % de l'aire ouvrable en hiver (décembre à février), 47 % en mi-saison, 80 % l'été (juin à août), 47 %
+  quel : 13 % de l'aire ouvrable en hiver (décembre à février), 47 % en mi-saison, 81 % l'été (juin à août), 47 %
   sur l'année. La source le dit dans le même ordre (« le plus bas en hiver, le plus haut en été », p. 6) ; ses
   fenêtres étaient trouvées ouvertes 39 % du temps sur toute l'enquête (p. 22, tableau 1 : 8 784 sur 22 486 [D]),
   sous un climat plus frais que Bordeaux.
-- **Le chauffage en sort à +51 %** (20 837 → 31 449 kWh tel quel, calcul du 10/12/2026), hors de l'étendue, par le
-  haut : 14 % de l'aire ouvrable ouverte aux heures de bureau l'hiver, sans seuil, quand « toujours » ne s'ouvre qu'au-dessus de 24 °C
+- **Le chauffage en sort à +49 %** (21 644 → 32 256 kWh tel quel), hors de l'étendue, par le
+  haut : 13 % de l'aire ouvrable ouverte aux heures de bureau l'hiver, sans seuil, quand « toujours » ne s'ouvre qu'au-dessus de 24 °C
   dedans et de 14 °C dehors. C'est une BORNE HAUTE : la source relève un état ouvert ou fermé, pas un angle ; une
   fenêtre « ouverte » l'hiver est souvent un châssis entrebâillé, et Rayflect l'ouvre sur toute l'aire ouvrable [H].
   La bande morte de la source (±2 K autour de la température de confort, où chaque fenêtre garde son état) n'est pas
   jouée. C'est pourquoi la loi reste une option : pour en faire le défaut, il manque une part d'aire ouverte en
   hiver, mesurée en bureaux et sourcée.
-- **L'été, le point mesuré rejoint « toujours ».** À l'étage, 733 °C.h contre 739 à chaque occasion : la loi ouvre
-  80 % l'été, chaque jour, quand le défaut ferme 4 jours sur 10. Les heures au-dessus de 26 °C passent même sous
-  « toujours » (559 contre 587) : la loi ouvre aussi sous 24 °C dedans, où « toujours » reste fermé. Au
-  rez-de-chaussée de la casquette, elle sort de l'étendue par le haut (44 °C.h contre 33 et 20) : sans seuil, elle
-  ouvre aussi quand il fait plus chaud dehors que dedans, la cause probable [H], non vérifiée.
-- **Le classement s'inverse aussi** entre les nuits ouvertes et la casquette (462 °C.h contre 522 au point mesuré).
+- **L'été, le point mesuré rejoint « toujours ».** À l'étage tel quel, 634 °C.h contre 646 à chaque occasion : la loi
+  ouvre 81 % l'été, chaque jour, quand le défaut ferme 4 jours sur 10. Les heures au-dessus de 26 °C passent aussi sous
+  « toujours » (532 contre 557) : la loi ouvre aussi sous 24 °C dedans, où « toujours » reste fermé. La casquette passe
+  de même sous « toujours » (427 °C.h contre 437 à l'étage, 300 contre 311 au rez-de-chaussée) ; les nuits ouvertes et
+  les BSO manuels restent dans l'étendue.
+- **Le classement s'inverse aussi** entre les nuits ouvertes et la casquette (401 °C.h contre 427 au point mesuré, 2014
+  contre 1276 quand personne ne manœuvre).
 
 « jamais » et « toujours » sont écrits dans `occupants_jamais` et `occupants_toujours`, à côté de `resultats.json`,
 qui est celui du point mesuré avec la clé `fourchette_des_occupants`.

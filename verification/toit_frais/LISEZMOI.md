@@ -4,10 +4,10 @@
 « Sous des panneaux photovoltaïques », « Face au rapport du CSTB » et « D'où vient l'écart ». Rien dans `src/` n'est
 changé par eux ; ils écrivent leurs études, les font calculer par Rayflect, puis lisent ou rejouent ce qu'il a écrit.
 
-**Pas rejoué depuis le plancher bas du 19/12/2026.** Depuis ce jour, une étude sans `[sol]` ni local sous le
-plancher prend pour le plancher sur terre-plein le Ue de la 3CL contre la loi `air_amorti` (rayflect.exterieur), au
-lieu de Upb contre 18 °C. Les chiffres calculés ici par Rayflect datent d'avant ; une table `[sol]` avec
-`loi = "constante"` dans l'étude les rend. L'exemple lui-même est rejoué : [exemples/toit_frais](../../exemples/toit_frais/LISEZMOI.md).
+**Rejoué le 24/12/2026** avec le plancher bas du 19/12/2026 (Ue de la 3CL contre la loi `air_amorti`,
+rayflect.exterieur), **sauf La Rochelle** : PVGIS était en maintenance et ne donnait plus sa météo. Cette ligne date du
+13/12/2026, quand le plancher bas prenait Upb contre 18 °C ; elle ne se compare pas aux autres. Une table `[sol]` avec
+`loi = "constante"` dans l'étude rend l'ancien calcul.
 
 | Script | Ce qu'il rejoue | Durée mesurée le 13/12/2026, les 2 lancés ensemble |
 |---|---|---|
@@ -66,26 +66,26 @@ Rayflect ; la forme du bâtiment et la hauteur d'étage ne sont pas données. La
 du tableau 9, dont le texte extrait met côte à côte les orientations et les taux : elle redonne les 23 % du tableau,
 pas une valeur écrite.
 
-### Les chiffres obtenus le 13/12/2026
+### Les chiffres obtenus le 24/12/2026
 
-Froid évité par m² de toit du dernier étage, kWh par an (EnergyPlus 25.2, banc à ombres tous les 30 jours) :
+Froid évité et chauffage en plus des 2 niveaux, par m² de toit, kWh par an (EnergyPlus 25.2, banc à ombres tous les 30 jours) :
 
 | Cas | Ce qui change | Froid évité | Chauffage en plus |
 |---|---|---:|---:|
-| ref | l'exemple tel qu'il est calculé | 7,07 | 7,59 |
-| he25 | l'exemple, échange du toit à 25 W/m².K | 3,16 | 3,39 |
-| k1 | absorption 0,6 → 0,1 au lieu de 0,7 → 0,2 | 6,84 | 8,19 |
-| k2 | et toit à U = 0,5 | 5,28 | 5,62 |
-| k3 | et échange du toit à 25 W/m².K | 2,37 | 2,34 |
-| k4 | et froid en occupation seule, chauffage réduit à 16 °C | 1,12 | 1,63 |
-| bx | le bureau du CSTB rebâti, à Bordeaux (mêmes consignes, même échange) | 1,64 | 1,25 |
-| lr | le même sur la météo de La Rochelle | 0,54 | 1,15 |
-| | le rapport (fig. 17 et 19, p. 45-46) | environ 1,6 | environ 1,2 |
+| ref | l'exemple tel qu'il est calculé | 8,85 | 7,91 |
+| he25 | l'exemple, échange du toit à 25 W/m².K | 4,05 | 3,54 |
+| k1 | absorption 0,6 → 0,1 au lieu de 0,7 → 0,2 | 8,74 | 8,52 |
+| k2 | et toit à U = 0,5 | 6,74 | 5,87 |
+| k3 | et échange du toit à 25 W/m².K | 3,04 | 2,45 |
+| k4 | et froid en occupation seule, chauffage réduit à 16 °C | 1,47 | 1,75 |
+| bx | le bureau du CSTB rebâti, à Bordeaux (mêmes consignes, même échange) | 2,02 | 1,40 |
+| lr | le même sur la météo de La Rochelle, le 13/12/2026, ancien plancher bas (Bordeaux : 1,64 et 1,25) | 0,54 | 1,15 |
+| | le rapport, dernier étage seul (fig. 17 et 19, p. 45-46) | environ 1,6 | environ 1,2 |
 
-Sur la référence, le banc rend 2 544 kWh de froid évité et 2 734 kWh de chauffage en plus, pour 2 543 et 2 707 chez
-Rayflect (ombres chaque jour) ; le dernier étage a 11,8 kWh/m² de froid, dont 47 % évités. Le même banc, les ombres
-gardées chaque jour, rend 2 543 et 2 706 [M] : l'écart vient des ombres tous les 30 jours. Rayflect, avec
-`convection_exterieure = "iso_6946"`, rend 2 123 kWh évités, 36,7 % du froid du bâtiment, au lieu de 2 543 (39,3 %).
+Sur la référence, le banc rend 3 187 kWh de froid évité et 2 848 kWh de chauffage en plus, pour 3 190 et 2 819 chez
+Rayflect (ombres chaque jour) ; le dernier étage a 13,8 kWh/m² de froid, dont 45 % évités. Le même banc, les ombres
+gardées chaque jour, rend 3 190 et 2 819 [M] : l'écart vient des ombres tous les 30 jours. Rayflect, avec
+`convection_exterieure = "iso_6946"`, rend 2 698 kWh évités, 35,1 % du froid du bâtiment, au lieu de 3 190 (37,2 %).
 
 ## `toit_frais_panneaux.py` : un toit blanc sous des panneaux
 
@@ -94,15 +94,15 @@ nu, une nappe de panneaux à plat, des rangées au sud à 30° couvrant la moiti
 blanc neuf. Le script lit le bilan de l'étude, puis rejoue le fichier d'EnergyPlus du toit nu, de la nappe et des
 rangées avec les sorties mensuelles de la face extérieure du toit, de novembre à mars.
 
-Les chiffres obtenus le 13/12/2026 :
+Les chiffres obtenus le 24/12/2026 :
 
 | Toit blanc neuf posé... | Degrés-heures de l'étage (°C.h) | Degrés-heures évités | Chauffage en plus (kWh) |
 |---|---|---:|---:|
-| sur le toit nu | 511 → 234 | 277 | 2 861 |
-| sous la nappe à plat | 399 → 257 | 142 | 1 497 |
-| sous les rangées au sud à 30° | 393 → 248 | 145 | 1 224 |
+| sur le toit nu | 646 → 322 | 324 | 2 957 |
+| sous la nappe à plat | 514 → 347 | 167 | 1 549 |
+| sous les rangées au sud à 30° | 508 → 336 | 172 | 1 269 |
 
-Les panneaux seuls, face au toit nu : chauffage +661 kWh sous les rangées, −64 kWh sous la nappe. De novembre à mars,
+Les panneaux seuls, face au toit nu : chauffage +692 kWh sous les rangées, −53 kWh sous la nappe. De novembre à mars,
 face au toit nu : le coefficient d'échange infrarouge du toit avec le ciel baisse de 50 % sous la nappe, de 43 % sous
 les rangées ; l'aire du toit au soleil est divisée par 1,9 sous la nappe, par 3,7 sous les rangées ; le soleil absorbé
 par le toit baisse de 50 % sous la nappe, de 62 % sous les rangées [M].
@@ -114,6 +114,6 @@ par le toit baisse de 50 % sous la nappe, de 62 % sous les rangées [M].
 - Le « 1,6 » du rapport n'est pas un calcul de ce script : c'est la lecture de sa figure 17 (22,2 % du froid du
   dernier étage), environ.
 - La météo de La Rochelle est l'année type de PVGIS au point 46,160 N ; 1,150 O, une approche de la zone H2b, pas la
-  météo du rapport, qui n'est pas publiée : d'où la fourchette de 0,54 à 1,64 autour de son 1,6.
+  météo du rapport, qui n'est pas publiée. À plancher égal (13/12/2026), les 2 villes donnaient 0,54 et 1,64 pour son 1,6.
 - L'échange de 25 W/m².K et les consignes sont une inférence sur les conventions de COMETH, pas une lecture du rapport.
 - Une année type : les chiffres absolus bougent d'un tirage à l'autre, les écarts entre cas moins.

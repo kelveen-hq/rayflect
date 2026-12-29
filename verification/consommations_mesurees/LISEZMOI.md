@@ -10,10 +10,10 @@ publics, calculés sur l'année réelle du relevé.
 - Le calcul et le tableau des écarts : `verification/consommations_mesurees.py`.
 - L'essai rapide, sans EnergyPlus : `tests/test_consommations_mesurees.py`.
 
-**Pas rejoué depuis le plancher bas du 19/12/2026.** Depuis ce jour, une étude sans `[sol]` ni local sous le
-plancher prend pour le plancher sur terre-plein le Ue de la 3CL contre la loi `air_amorti` (rayflect.exterieur), au
-lieu de Upb contre 18 °C. Les chiffres de ce banc datent d'avant ; le rejouer (30 bâtiments, de 1 à 29 minutes chacun)
-dépasse le temps de ce changement. Sur le bureau du guide, le chauffage monte de 6 % [M : verification/plancher_bas].
+**Rejoué en entier le 24/12/2026, partie 11**, avec les réglages par défaut (à jour de la 0.7.1). Tel que Rayflect se lance
+aujourd'hui (ponts thermiques comptés), la médiane du rapport calculé / mesuré est 0,53 en Gironde et 0,90 en
+Loire-Atlantique ; 27 % et 30 % des bâtiments tiennent le critère, pour 50 % visés : **le banc ne tient toujours pas**.
+Les parties 6 à 10 gardent les chiffres de leur date.
 
 Les parties 1 à 5 ont été écrites et figées le 09/12/2026 AVANT le premier calcul d'un seul de ces bâtiments par
 Rayflect, et avant d'avoir ouvert les compteurs bâtiment par bâtiment au-delà de ce que la sélection lit. La
@@ -868,3 +868,87 @@ Rejouer :
 
 La dernière commande lit les résultats de la base copiés dans `verification/sorties/consommations_mesurees_44/` et
 écrit `verification/sorties/consommations_mesurees_departements.json`.
+
+## 11. Les 60 bâtiments rejoués avec les réglages de la 0.7.0 (24/12/2026)
+
+Mêmes fiches, mêmes compteurs, mêmes critères ; rien n'a été réglé d'après les résultats. Ce qui a changé dans Rayflect
+depuis les parties 6 à 10, et qui touche ces calculs : le plancher entre niveaux conduit la chaleur (13/12/2026) et le
+plancher sur terre-plein prend le Ue de la 3CL contre la loi `air_amorti` (19/12/2026). Leurs effets ne sont pas séparés
+ici. 190 calculs, 4 à la fois, environ 7 heures, aucun échec : base et g sur les 30 bâtiments de chaque département,
+les variantes a, b, c, d, f, « tout » et « tout + g » sur le sous-banc de 10 (e se déduit de la base). C'est la première
+fois que g, Rayflect tel qu'il se lance, est joué sur tous les bâtiments ; il ne l'était que sur les logements récents
+et le sous-banc.
+
+**Mis à jour le 29/12/2026 pour la 0.7.1** : après 2012, les ponts thermiques sont bornés par la RT2012 ou la RE2020
+(`rayflect.ponts_thermiques`, PLAFONDS). Les 7 bâtiments d'après 2012 sont rejoués en g, et 2 en « tout + g » ; leur
+besoin baisse de 5 à 21 % en g. Les tableaux ci-dessous en tiennent compte. Aucune médiane d'ensemble ni aucune part
+dans le critère ne change ; ces bâtiments, déjà calculés trop bas, s'éloignent un peu plus de leur compteur.
+
+Rapport calculé / mesuré [M] :
+
+| Département | Jeu | Groupe | Médiane (C1 : 0,80 à 1,25) | Quartiles | Dans le critère (C2 : 50 %) |
+|---|---|---|---|---|---|
+| Gironde | base, sans ponts | ensemble (30) | 0,45 | 0,19 et 1,22 | 20 % |
+| | | logements (15) | 0,34 | 0,08 et 0,55 | 20 % |
+| | | bureaux (15) | 0,62 | 0,35 et 1,54 | 20 % |
+| Gironde | **g, réglages par défaut** | **ensemble (30)** | **0,53** | 0,29 et 1,32 | **27 %** |
+| | | logements (15) | 0,48 | 0,16 et 0,62 | 27 % |
+| | | bureaux (15) | 0,69 | 0,43 et 1,58 | 27 % |
+| Loire-Atlantique | base, sans ponts | ensemble (30) | 0,73 | 0,44 et 1,43 | 33 % |
+| | | logements (15) | 0,71 | 0,47 et 0,90 | 53 % |
+| | | bureaux (15) | 1,34 | 0,43 et 2,78 | 13 % |
+| Loire-Atlantique | **g, réglages par défaut** | **ensemble (30)** | **0,90** | 0,57 et 1,59 | **30 %** |
+| | | logements (15) | 0,85 | 0,59 et 1,13 | 47 % |
+| | | bureaux (15) | 1,45 | 0,50 et 3,20 | 13 % |
+
+**Le banc ne tient pas**, dans aucun des 2 départements : C1 et C2 sont manqués en Gironde ; en Loire-Atlantique, avec
+g, C1 est tenu (0,90) et C2 manqué (30 %). Une médiane proche de 1 n'y dit pas que les bâtiments sont justes un par
+un : des écarts vers le bas et vers le haut s'y compensent. 2 bureaux de Loire-Atlantique ont un relevé nul (rapport
+infini), comptés comme les plus grands rapports.
+
+Par période, médiane (nombre de bâtiments, nombre dans le critère) :
+
+| Case | Gironde, base | Gironde, g | Loire-Atlantique, base | Loire-Atlantique, g |
+|---|---|---|---|---|
+| logements d'avant 1975 | 0,64 (7, 3) | 0,72 (7, 4) | 0,87 (7, 6) | 0,98 (7, 5) |
+| logements de 1975 et après | 0,08 (8, 0) | 0,16 (8, 0) | 0,47 (8, 2) | 0,62 (8, 2) |
+| bureaux d'avant 1975 | 1,54 (8, 3) | 1,58 (8, 3) | 2,30 (1, 0) | 2,36 (1, 0) |
+| bureaux de 1975 et après | 0,34 (7, 0) | 0,42 (7, 1) | 0,98 (14, 2) | 1,09 (14, 2) |
+| logements d'avant 1975, eau chaude 3CL centrale | 0,83 (7, 3) | 0,90 (7, 3) | 0,96 (7, 4) | 1,08 (7, 4) |
+| logements de 1975 et après, eau chaude 3CL centrale | 0,13 (8, 0) | 0,25 (8, 0) | 0,77 (8, 2) | 1,02 (8, 3) |
+
+### Ce que le nouveau calcul change, et ne change pas
+
+- **La base bouge peu** : l'ensemble passe de 0,44 à 0,45 en Gironde et de 0,72 à 0,73 en Loire-Atlantique. Les 2
+  corrections de décembre ne sont pas la cause de l'écart au compteur. Les bureaux montent un peu plus que les
+  logements (0,61 à 0,62 et 1,27 à 1,34), ce qui éloigne ceux d'avant 1975, déjà surestimés (1,48 à 1,54 en Gironde).
+- **Les ponts thermiques pèsent davantage** : de la base à g, l'ensemble gagne 0,08 en Gironde et 0,17 en
+  Loire-Atlantique. Ils doublent presque le rapport des logements récents de Gironde (0,08 à 0,16), sans en faire
+  entrer un seul dans le critère.
+- **Le constat principal reste** : l'écart suit la période de construction. Les logements de 1975 et après de Gironde
+  sont calculés à 1/6 de leur compteur, à 1/4 une fois l'eau chaude de la 3CL retirée.
+- **Le verdict de la partie 10 reste** : r33 = 0,085 et r44 = 0,47, q33 = 0,13 et q44 = 0,54 ; r44 vaut 5,5 fois r33
+  et q44 4 fois q33, r44 reste sous 2/3. L'écart est en partie propre à la Gironde, le reste commun. Le contrôle sur g
+  dit la même chose (0,62 contre 0,16).
+
+### Les variantes, sur le sous-banc de Gironde
+
+| Variante | Logement avant 1975 (2) | Logement 1975 et après (3) | Bureau avant 1975 (3) | Bureau 1975 et après (2) | Dans le critère | Critère en parties 7 et 8 |
+|---|---|---|---|---|---|---|
+| base | 0,54 | 0,08 | 1,71 | 0,30 | 0 sur 10 | 0 |
+| a : apports ÷ 2 | 0,64 | 0,15 | 1,81 | 0,48 | 2 sur 10 | 1 |
+| b : consigne 21 °C | 0,78 | 0,14 | 2,26 | 0,49 | 3 sur 10 | 2 |
+| c : air | 0,66 | 0,10 | 1,71 | 0,34 | 1 sur 10 | 1 |
+| d : parois décalées d'une période | 0,26 | 0,12 | 0,99 | 0,43 | 1 sur 10 | 1 |
+| e : pertes de chaufferie | 0,74 | 0,10 | 1,71 | 0,30 | 1 sur 10 | 1 |
+| f : surface habitable | 0,54 | 0,08 | 1,77 | 0,39 | 1 sur 10 | 1 |
+| tout ensemble | 0,97 | 0,48 | 1,51 | 1,16 | 4 sur 10 | 5 |
+| g : ponts thermiques | 0,60 | 0,12 | 1,77 | 0,48 | 2 sur 10 | 1 |
+| tout + g | 1,13 | 0,58 | 1,64 | 1,48 | 3 sur 10 | 3 |
+
+Les lectures des parties 7 et 8 tiennent : aucune cause seule n'approche les logements récents de 1, et toutes
+ensemble, ponts compris, les laissent à 0,58 (0,66 avec l'eau chaude 3CL centrale). « Tout ensemble » perd 1 bâtiment
+parce que W8ZM passe de 1,48 à 1,51, juste au-dessus de la borne de 1,5 : à 10 bâtiments, ce compte est fragile.
+
+**Pas rejoué** : les pistes 2 et 3 de la partie 9 (rattachement du compteur, année 2020), les ponts en W/K et leur part
+dans les pertes (partie 8), et la décomposition des 2 immeubles de la partie 7.

@@ -42,7 +42,8 @@ Des outils libres voisins sont parus récemment. Ce qu'on en retient pour Rayfle
 - Hypothèses d'usage, d'aération et de parois, chacune avec son origine.
 - Ponts thermiques de liaison, comptés par défaut depuis le 10/12/2026 (`ponts_thermiques = false` rend l'ancien
   calcul ; rayflect.ponts_thermiques) : les 5 liaisons de la 3CL-DPE 2021, ψ selon le type d'isolation, longueurs lues
-  sur la géométrie, posés dans le U des murs ; refends seulement si le nombre de logements est donné.
+  sur la géométrie, posés dans le U des murs ; refends seulement si le nombre de logements est donné ; après 2012,
+  bornés par les limites de la RT2012 et de la RE2020 (29/12/2026).
 - Protections : casquette, joues, balcon (avec, sur demande, le pont thermique de sa dalle), lames horizontales
   et verticales, lames à 2 positions, lames pilotées, BSO à 4 pilotages dont les occupants réels, store banne et
   store vertical en toile.
@@ -737,6 +738,9 @@ logements récents, et un bureau de 1850 à ×5.
   Gironde (relevé plus haut et besoin calculé 3 fois plus bas par m² pour les immeubles tirés), en partie commun :
   dans les 2 départements, les récents restent à environ la moitié des anciens. Avec les ponts et l'eau chaude 3CL
   centrale, les récents de Loire-Atlantique passent à 0,99.
+- **Rejoué le 24/12/2026, les 60 bâtiments avec les réglages de la 0.7.0** (partie 11 du LISEZMOI). Avec les ponts par
+  défaut : médiane 0,53 et 27 % dans le critère en Gironde, 0,90 et 30 % en Loire-Atlantique. Le critère n'est tenu
+  dans aucun des 2 ; l'écart suit toujours la période de construction.
 - Le périmètre du compteur : vérifier qu'un point de livraison de chaufferie ne sert que le bâtiment du groupe BDNB
   (règle à défaut jouée le 10/12/2026, ticket 7 ; reste la règle déclarée, avec le fichier du SDES de 2020).
 - L'année de construction : 3 immeubles sur 15 ont une année du cadastre que leur DPE contredit ; dire laquelle

@@ -87,9 +87,9 @@ for example the position of the windows in the wall, marked `[H]`.
 
 - **It does not certify.** It is a tool to choose, not a regulatory calculation: it gives the order of magnitude of
   the French RE2020 indicators, never a certificate.
-- **Its absolute calculation departs from measured consumption.** On the gas use of 30 buildings in Gironde, the
-  median of the calculated / measured ratio is 0.44 and 20 % of the buildings meet the criterion set before the
-  calculation (not replayed since the ground floor change of 19/12/2026): [verification/consommations_mesurees](verification/consommations_mesurees/LISEZMOI.md) (in French).
+- **Its absolute calculation departs from measured consumption.** On the gas use of 30 buildings in Gironde and
+  30 in Loire-Atlantique, the median of the calculated / measured ratio is 0.53 and 0.90; 27 % and 30 % of the buildings
+  meet the criterion set before the calculation, against a target of 50 % (replayed on 24/12/2026): [verification/consommations_mesurees](verification/consommations_mesurees/LISEZMOI.md) (in French).
   Read absolute figures as an order of magnitude, and compare scenarios with each other.
 - **Its default real years underestimate summer heat.** Open-Meteo years give 0.56 to 0.98 times the degree-hours
   above 26 °C of the nearby Météo-France station (8 cities, 2020 to 2024), mostly in the afternoon; in Strasbourg in

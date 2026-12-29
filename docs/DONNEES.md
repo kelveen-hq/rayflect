@@ -216,9 +216,9 @@ peut être dans un parc et que l'îlot de chaleur du bâtiment n'est pas corrig�
 station complète. Mesuré sur
 6 villes de 2020 à 2024, la station de centre est plus chaude que celle de périphérie de 0,7 à 1,2 °C les nuits d'été ;
 le jour, l'écart dépend de son site (parc, jardin, brise de mer) : de +26 % à -25 % de degrés-heures au-dessus de
-26 °C. À Bordeaux en 2022, la température de Bordeaux-Paulin au lieu de Mérignac donne 23 % d'inconfort d'été et 17 %
-de froid en plus, 7 % de chauffage en moins dans `exemples/volets_roulants` [M :
-`verification/ilot_de_chaleur/LISEZMOI.md`, 12/12/2026].
+26 °C. À Bordeaux en 2022, la température de Bordeaux-Paulin au lieu de Mérignac donne 23 à 25 % d'inconfort d'été et 18 %
+de froid en plus, 8 % de chauffage en moins dans `exemples/volets_roulants` [M :
+`verification/ilot_de_chaleur/LISEZMOI.md`, 24/12/2026].
 
 `[lieu] climat = "type_mesuree"` remplace l'année type de PVGIS par une année type faite de 12 mois réels mesurés, en
 option : aucune étude existante ne change. Les mois sont choisis à la station complète la plus proche (température,

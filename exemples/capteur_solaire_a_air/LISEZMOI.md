@@ -47,40 +47,40 @@ code du travail pour un travail physique léger), et `latitude = 50.633`, `longi
 
 ## Ce qu'elle rend
 
-Les chiffres de cet exemple datent d'avant le 10/12/2026, quand Rayflect ne comptait pas les ponts thermiques ; ils ne
-sont pas rejoués, ni depuis le plancher bas du 19/12/2026. Pour les retrouver, écrire `ponts_thermiques = false` en
-tête de l'étude et ajouter `[sol]` avec `loi = "constante"` (le plancher bas d'avant le 19/12/2026, Upb contre 18 °C) ;
-sans ces lignes, les ponts sont comptés (rayflect.ponts_thermiques), le plancher bas sur terre-plein prend le Ue de la
-3CL contre la loi `air_amorti` (rayflect.exterieur), et les besoins changent.
-
-Calculé le 07/12/2026, EnergyPlus 25.2, ombres chaque jour. Chauffage évité en kWh de besoin par an, et sa part du
-besoin du bâtiment tel quel ; euros : gaz à rendement 0,9 [H], prix Eurostat 2026-S1 hors TVA.
+Calculé le 24/12/2026, EnergyPlus 25.2, ombres chaque jour, réglages par défaut : ponts thermiques comptés
+(rayflect.ponts_thermiques), plancher entre niveaux qui conduit la chaleur, plancher bas sur terre-plein au Ue de la 3CL
+contre la loi `air_amorti` (rayflect.exterieur). Chauffage évité en kWh de besoin par an, et sa part du besoin du
+bâtiment tel quel ; euros : gaz à rendement 0,9 [H], prix Eurostat 2026-S1 hors TVA.
 
 | | Bordeaux, bureaux | Bordeaux, atelier | Lille, bureaux | Lille, atelier |
 |---|---:|---:|---:|---:|
-| besoin de chauffage, tel quel | 17 409 | 9 877 | 31 738 | 20 361 |
+| besoin de chauffage, tel quel | 21 651 | 13 049 | 40 337 | 27 751 |
 | surface du capteur, m² | 25,7 | 39,6 | 25,7 | 39,6 |
-| **double flux** | **3 273 (19 %)** | **2 977 (30 %)** | **6 184 (19 %)** | **5 968 (29 %)** |
-| capteur perforé, sud | 1 801 (10 %) | 1 871 (19 %) | 2 006 (6 %) | 2 426 (12 %) |
-| capteur perforé, est | 1 072 (6 %) | 1 220 (12 %) | 1 016 (3 %) | 1 190 (6 %) |
-| capteur perforé, ouest | 551 (3 %) | 605 (6 %) | 603 (2 %) | 767 (4 %) |
-| capteur perforé, sud, en plus de la double flux | +304 | +406 | +411 | +588 |
-| euros évités par an : double flux / sud / est / ouest | 385 / 212 / 126 / 65 | 350 / 220 / 144 / 71 | 728 / 236 / 120 / 71 | 703 / 286 / 140 / 90 |
+| **double flux** | **3 823 (18 %)** | **3 666 (28 %)** | **6 983 (17 %)** | **6 962 (25 %)** |
+| capteur perforé, sud | 2 084 (10 %) | 2 276 (17 %) | 2 253 (6 %) | 2 804 (10 %) |
+| capteur perforé, est | 1 181 (5 %) | 1 397 (11 %) | 1 146 (3 %) | 1 362 (5 %) |
+| capteur perforé, ouest | 620 (3 %) | 712 (5 %) | 678 (2 %) | 860 (3 %) |
+| capteur perforé, sud, en plus de la double flux | +394 | +462 | +482 | +657 |
+| euros évités par an : double flux / sud / est / ouest | 450 / 245 / 139 / 73 | 432 / 268 / 165 / 84 | 822 / 265 / 135 / 80 | 820 / 330 / 160 / 101 |
+
+Le calcul du 07/12/2026, sans ponts thermiques et avec l'ancien plancher, donnait un besoin plus petit (17 409 kWh à
+Bordeaux, bureaux) et des gains plus petits (3 273 kWh pour la double flux, 1 801 pour le capteur au sud). L'ordre des
+solutions est le même.
 
 Le capteur quand il tourne : rendement de 56 à 58 %. Soleil reçu par an, masques compris : 1 129 kWh/m² au sud, 846 à
 l'est, 850 à l'ouest à Bordeaux ; 957, 722 et 731 à Lille. Au sud de Bordeaux, bureaux, le capteur produit 10 729 kWh,
-dont 1 801 utiles : 8 927 arrivent quand le bâtiment n'a plus besoin de chauffage, d'avril à octobre surtout.
+dont 2 084 utiles : 8 644 arrivent quand le bâtiment n'a plus besoin de chauffage, d'avril à octobre surtout.
 
 ## Ce qu'on en lit
 
 - **La double flux fait plus**, partout : elle rend 73 % de la chaleur de l'air extrait à toute heure de ventilation,
   soleil ou non ; le capteur ne la rend qu'aux heures de soleil d'hiver. Derrière une double flux, le capteur ne gagne
-  presque plus rien (+304 kWh à Bordeaux) : l'échangeur ne laisse que 27 % de l'écart à préchauffer.
+  presque plus rien (+394 kWh à Bordeaux, bureaux) : l'échangeur ne laisse que 27 % de l'écart à préchauffer.
 - **Le soleil et le besoin ne tombent pas aux mêmes heures** : la mi-saison et les après-midi d'hiver ensoleillés n'ont
   plus de besoin. Le calcul ne garde rien d'une heure sur l'autre : sur ce point, il sous-estime le capteur.
-- **Plus d'air neuf, plus d'intérêt** : l'atelier, à 4 m³/h par m², couvre 12 à 19 % de son besoin par le capteur au
+- **Plus d'air neuf, plus d'intérêt** : l'atelier, à 4 m³/h par m², couvre 10 à 17 % de son besoin par le capteur au
   sud, les bureaux 6 à 10 %.
-- **Le sud d'abord** : à l'est, 50 à 65 % du gain du sud ; à l'ouest, 30 % environ : le soleil d'ouest arrive
+- **Le sud d'abord** : à l'est, 49 à 61 % du gain du sud ; à l'ouest, 30 % environ : le soleil d'ouest arrive
   l'après-midi, quand les locaux sont déjà chauds.
 
 ## Le modèle face aux mesures indépendantes

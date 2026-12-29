@@ -90,9 +90,9 @@ in a park and that the building's own heat island is not corrected. `temperature
 station as well. Measured in 6
 cities from 2020 to 2024, the city-centre station is 0.7 to 1.2 °C warmer than the outlying one on summer nights; by
 day, the difference depends on its site (park, garden, sea breeze): from +26 % to -25 % of degree-hours above 26 °C.
-In Bordeaux in 2022, the temperature of Bordeaux-Paulin instead of Mérignac gives 23 % more summer discomfort, 17 %
-more cooling and 7 % less heating in `exemples/volets_roulants` [M: `verification/ilot_de_chaleur/LISEZMOI.md`,
-12/12/2026].
+In Bordeaux in 2022, the temperature of Bordeaux-Paulin instead of Mérignac gives 23 to 25 % more summer discomfort, 18 %
+more cooling and 8 % less heating in `exemples/volets_roulants` [M: `verification/ilot_de_chaleur/LISEZMOI.md`,
+24/12/2026].
 
 `[lieu] climat = "type_mesuree"` replaces the PVGIS typical year with a typical year made of 12 real measured months,
 as an option: no existing study changes. The months are chosen at the nearest complete station (same department,

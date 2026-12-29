@@ -6,10 +6,10 @@ centre ne mesurent pas le rayonnement. Ce banc mesure l'écart entre la station 
 villes et 5 ans, cherche d'autres mesures de ville en licence ouverte, et fait l'état de 3 pistes pour approcher la
 météo de la ville sans mesure de ville. Mesuré le 12/12/2026 ; rien dans `src/` n'a changé.
 
-**Pas rejoué depuis le plancher bas du 19/12/2026.** Depuis ce jour, une étude sans `[sol]` ni local sous le
-plancher prend pour le plancher sur terre-plein le Ue de la 3CL contre la loi `air_amorti` (rayflect.exterieur), au
-lieu de Upb contre 18 °C. Les chiffres calculés ici par Rayflect datent d'avant ; une table `[sol]` avec
-`loi = "constante"` dans l'étude les rend. Les mesures des stations ne changent pas.
+**Les études EnergyPlus (parties 5 et 8.5) sont rejouées le 24/12/2026** avec les réglages par défaut de la 0.7.0 (le
+plancher sur terre-plein y prend le Ue de la 3CL contre la loi `air_amorti`). Les écarts entre les 2 météos changent de
+1 à 2 points, sauf au niveau 0 (+25 % d'inconfort au lieu de +17 %). Le reste (stations, année type) ne passe pas par
+EnergyPlus et ne change pas.
 
 - Le script, rejouable : `verification/ilot_de_chaleur.py` (environ 5 minutes au 1er passage, puis 2 minutes depuis le
   cache, dont les 4 études EnergyPlus). `--epw DOSSIER` ajoute la partie EnergyPlus ; prendre un dossier au chemin
@@ -213,18 +213,18 @@ annuelle 15,51 contre 16,08 °C.
 
 | Résultat | Mérignac | Paulin (piste a) | écart |
 |---|---|---|---|
-| DH d'inconfort, niveau 0, volets ouverts | 835 | 978 | +17 % |
-| DH d'inconfort, niveau 1, volets ouverts | 2 709 | 3 331 | +23 % |
-| DH d'inconfort, niveau 1, fermés la nuit | 2 761 | 3 375 | +22 % |
-| DH d'inconfort, niveau 1, fermés la nuit et à la chaleur | 2 064 | 2 560 | +24 % |
-| Heures au-dessus de 26 °C, niveau 1, volets ouverts | 1 683 | 1 864 | +11 % |
-| Chauffage (kWh), volets ouverts | 16 835 | 15 590 | -7 % |
-| Froid (kWh), climatisé, volets ouverts | 4 510 | 5 286 | +17 % |
+| DH d'inconfort, niveau 0, volets ouverts | 1 794 | 2 242 | +25 % |
+| DH d'inconfort, niveau 1, volets ouverts | 2 492 | 3 069 | +23 % |
+| DH d'inconfort, niveau 1, fermés la nuit | 2 528 | 3 119 | +23 % |
+| DH d'inconfort, niveau 1, fermés la nuit et à la chaleur | 1 838 | 2 263 | +23 % |
+| Heures au-dessus de 26 °C, niveau 1, volets ouverts | 1 601 | 1 799 | +12 % |
+| Chauffage (kWh), volets ouverts | 17 342 | 15 963 | -8 % |
+| Froid (kWh), climatisé, volets ouverts | 5 095 | 5 988 | +18 % |
 
-Un bâtiment du centre de Bordeaux, joué avec la température de Paulin, a environ 20 % d'inconfort et 17 % de froid en
-plus, 7 % de chauffage en moins, qu'avec celle de l'aéroport : du même ordre que l'écart entre Open-Meteo et la station
-mesuré au banc précédent. L'écart entre les scénarios de volets, lui, bouge peu (la fermeture à la chaleur gagne 645 DH
-avec Mérignac, 771 avec Paulin, au niveau 1).
+Un bâtiment du centre de Bordeaux, joué avec la température de Paulin, a 23 à 25 % d'inconfort et 18 % de froid en
+plus, 8 % de chauffage en moins, qu'avec celle de l'aéroport : du même ordre que l'écart entre Open-Meteo et la station
+mesuré au banc précédent. L'écart entre les scénarios de volets, lui, bouge peu (la fermeture à la chaleur gagne 654 DH
+avec Mérignac, 806 avec Paulin, au niveau 1).
 
 ### (b) Les zones climatiques locales (LCZ)
 
@@ -277,11 +277,11 @@ avec Mérignac, 771 avec Paulin, au niveau 1).
    station hors ville (Nantes) et une seule en tissu dense (Bordeaux-Paulin). Leur écart avec l'aéroport est fiable la
    nuit (+1 K environ en été, absent quand il vente) et propre au site le jour.
 2. **Faire la piste (a) en option, pas par défaut**, par exemple `[lieu] temperature_de_la_station = "plus_proche"` :
-   30 lignes, aucune dépendance, et un effet mesuré de +20 % sur l'inconfort et +17 % sur le froid à Bordeaux. La
+   30 lignes, aucune dépendance, et un effet mesuré de +23 à +25 % sur l'inconfort et +18 % sur le froid à Bordeaux. La
    remarque de l'étude doit dire la station de température, sa part bâtie (la BD TOPO est déjà interrogée) et l'écart
    d'altitude. Par défaut, elle ferait baisser les degrés-heures à Strasbourg et Marseille, ce qui serait trompeur pour un
    bâtiment de rue. **Fait le 12/12/2026** : `[lieu] temperature_a_la_station_la_plus_proche = true`
-   (`io/annee_mesuree`). Rejouée par la clé, l'étude de Bordeaux 2022 redonne les chiffres de la partie 5 : 3 331
+   (`io/annee_mesuree`). Rejouée par la clé, l'étude de Bordeaux 2022 redonnait les chiffres d'alors de la partie 5 : 3 331
    degrés-heures au niveau 1, 5 286 kWh de froid ; 979 au lieu de 978 au niveau 0, l'humidité relative étant
    recalculée sur la rosée non arrondie (1 057 heures diffèrent de 1 %).
    **Par défaut depuis le 16/12/2026**, par décision du propriétaire, contre la recommandation ci-dessus ; `= false` la
@@ -402,13 +402,13 @@ et **Villenave-d'Ornon-INRAE** (5,7 km, 25 m), pas Mérignac : écart nuit d'ét
 
 | Scénario | DH d'inconfort, type / corrigé | froid climatisé (kWh) | chauffage (kWh) |
 |---|---|---|---|
-| tel quel | 811 / 932 (+15 %) | 6 466 / 7 345 (+14 %) | 20 591 / 19 187 (-7 %) |
-| casquettes | 489 / 576 (+18 %) | 4 578 / 5 265 (+15 %) | 22 902 / 21 362 (-7 %) |
-| nuit ouverte | 435 / 505 (+16 %) | 3 622 / 4 181 (+15 %) | 20 595 / 19 191 (-7 %) |
-| les 2 | 303 / 354 (+17 %) | 2 851 / 3 296 (+16 %) | 22 905 / 21 364 (-7 %) |
+| tel quel | 1 176 / 1 365 (+16 %) | 8 584 / 9 741 (+13 %) | 21 687 / 20 099 (-7 %) |
+| casquettes | 753 / 897 (+19 %) | 6 065 / 7 014 (+16 %) | 24 257 / 22 502 (-7 %) |
+| nuit ouverte | 524 / 612 (+17 %) | 4 101 / 4 775 (+16 %) | 21 696 / 20 109 (-7 %) |
+| les 2 | 373 / 443 (+19 %) | 3 216 / 3 757 (+17 %) | 24 262 / 22 507 (-7 %) |
 
 Le classement des scénarios ne bouge pas. L'effet est du même ordre que celui de Paulin sur une année mesurée (partie 5 :
-+17 % de froid, -7 % de chauffage), mais à Bordeaux l'été de l'année type ne peut pas être comparé à Paulin (8.1).
++18 % de froid, -8 % de chauffage), mais à Bordeaux l'été de l'année type ne peut pas être comparé à Paulin (8.1).
 
 ### 8.6 Décision : pas d'option
 

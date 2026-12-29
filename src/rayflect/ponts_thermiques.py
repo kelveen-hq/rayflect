@@ -31,6 +31,18 @@ sont empruntés tels quels [H] ; le refend n'est pas compté (sa longueur forfai
 UN BALCON QUI PORTE SON PROPRE PONT (psi_w_m_k ou isolation_du_mur) l'emporte sur la liaison plancher / mur sous sa
 dalle : elle n'est pas comptée ici. Avec `ponts_thermiques` donné explicitement, l'étude est refusée (rayflect.etude).
 
+APRÈS 2012, LE PLAFOND DE LA NORME (depuis le 29/12/2026) : les tables de la 3CL s'arrêtent à « après 2001 » et donnent
+à un bâtiment neuf les ponts d'un bâtiment de 2005. Les limites réglementaires les bornent (PLAFONDS) :
+  - 2013 à 2020, RT2012 [S] (arrêtés du 26/10/2010, article 19, et du 28/12/2012, article 16, même texte pour les autres
+    bâtiments tertiaires) : 0,6 W/m.K au plancher intermédiaire, 0,28 W/K par m² de SRT pour l'ensemble des ponts ;
+  - depuis 2021, RE2020 [S] (arrêté du 04/08/2021, article 22, II) : 0,6 W/m.K, et 0,33 W/K par m² de Sref ;
+  - la surface de rapport est ici le plancher des pièces chauffées [H] : Sref est un peu plus petite, le plafond est donc
+    un peu haut ;
+  - 2 cas permis par les textes sortent de ces limites : 0,5 au lieu de 0,28 sur justification (RT2012), la règle de
+    température de surface au lieu des 2 limites (RE2020). `plafond_de_la_norme = false` rend la 3CL seule ;
+  - une liste de liaisons données n'est pas bornée, ni le pont qu'un balcon porte lui-même.
+Textes lus le 29/12/2026 sur aida.ineris.fr.
+
 OÙ VA LE PONT : chaque pièce reçoit la somme de ses ψ × L, posée dans le U de ses murs extérieurs (ΔU = Σ ψ L / aire
 opaque des murs), comme le pont du balcon (rayflect.protections_solaires.Balcon) : la chaleur part bien vers le dehors,
 à la bonne pièce ; ni le froid local de la liaison, ni sa masse ne sont représentés.
@@ -128,6 +140,11 @@ EN_CLAIR = {"non_isole": "non isolé", "iti": "ITI", "ite": "ITE", "itr": "ITR",
 DORMANT_PAR_DEFAUT_CM = 5           # [H] un dormant courant ; la 3CL arrondit à 5 ou 10 cm
 AVANT_1975 = ("avant_1948", "1949_1974")
 DEPUIS_2001 = ("2001_2005", "2006_2012", "2013_2020", "2021_et_apres")
+# Période -> (texte, ψ maximal plancher intermédiaire / mur en W/m.K, ensemble des ponts en W/K par m² de plancher).
+PLAFONDS = {
+    "2013_2020": ("RT2012, arrêtés du 26/10/2010 (art. 19) et du 28/12/2012 (art. 16)", 0.6, 0.28),
+    "2021_et_apres": ("RE2020, arrêté du 04/08/2021 (art. 22, II)", 0.6, 0.33),
+}
 TOLERANCE_M = 0.01
 
 # La liste des ponts donnés liaison par liaison.
@@ -221,7 +238,8 @@ class PontsThermiques:
 
     `murs`, `plancher_bas`, `plancher_haut` : le type d'isolation (MURS, PLANCHERS) ; `menuiseries` : leur place
     (POSITIONS) ; `dormant_cm` : 5 ou 10 ; `retour_d_isolant` : l'isolant revient contre le dormant ; `logements` : le
-    nombre de logements d'un immeuble, pour le refend.
+    nombre de logements d'un immeuble, pour le refend ; `plafond_de_la_norme` : false pour ne pas borner les ponts d'un
+    bâtiment d'après 2012 par la RT2012 ou la RE2020 (PLAFONDS).
     """
     murs: Optional[str] = None
     plancher_bas: Optional[str] = None
@@ -230,6 +248,7 @@ class PontsThermiques:
     dormant_cm: Optional[int] = None
     retour_d_isolant: Optional[bool] = None
     logements: Optional[int] = None
+    plafond_de_la_norme: Optional[bool] = None
     dimensions: Optional[str] = None                # la convention des ψ de la liste
     liaisons: Tuple[Liaison, ...] = ()              # la liste, qui remplace les forfaits de la 3CL
     ponctuels: Tuple[Ponctuel, ...] = ()
@@ -248,6 +267,8 @@ class PontsThermiques:
             raise ValueError(f"dormant_cm : {self.dormant_cm!r} ; la 3CL donne 5 ou 10 (arrondir au plus proche)")
         if self.retour_d_isolant is not None and not isinstance(self.retour_d_isolant, bool):
             raise ValueError("retour_d_isolant : true ou false")
+        if self.plafond_de_la_norme is not None and not isinstance(self.plafond_de_la_norme, bool):
+            raise ValueError("plafond_de_la_norme : true ou false")
         if self.logements is not None and (isinstance(self.logements, bool) or not isinstance(self.logements, int)
                                            or self.logements < 1):
             raise ValueError(f"logements : {self.logements!r} ; un nombre entier de logements")
@@ -297,7 +318,8 @@ def lire(donnee) -> Optional[PontsThermiques]:
     raise ValueError(f"{donnee!r} : true, false, ou une table [ponts_thermiques]")
 
 
-FORFAITS = ("murs", "plancher_bas", "plancher_haut", "menuiseries", "dormant_cm", "retour_d_isolant", "logements")
+FORFAITS = ("murs", "plancher_bas", "plancher_haut", "menuiseries", "dormant_cm", "retour_d_isolant", "logements",
+            "plafond_de_la_norme")
 
 
 def isolations(ponts: PontsThermiques, periode: str, parois) -> Dict[str, Tuple[str, str]]:
@@ -338,7 +360,8 @@ def isolations(ponts: PontsThermiques, periode: str, parois) -> Dict[str, Tuple[
 
 
 def coefficients(ponts: PontsThermiques, types: Dict[str, Tuple[str, str]], lourd: bool) -> Dict[str, Tuple[float, str]]:
-    """ψ (W/m.K) de chaque liaison avec son origine. `lourd` : murs et planchers en matériau lourd."""
+    """ψ (W/m.K) de chaque liaison avec son origine, dans les tables de la 3CL (avant `borner`). `lourd` : murs et
+    planchers en matériau lourd."""
     mur = types["murs"][0]
     nul = (0.0, "[S] 3CL p. 35-36 : nul hors des parois lourdes")
     position = ponts.menuiseries or POSITION_PAR_DEFAUT[mur]
@@ -358,6 +381,20 @@ def coefficients(ponts: PontsThermiques, types: Dict[str, Tuple[str, str]], lour
         "menuiserie": (MENUISERIE[(mur, retour)][position][DORMANTS_CM.index(dormant)], menuiserie),
     }
     return psi
+
+
+def norme(ponts: PontsThermiques, periode: str) -> Optional[Tuple[str, float, float]]:
+    """La ligne de PLAFONDS qui borne les ponts ; None avant 2013, ou avec plafond_de_la_norme = false."""
+    return None if ponts.plafond_de_la_norme is False else PLAFONDS.get(periode)
+
+
+def borner(psi: Dict[str, Tuple[float, str]], plafond: Optional[Tuple[str, float, float]]) -> Dict[str, Tuple[float, str]]:
+    """Les ψ, celui du plancher intermédiaire ramené à la limite de la norme quand il la dépasse."""
+    if plafond is None or psi["plancher_intermediaire"][0] <= plafond[1]:
+        return psi
+    avant, origine = psi["plancher_intermediaire"]
+    return {**psi, "plancher_intermediaire": (
+        plafond[1], f"plafond [S] {plafond[0]}, au lieu de {_fr(avant)} {origine}")}
 
 
 # ════════════════════════════════════════════════════════════════════════════
@@ -655,7 +692,8 @@ def poser(modele, ponts: PontsThermiques, periode: str, parois, usage: str,
         return poser_la_liste(modele, ponts, non_chauffees, rangs)
 
     types = isolations(ponts, periode, parois)
-    psi = coefficients(ponts, types, lourd=parois.inertie == "lourde")
+    plafond = norme(ponts, periode)
+    psi = borner(coefficients(ponts, types, lourd=parois.inertie == "lourde"), plafond)
     longueurs = lineaires(modele, non_chauffees, balcons)
     parois_w_k = deperditions_des_parois(modele, non_chauffees)
     refend_m, hsp, niveaux = 0.0, 0.0, 0
@@ -664,6 +702,11 @@ def poser(modele, ponts: PontsThermiques, periode: str, parois, usage: str,
     aire_totale = sum(c["aire_opaque_m2"] for c in longueurs.values())
     for compte in longueurs.values():         # le refend forfaitaire, réparti au prorata des murs extérieurs
         compte["refend"] = refend_m * compte["aire_opaque_m2"] / aire_totale if aire_totale > 0 else 0.0
+    # L'ensemble des ponts, borné par la norme : la même réduction pour toutes les liaisons et toutes les pièces.
+    plancher_m2 = sum(p.floor_area for p in modele.rooms if p.identifier not in non_chauffees)
+    somme = sum(psi[cle][0] * compte[cle] for compte in longueurs.values() for cle, _nom in LIAISONS)
+    limite = plafond[2] * plancher_m2 if plafond is not None else math.inf
+    part_gardee = limite / somme if somme > limite else 1.0
     decompte = {cle: 0.0 for cle, _nom in LIAISONS}
     metres = {cle: 0.0 for cle, _nom in LIAISONS}
     refaites: Dict[Tuple[str, float], object] = {}
@@ -673,9 +716,9 @@ def poser(modele, ponts: PontsThermiques, periode: str, parois, usage: str,
             continue
         w_k = 0.0
         for cle, _nom in LIAISONS:
-            decompte[cle] += psi[cle][0] * compte[cle]
+            decompte[cle] += part_gardee * psi[cle][0] * compte[cle]
             metres[cle] += compte[cle]
-            w_k += psi[cle][0] * compte[cle]
+            w_k += part_gardee * psi[cle][0] * compte[cle]
         if w_k <= 0:
             continue
         if compte["aire_opaque_m2"] <= TOLERANCE_M:
@@ -707,7 +750,8 @@ def poser(modele, ponts: PontsThermiques, periode: str, parois, usage: str,
              + ("" if residentiel else ", empruntés aux logements pour un usage non résidentiel [H]")
              + " ; " + refends
              + ("" if ponts.menuiseries else f" ; menuiseries {EN_CLAIR[POSITION_PAR_DEFAUT[types['murs'][0]]]} [H]")
-             + (f" ; {sous_balcon:.0f} m de dalle comptés par le balcon" if sous_balcon > 0 else ""))
+             + (f" ; {sous_balcon:.0f} m de dalle comptés par le balcon" if sous_balcon > 0 else "")
+             + (f" ; bornés par la {plafond[0].split(',')[0]}" if plafond is not None else ""))
     dit = [ligne, "  isolation retenue : " + " ; ".join(
         f"{nom} {EN_CLAIR[types[cle][0]]} ({types[cle][1]})"
         for cle, nom in (("murs", "murs"), ("plancher_bas_sur_le_sol", "plancher sur le sol"),
@@ -718,7 +762,12 @@ def poser(modele, ponts: PontsThermiques, periode: str, parois, usage: str,
         longueur = (f"{metres[cle]:.0f} m [D] géométrie" if cle != "refend" else
                     f"{metres[cle]:.0f} m = 2 × {hsp:.2f} m (hauteur sous plafond [D]) × ({ponts.logements} "
                     f"logements − {niveaux} niveaux) [S] 3CL p. 33")
-        dit.append(f"  {nom} : ψ = {psi[cle][0]:g} W/m.K ({psi[cle][1]}) × {longueur} = {decompte[cle]:.0f} W/K")
+        dit.append(f"  {nom} : ψ = {psi[cle][0]:g} W/m.K ({psi[cle][1]}) × {longueur} = "
+                   f"{psi[cle][0] * metres[cle]:.0f} W/K")
+    if plafond is not None:
+        dit.append(f"  limite sur l'ensemble des ponts : {_fr(plafond[2])} W/K par m² × {plancher_m2:.0f} m² de plancher "
+                   f"chauffé [H] = {limite:.0f} W/K [S] {plafond[0]} ; "
+                   + (f"atteinte, les {somme:.0f} W/K ci-dessus y sont ramenés" if part_gardee < 1.0 else "non atteinte"))
     return dit, decompte
 
 

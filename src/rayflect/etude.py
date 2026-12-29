@@ -257,7 +257,8 @@ Le bâtiment se décrit plus finement, et ses besoins se convertissent en énerg
     logements = 16                          # un immeuble de logements : la longueur forfaitaire des refends ; sans
                                             # elle, les refends ne sont pas comptés et le compte rendu la demande
     # et au besoin : murs, plancher_bas, plancher_haut ("non_isole", "iti", "ite", "itr" pour les murs),
-    # menuiseries ("nu_exterieur", "tunnel", "nu_interieur"), dormant_cm (5 ou 10), retour_d_isolant
+    # menuiseries ("nu_exterieur", "tunnel", "nu_interieur"), dormant_cm (5 ou 10), retour_d_isolant,
+    # plafond_de_la_norme = false (après 2012, ne pas borner les ponts par la RT2012 ou la RE2020)
     # Ou, d'après une étude de ponts, la liste des liaisons, qui remplace les forfaits de la 3CL :
     # dimensions = "exterieures"            # à dire : interieures ou exterieures, les ψ en dépendent
     # [[ponts_thermiques.liaison]]

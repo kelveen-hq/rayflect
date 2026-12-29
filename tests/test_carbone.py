@@ -80,6 +80,16 @@ def test_le_retour_compte_le_photovoltaique():
     assert "« pv » : 1317 kg CO2e" in texte and "remboursé en 20.6 ans" in texte and "pas de retour" in texte
 
 
+def test_sans_carbone_construit_le_texte_ne_nie_pas_le_co2_evite():
+    """Des volets déjà là : rien d'ajouté, donc pas de retour, mais 175 kg de CO2 évités par an."""
+    noms = ["ouverts", "fermés la nuit", "pire"]
+    carbones = {nom: carbone.chiffrer([Mesure("ouvrants", 1.0, "")], carbone.Reglages()) for nom in noms[1:]}
+    carbone.evite(carbones, noms, {"ouverts": 1000.0, "fermés la nuit": 825.0, "pire": 1100.0}, {}, None)
+    evite, pire = [ligne for ligne in carbone.dire(carbones, noms) if "exploitation" in ligne]
+    assert "+175 kg CO2 évités par an ; pas de retour à calculer" in evite and "n'évite pas de CO2" not in evite
+    assert "-100 kg CO2 évités par an ; pas de retour : la mesure n'évite pas de CO2" in pire
+
+
 def test_l_etude_lit_le_carbone(tmp_path):
     fichier = tmp_path / "etude.toml"
     fichier.write_text('''usage = "bureau"

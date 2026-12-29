@@ -21,8 +21,8 @@ POURQUOI REJOUER L'IDF plutôt qu'une étude par cas : l'échange du toit fixé 
 avec le seul toit changé ne se règlent pas tous dans une étude ; rejouer le même fichier garantit que rien d'autre ne
 bouge entre 2 cas. Le banc calcule les ombres tous les 30 jours (Rayflect : chaque jour pour l'exemple) et retire
 l'éclairage naturel, qui ne pèse sur aucun besoin ici (pas d'éclairage dans le modèle) : sur la référence, le froid
-évité tombe au kWh près sur celui de Rayflect, le chauffage en plus à 1 % près ; avec les ombres chaque jour, le banc
-redonne les chiffres de Rayflect à 1 kWh près (2 543 et 2 706 pour 2 543 et 2 707, mesuré le 13/12/2026).
+évité tombe à 3 kWh près sur celui de Rayflect, le chauffage en plus à 1 % près ; avec les ombres chaque jour, le banc
+redonne les chiffres de Rayflect au kWh près (3 190 et 2 819, mesuré le 24/12/2026).
 
 LA MÉTÉO est demandée par Rayflect lui-même (`rayflect.io.meteo.preparer`, l'année type de PVGIS mise en cache, son
 ciel réparé s'il est faux) : le banc rejoue chaque IDF sur le fichier que l'étude a joué.

@@ -86,9 +86,9 @@ est supposé, comme la place des fenêtres dans le mur, marquée `[H]`.
 
 - **Il n'atteste pas.** C'est un outil pour choisir, pas un calcul réglementaire : il donne l'ordre de grandeur des
   indicateurs de la RE2020, jamais une attestation.
-- **Son calcul absolu s'écarte des consommations relevées.** Sur le gaz de 30 bâtiments de Gironde, la médiane du
-  rapport calculé / mesuré est 0,44 et 20 % des bâtiments tiennent le critère posé avant le calcul (pas rejoué depuis
-  le plancher bas du 19/12/2026) :
+- **Son calcul absolu s'écarte des consommations relevées.** Sur le gaz de 30 bâtiments de Gironde et de
+  30 de Loire-Atlantique, la médiane du rapport calculé / mesuré est 0,53 et 0,90 ; 27 % et 30 % des bâtiments
+  tiennent le critère posé avant le calcul, pour 50 % visés (rejoué le 24/12/2026) :
   [verification/consommations_mesurees](verification/consommations_mesurees/LISEZMOI.md). Lire les chiffres
   absolus comme un ordre de grandeur, et comparer les scénarios entre eux.
 - **Ses années réelles par défaut sous-estiment la chaleur d'été.** Les années d'Open-Meteo donnent 0,56 à 0,98 fois

@@ -330,9 +330,13 @@ def dire(carbones: Dict[str, dict], ordre: Sequence[str]) -> List[str]:
             lignes.append(f"    - non chiffré : {n}")
         if c.get("co2_evite_kg_par_an") is not None:
             economie, ans = c["co2_evite_kg_par_an"], c.get("retour_ans")
-            lignes.append(f"    - exploitation, face à « {reference} » : {economie:+d} kg CO2 évités par an"
-                          + (f" ; le carbone construit est remboursé en {ans:g} ans" if ans is not None
-                             else " ; pas de retour : la mesure n'évite pas de CO2"))
+            if ans is not None:
+                suite = f"le carbone construit est remboursé en {ans:g} ans"
+            elif economie > 0:      # rien d'ajouté, ou rien de chiffré : la mesure évite du CO2, sans retour à calculer
+                suite = "pas de retour à calculer : aucun carbone construit n'est chiffré"
+            else:
+                suite = "pas de retour : la mesure n'évite pas de CO2"
+            lignes.append(f"    - exploitation, face à « {reference} » : {economie:+d} kg CO2 évités par an ; {suite}")
     lignes.append("  - ordre de grandeur : ni transport, ni pose, ni fin de vie, ni remplacements ; une valeur [H] se "
                   "remplace par celle d'une FDES (INIES) dans [carbone] ou par carbone_kg dans le scénario")
     return lignes
